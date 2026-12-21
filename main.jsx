@@ -5,7 +5,7 @@ import { Home, PlusCircle, ClipboardList, UserRound, Search, ShieldCheck, Menu, 
 import "./style.css";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
 
 const demoProducts = [
@@ -66,7 +66,7 @@ function App(){
     if(!agreed){setNotice("Mày cần đồng ý chính sách trước khi gửi.");return;}
     setBusy(true);
     const productCode="CG-SP-"+String(Date.now()).slice(-6);
-    const payload={product_code:productCode,user_id:user.id,game_name:form.game,description:form.description,price:Number(form.price),status:"pending"};
+    const payload={product_code:productCode,seller_id:user.id,game_name:form.game,description:form.description,price:Number(form.price),status:"pending"};
     if(supabase){
       const paths=[];
       for(const file of form.images){
@@ -75,7 +75,7 @@ function App(){
         if(upErr){setNotice("Tải ảnh lỗi: "+upErr.message);setBusy(false);return;}
         paths.push(path);
       }
-      const {error}=await supabase.from("products").insert({...payload,image_paths:paths});
+      const {error}=await supabase.from("products").insert({...payload,image_urls:paths});
       if(error){setNotice("Gửi sản phẩm lỗi: "+error.message);setBusy(false);return;}
     } else {
       setNotice("Chế độ xem trước không lưu dữ liệu thật. Hãy cấu hình Supabase theo README.");
@@ -89,7 +89,7 @@ function App(){
     if(!user){setNotice("Đăng nhập trước khi đặt mua.");return;}
     const code="CG-MDH-"+String(Date.now()).slice(-6);
     if(supabase){
-      const {error}=await supabase.from("orders").insert({order_code:code,product_id:p.id,buyer_id:user.id,amount:p.price,status:"awaiting_payment"});
+      const {error}=await supabase.from("orders").insert({order_code:code,product_id:p.id,buyer_id:user.id,seller_id:p.seller_id,amount:p.price,transfer_content:code.replaceAll("-",""),status:"awaiting_payment"});
       if(error){setNotice(error.message);return;}
     }
     setOrders(o=>[{code,product:p,status:"Chờ thanh toán"},...o]);
@@ -109,7 +109,7 @@ function App(){
     <main>
       {tab==="home"&&<><section className="hero"><div><div className="eyebrow">SÀN GIAO DỊCH TÀI KHOẢN GAME</div><h1>SĂN ACC CHẤT.<br/><span>GIAO DỊCH AN TÂM.</span></h1><p>Tìm kiếm tài khoản game phù hợp. Thông tin sản phẩm được kiểm duyệt trước khi hiển thị.</p><button className="primary" onClick={()=>document.getElementById("market")?.scrollIntoView({behavior:"smooth"})}>Khám phá tài khoản <ChevronRight size={18}/></button></div><div className="hero-mark">♞<span>CHỢGAME</span></div></section>
       <section id="market" className="market"><div className="section-head"><div><div className="eyebrow">CHỢ TÀI KHOẢN</div><h2>Tài khoản đang bán</h2></div><span className="muted">{visible.length} sản phẩm</span></div>
-      <div className="filters"><div className="search"><Search size={18}/><input placeholder="Tìm game, server, mã sản phẩm..." value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="filter-select"><Filter size={17}/><select value={gameFilter} onChange={e=>setGameFilter(e.target.value)}>{games.map(g=><option key={g}>{g}</option>)}</select></div></div>
+      <div className="filters"><div className="search"><Search size={18}/><input placeholder="Tìm tên game hoặc mã sản phẩm..." value={search} onChange={e=>setSearch(e.target.value)}/></div><div className="filter-select"><Filter size={17}/><select value={gameFilter} onChange={e=>setGameFilter(e.target.value)}>{games.map(g=><option key={g}>{g}</option>)}</select></div></div>
       <div className="product-grid">{visible.map(p=><article className="product" key={p.id}><div className="product-img"><img src={p.image||demoProducts[0].image}/><span className="verified"><ShieldCheck size={14}/> Đã duyệt</span></div><div className="product-body"><div className="product-code">{p.product_code||p.id}</div><h3>{p.game_name||p.game}</h3><p className="desc">{p.description||p.desc}</p><div className="product-foot"><strong>{money(p.price)}</strong><button onClick={()=>createOrder(p)}>Mua ngay</button></div></div></article>)}</div>
       {visible.length===0&&<div className="empty">Không tìm thấy sản phẩm phù hợp.</div>}</section></>}
       {tab==="sell"&&<section className="form-wrap"><div className="section-head"><div><div className="eyebrow">DÀNH CHO NGƯỜI BÁN</div><h2>Đăng bán tài khoản</h2><p className="muted">Sản phẩm sẽ được quản trị viên kiểm duyệt trước khi công khai.</p></div></div>

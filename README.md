@@ -42,3 +42,7 @@ This is a working React/Vite application foundation, not a live marketplace yet.
 - The sample UI's order creation is only a starter flow; it does not accept payment or reveal account credentials.
 - Do not enter real account passwords, OTPs, bank secrets or transfer real money in this starter build.
 - Before launch, add server-side validation, admin Edge Functions, audit logs, rate limits, privacy/terms, data retention rules, backups and a compliant payment provider. Confirm game/account transfer is permitted by each publisher.
+
+
+## Cấu hình kết nối đã điền
+File `.env` đã được điền Project URL và Publishable key do chủ dự án cung cấp. Không thêm Secret key vào `.env` phía trình duyệt. Cấu trúc bảng hiện tại được đối chiếu theo ảnh Supabase: products dùng `seller_id`, `image_urls`; orders dùng `seller_id`, `transfer_content`. Storage bucket `product-images` cần có policy upload và đọc ảnh phù hợp; chưa xác nhận cấu hình bucket từ ảnh hiện tại.
