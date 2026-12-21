@@ -74,6 +74,10 @@ function App() {
   const [products, setProducts] = useState(demoProducts);
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(null);
+  const [authOpen, setAuthOpen] = useState(false);
+const [authMode, setAuthMode] = useState("login");
+const [authEmail, setAuthEmail] = useState("");
+const [authPassword, setAuthPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [showPolicy, setShowPolicy] = useState(false);
@@ -291,25 +295,61 @@ function App() {
     loadProducts();
   }, [loadProducts]);
 
-  async function signIn() {
-    if (!supabase) {
-      setNotice(
-        "Chưa kết nối Supabase. Kiểm tra VITE_SUPABASE_URL và VITE_SUPABASE_PUBLISHABLE_KEY trên Vercel."
-      );
-      return;
-    }
-
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: window.location.origin
-      }
-    });
-
-    if (error) {
-      setNotice("Đăng nhập lỗi: " + error.message);
-    }
+ function signIn() {
+  if (!supabase) {
+    setNotice("Chưa kết nối Supabase. Kiểm tra cấu hình Vercel.");
+    return;
   }
+
+  setAuthMode("login");
+  setAuthOpen(true);
+}
+
+async function handleAuth(e) {
+  e.preventDefault();
+
+  if (!supabase) return;
+
+  if (authPassword.length < 6) {
+    setNotice("Mật khẩu phải có ít nhất 6 ký tự.");
+    return;
+  }
+
+  setBusy(true);
+
+  try {
+    if (authMode === "register") {
+      const { data, error } = await supabase.auth.signUp({
+        email: authEmail.trim(),
+        password: authPassword
+      });
+
+      if (error) throw error;
+
+      if (data.session) {
+        setAuthOpen(false);
+        setNotice("Đăng ký thành công!");
+      } else {
+        setNotice("Đã đăng ký. Kiểm tra Gmail để xác nhận tài khoản.");
+      }
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: authEmail.trim(),
+        password: authPassword
+      });
+
+      if (error) throw error;
+
+      setAuthOpen(false);
+      setAuthPassword("");
+      setNotice("Đăng nhập thành công!");
+    }
+  } catch (error) {
+    setNotice("Lỗi: " + error.message);
+  } finally {
+    setBusy(false);
+  }
+}
 
   async function signOut() {
     if (supabase) {
@@ -1034,7 +1074,78 @@ function App() {
           </button>
         ))}
       </nav>
+{authOpen && (
+  <div className="modal-back">
+    <div className="modal">
+      <button
+        className="modal-x"
+        onClick={() => setAuthOpen(false)}
+      >
+        <X />
+      </button>
 
+      <div className="eyebrow">THÀNH VIÊN CHỢGAME</div>
+
+      <h2>
+        {authMode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
+      </h2>
+
+      <form className="listing-form" onSubmit={handleAuth}>
+        <label>
+          Địa chỉ Gmail
+          <input
+            type="email"
+            required
+            value={authEmail}
+            onChange={e => setAuthEmail(e.target.value)}
+            placeholder="example@gmail.com"
+          />
+        </label>
+
+        <label>
+          Mật khẩu
+          <input
+            type="password"
+            required
+            minLength={6}
+            value={authPassword}
+            onChange={e => setAuthPassword(e.target.value)}
+            placeholder="Ít nhất 6 ký tự"
+          />
+        </label>
+
+        <button
+          type="submit"
+          className="primary full"
+          disabled={busy}
+        >
+          {busy
+            ? "Đang xử lý..."
+            : authMode === "login"
+              ? "Đăng nhập"
+              : "Đăng ký tài khoản"}
+        </button>
+      </form>
+
+      <p>
+        {authMode === "login"
+          ? "Chưa có tài khoản? "
+          : "Đã có tài khoản? "}
+
+        <button
+          type="button"
+          onClick={() => {
+            setAuthMode(
+              authMode === "login" ? "register" : "login"
+            );
+          }}
+        >
+          {authMode === "login" ? "Đăng ký ngay" : "Đăng nhập"}
+        </button>
+      </p>
+    </div>
+  </div>
+)}
       {showPolicy && (
         <div className="modal-back">
           <div className="modal">
