@@ -18,46 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const demoProducts = [
-  {
-    id: "demo-101",
-    product_code: "CG-SP-000101",
-    game_name: "Võ Lâm Truyền Kỳ",
-    price: 2500000,
-    description: "Trang bị ổn định, nhân vật phát triển lâu dài.",
-    status: "approved",
-    image: "https://images.unsplash.com/photo-1511512578047-dfb367046420?w=900"
-  },
-  {
-    id: "demo-102",
-    product_code: "CG-SP-000102",
-    game_name: "MU Online",
-    price: 1800000,
-    description: "Nhân vật có đồ cơ bản, thông tin rõ ràng.",
-    status: "approved",
-    image: "https://images.unsplash.com/photo-1542751371-adc38448a05e?w=900"
-  },
-  {
-    id: "demo-103",
-    product_code: "CG-SP-000103",
-    game_name: "Tam Quốc",
-    price: 3200000,
-    description: "Đội hình phát triển, nhiều tài nguyên.",
-    status: "approved",
-    image: "https://images.unsplash.com/photo-1535223289827-42f1e9919769?w=900"
-  },
-  {
-    id: "demo-104",
-    product_code: "CG-SP-000104",
-    game_name: "Kiếm Thế",
-    price: 950000,
-    description: "Tài khoản chơi giải trí, có thông tin chi tiết.",
-    status: "approved",
-    image: "https://images.unsplash.com/photo-1493711662062-fa541adb3fc8?w=900"
-  }
-];
-
-const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V3_20261222";
+const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V4_20261222";CE_V3_20261222";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -66,7 +27,7 @@ const productImage = p =>
   p.image ||
   p.image_url ||
   p.image_urls?.[0] ||
-  demoProducts[0].image;
+  "";
 
 function App() {
   const isAdminRoute = window.location.pathname.replace(/\/+$/, "") === "/admin";
@@ -77,7 +38,7 @@ function App() {
   }, []);
   const [search, setSearch] = useState("");
   const [gameFilter, setGameFilter] = useState("Tất cả");
-  const [products, setProducts] = useState(demoProducts);
+  const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -160,7 +121,11 @@ function App() {
   );
 
   const loadProducts = useCallback(async () => {
-    if (!supabase) return;
+    if (!supabase) {
+      setProducts([]);
+      setNotice("CHỢGAME chưa kết nối cơ sở dữ liệu. Kiểm tra VITE_SUPABASE_URL và VITE_SUPABASE_PUBLISHABLE_KEY trên Vercel.");
+      return;
+    }
 
     const { data, error } = await supabase
       .from("products")
@@ -175,7 +140,7 @@ function App() {
 
     const rows = await Promise.all(
       (data || []).map(async p => {
-        let image = demoProducts[0].image;
+        let image = "";
         const first = p.image_urls?.[0];
 
         if (first) {
