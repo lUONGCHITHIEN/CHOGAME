@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V5_20261222";
+const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V6_20261222";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -1173,7 +1173,7 @@ function App() {
               {adminLoading ? <div className="empty">Đang tải dữ liệu...</div> : adminSection==="overview" ? (
                 <div className="product-grid">
                   {[
-                    ["profiles","Thành viên",adminData.profiles.length],
+                    ["profiles","Thành viên",adminData.profiles.filter(row=>row.role!=="admin").length],
                     ["products","Sản phẩm",adminData.products.length],
                     ["orders","Đơn hàng",adminData.orders.length],
                     ["deposits","Yêu cầu nạp",adminData.deposit_requests.length],
@@ -1195,12 +1195,13 @@ function App() {
                    <p><b>Ngân hàng:</b> {selectedMember.bank_name || "Chưa cập nhật"}</p>
                    <p><b>Số tài khoản:</b> {selectedMember.bank_account || "Chưa cập nhật"}</p>
                    <p><b>Chủ tài khoản:</b> {selectedMember.bank_holder || "Chưa cập nhật"}</p>
-                   <p><b>Quyền:</b> {selectedMember.role || "user"}</p>
-                   <p><b>Ngày tham gia:</b> {selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleString("vi-VN") : "Không rõ"}</p>
+                   <p><b>Quyền:</b> {selectedMember.role === "pending" ? "Chưa kích hoạt" : (selectedMember.role || "user")}</p>
+                   <p><b>Xác nhận Gmail:</b> {selectedMember.email_confirmed_at ? "Đã xác nhận" : "Chưa xác nhận"}</p>
+                   <p><b>Ngày đăng ký:</b> {selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleString("vi-VN") : "Không rõ"}</p>
                    <small className="muted">Mã thành viên: {selectedMember.user_id}</small>
                  </div>}
                  {adminErrors.profiles ? <div className="empty">Không tải được danh sách thành viên: {adminErrors.profiles}</div>
-                   : adminData.profiles.length ? <div className="admin-list">{adminData.profiles.map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>setSelectedMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.email||"Không có email"} · {row.phone||"Chưa có SĐT"}</p><small>Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}>{row.user_id===user?.id ? <span className="muted">Tài khoản đang đăng nhập</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
+                   : adminData.profiles.filter(row=>row.role!=="admin").length ? <div className="admin-list">{adminData.profiles.filter(row=>row.role!=="admin").map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>setSelectedMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.email||"Không có email"} · {row.phone||"Chưa có SĐT"}</p><small>{row.email_confirmed_at ? "Đã xác nhận Gmail" : "Chờ xác nhận Gmail"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}>{!row.email_confirmed_at ? <span className="muted">Chờ xác nhận email</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
                    : <div className="empty">Chưa có thành viên nào.</div>}
                </>
               : adminSection==="products" ? adminErrors.products ? <div className="empty">Không tải được sản phẩm: {adminErrors.products}</div> : adminData.products.length ? <div className="admin-list">{adminData.products.map(row=><article className="order" key={row.id}><div><b>{row.product_code||row.id} · {row.game_name}</b><p>{money(row.price)} · {row.status}</p><small>{row.description}</small></div><div className="admin-actions">{row.status!=="sold"&&<><button onClick={()=>adminUpdate("products",row.id,{status:"approved",rejection_reason:null})}>Duyệt</button><button onClick={()=>{const reason=window.prompt("Lý do từ chối sản phẩm:");if(reason)adminUpdate("products",row.id,{status:"rejected",rejection_reason:reason});}}>Từ chối</button></>}</div></article>)}</div> : <div className="empty">Chưa có tin đăng nào. Tin người bán gửi sẽ xuất hiện tại đây để duyệt.</div>
