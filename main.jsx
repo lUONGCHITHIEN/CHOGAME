@@ -992,6 +992,7 @@ function App() {
                   required
                   type="number"
                   min="1000"
+                  step="1"
                   value={form.price}
                   onChange={e => update("price", e.target.value)}
                   placeholder="Nhập giá"
