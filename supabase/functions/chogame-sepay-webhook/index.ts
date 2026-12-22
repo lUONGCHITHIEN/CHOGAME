@@ -19,7 +19,19 @@ Deno.serve(async (req: Request) => {
 
   const webhookKey = Deno.env.get("SEPAY_WEBHOOK_API_KEY");
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+  // Supabase's current runtime exposes the new secret-key dictionary.
+  // Keep a legacy fallback for projects still using service_role until the
+  // migration to the new API keys is complete.
+  let serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!serviceRoleKey) {
+    try {
+      const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+      serviceRoleKey = secretKeys.default;
+    } catch {
+      serviceRoleKey = undefined;
+    }
+  }
 
   if (!webhookKey || !supabaseUrl || !serviceRoleKey) {
     return new Response(JSON.stringify({ success: false, error: "webhook_not_configured" }), {
