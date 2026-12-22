@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V10_20261222";
+const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V11_20261222";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -1282,6 +1282,8 @@ function App() {
                 <div style={{flex:1,minWidth:220}}>
                   <b>{order.order_code || order.code}</b>
                   <p>{order.product?.game_name || "Đơn hàng"} · {money(order.amount)}</p>
+                  <small>Mã đơn: {order.order_code || order.code}</small>
+                  {order.transfer_content && <small style={{display:"block"}}>Thông tin đơn: {order.transfer_content}</small>}
                   <small>Trạng thái: {order.status}{escrow ? " · Tiền giữ: "+escrow.status : ""}</small>
                   {escrow && <small style={{display:"block"}}>Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}
                 </div>
