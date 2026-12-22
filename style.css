@@ -43,3 +43,12 @@
 .admin-bank-settings input{width:100%;background:#1a1210;border:1px solid #56382b;color:#fff;padding:13px;border-radius:8px}
 .admin-member-row .admin-actions button{min-width:106px}
 @media(max-width:650px){.deposit-qr{width:min(100%,290px)}.deposit-ticket .admin-actions{width:100%}.deposit-ticket .admin-actions button{flex:1}}
+
+
+/* Google-only authentication */
+.google-auth-modal .google-signin-button{width:100%;min-height:52px;margin:22px 0 14px;display:flex;align-items:center;justify-content:center;gap:12px;background:#fff;color:#202124;border:1px solid #dadce0;border-radius:9px;font-weight:700;padding:12px 18px}
+.google-auth-modal .google-signin-button:hover{background:#f8f9fa;border-color:#c6c6c6}
+.google-auth-modal .google-signin-button:disabled{opacity:.65;cursor:wait}
+.google-auth-modal .google-g{font-family:Arial,sans-serif;font-size:24px;font-weight:900;color:#4285f4}
+.google-auth-modal>p{line-height:1.65;margin:12px 0}
+.google-auth-modal>small{display:block;line-height:1.6}
