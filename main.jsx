@@ -622,6 +622,14 @@ function App() {
     if (table === "orders") await loadOrders(user);
   }
 
+  // When /admin is opened directly, wait until the signed-in user's profile
+  // has loaded, then fetch the admin dashboard data automatically.
+  useEffect(() => {
+    if (isAdminRoute && user && profile.role === "admin") {
+      loadAdminData();
+    }
+  }, [isAdminRoute, user?.id, profile.role]);
+
   const nav = [
     ["home", "Trang chủ", Home],
     ["sell", "Đăng bán", PlusCircle],
@@ -985,7 +993,16 @@ function App() {
           <section className="form-wrap">
             <div className="eyebrow">KHU VỰC RIÊNG · ADMIN</div>
             <h2>Bảng điều khiển CHỢGAME</h2>
-            {profile.role !== "admin" ? <div className="empty">Tài khoản không có quyền truy cập.</div> : <>
+            {!user ? (
+              <div className="empty">
+                <ShieldCheck size={32} />
+                <h3>Đăng nhập tài khoản quản trị</h3>
+                <p>Đăng nhập bằng Gmail đã được cấp role admin trong Supabase.</p>
+                <button className="primary" onClick={signIn}>Đăng nhập</button>
+              </div>
+            ) : profile.role !== "admin" ? (
+              <div className="empty">Tài khoản này không có quyền quản trị.</div>
+            ) : <>
               <div className="filters">
                 {[ ["overview","Tổng quan"], ["profiles","Thành viên"], ["products","Sản phẩm"], ["orders","Đơn hàng"], ["transactions","Giao dịch"] ].map(([key,label]) => <button key={key} className={adminSection===key?"primary":""} onClick={()=>setAdminSection(key)}>{label}</button>)}
                 <button onClick={loadAdminData}>Tải lại</button>
