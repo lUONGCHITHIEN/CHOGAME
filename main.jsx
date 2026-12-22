@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V9_20261222";
+const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V10_20261222";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -922,6 +922,52 @@ function App() {
 
   const canAccessAdmin = Boolean(user && profileReady && profile.role === "admin");
   const currentTab = isAdminRoute ? "admin" : tab;
+
+  // Keep an open deposit ticket synchronized with the bank webhook.
+  useEffect(() => {
+    if (!supabase || !user || !depositTicket?.id || depositTicket.status !== "pending") return;
+    let active = true;
+    const checkDeposit = async () => {
+      const { data, error } = await supabase.from("deposit_requests")
+        .select("*").eq("id", depositTicket.id).maybeSingle();
+      if (!active || error || !data || data.status === "pending") return;
+      await loadWallet(user);
+      if (active) {
+        setNotice(data.status === "confirmed"
+          ? "Đã nhận tiền nạp " + money(data.amount) + " · " + (data.request_code || data.transfer_content) + " và cập nhật vào ví."
+          : "Phiếu nạp " + (data.request_code || data.transfer_content) + " đã đổi trạng thái: " + data.status + ".");
+      }
+    };
+    const timer = window.setInterval(checkDeposit, 5000);
+    checkDeposit();
+    return () => { active = false; window.clearInterval(timer); };
+  }, [depositTicket?.id, depositTicket?.status, user?.id]);
+
+  // Admin is notified in-app when a new withdrawal request arrives.
+  useEffect(() => {
+    if (!isAdminRoute || !canAccessAdmin || !supabase) return;
+    let active = true;
+    const refreshWithdrawals = async () => {
+      const { data, error } = await supabase.rpc("chogame_admin_list_withdrawals");
+      if (!active || error) return;
+      const rows = data || [];
+      const pending = rows.filter(row => row.status === "pending");
+      const known = knownWithdrawalIdsRef.current;
+      const newRequests = known.initialized
+        ? pending.filter(row => !known.ids.has(row.id))
+        : [];
+      known.ids = new Set(pending.map(row => row.id));
+      known.initialized = true;
+      setAdminData(current => ({ ...current, withdrawal_requests: rows }));
+      if (newRequests.length) {
+        const row = newRequests[0];
+        setNotice("Yêu cầu rút mới: " + (row.request_code || row.id) + " · " + money(row.amount) + " · " + (row.full_name || row.email || "Thành viên"));
+      }
+    };
+    refreshWithdrawals();
+    const timer = window.setInterval(refreshWithdrawals, 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [isAdminRoute, canAccessAdmin, user?.id]);
 
   return (
     <div className="app">
