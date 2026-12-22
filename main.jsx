@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V11_20261222";
+const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V12_20261222";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -868,6 +868,8 @@ function App() {
     loadAdminData();
   }, [isAdminRoute, authReady, profileReady, user?.id, profile.role]);
 
+  const canAccessAdmin = Boolean(user && profileReady && profile.role === "admin");
+
   useEffect(() => {
     if (!supabase || !user || !depositTicket?.id || depositTicket.status !== "pending") return;
     let active = true;
@@ -920,27 +922,9 @@ function App() {
     ["account", "Tài khoản", UserRound]
   ];
 
-  const canAccessAdmin = Boolean(user && profileReady && profile.role === "admin");
   const currentTab = isAdminRoute ? "admin" : tab;
 
-  // Keep an open deposit ticket synchronized with the bank webhook.
-  useEffect(() => {
-    if (!supabase || !user || !depositTicket?.id || depositTicket.status !== "pending") return;
-    let active = true;
-    const checkDeposit = async () => {
-      const { data, error } = await supabase.from("deposit_requests")
-        .select("*").eq("id", depositTicket.id).maybeSingle();
-      if (!active || error || !data || data.status === "pending") return;
-      await loadWallet(user);
-      if (active) {
-        setNotice(data.status === "confirmed"
-          ? "Đã nhận tiền nạp " + money(data.amount) + " · " + (data.request_code || data.transfer_content) + " và cập nhật vào ví."
-          : "Phiếu nạp " + (data.request_code || data.transfer_content) + " đã đổi trạng thái: " + data.status + ".");
-      }
-    };
-    const timer = window.setInterval(checkDeposit, 5000);
-    checkDeposit();
-    return () => { active = false; window.clearInterval(timer); };
+  return () => { active = false; window.clearInterval(timer); };
   }, [depositTicket?.id, depositTicket?.status, user?.id]);
 
   // Admin is notified in-app when a new withdrawal request arrives.
