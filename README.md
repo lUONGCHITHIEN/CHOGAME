@@ -41,6 +41,7 @@ The following migrations are applied to the production Supabase project:
 8. `202612220008_minimum_table_grants.sql` – least-privilege grants for browser roles.
 9. `202612220009_enforce_integer_vnd_prices.sql` – enforce positive whole-number VND listing prices.
 10. `202612220010_admin_member_directory.sql` – provides an Admin-only directory with member email and profile details.
+11. `202612220011_activate_member_profile_on_email_confirm.sql` – creates ordinary member profiles only after email confirmation and shows pending signups to Admin.
 
 ## Money movement – launch gate
 
@@ -57,4 +58,4 @@ npm install
 npm run build
 ```
 
-Current application build marker: `CHOGAME_MARKETPLACE_V5_20261222`.
+Current application build marker: `CHOGAME_MARKETPLACE_V6_20261222`.
