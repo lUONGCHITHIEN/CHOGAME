@@ -458,7 +458,7 @@ set search_path = public, pg_temp
 as $$
 begin
   if not public.chogame_is_admin() then raise exception 'Không có quyền quản trị.'; end if;
-  if p_percent is null or p_percent < 0 or p_percent > 100 then raise exception 'Phí nền tảng phải từ 0% đến 100%.'; end if;
+  if p_percent is null or p_percent < 0 or p_percent > 100 then raise exception 'Phí nền tảng phải từ 0%% đến 100%%.'; end if;
   update public.chogame_platform_settings set commission_percent=round(p_percent,2),updated_at=now(),updated_by=auth.uid() where id=1;
 end;
 $$;
