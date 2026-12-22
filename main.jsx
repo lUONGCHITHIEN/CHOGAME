@@ -107,8 +107,21 @@ function App() {
   });
 
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [adminData, setAdminData] = useState({ profiles: [], products: [], orders: [], transactions: [] });
+  const [adminData, setAdminData] = useState({
+    profiles: [], products: [], orders: [], transactions: [],
+    wallet_accounts: [], wallet_ledger: [], deposit_requests: [],
+    withdrawal_requests: [], order_escrows: [], platform_fee_ledger: [],
+    platform_settings: []
+  });
   const [adminLoading, setAdminLoading] = useState(false);
+  const [feePercent, setFeePercent] = useState("5");
+  const [wallet, setWallet] = useState({ available_balance: 0, held_balance: 0, withdrawal_pending_balance: 0 });
+  const [walletLedger, setWalletLedger] = useState([]);
+  const [depositRequests, setDepositRequests] = useState([]);
+  const [withdrawalRequests, setWithdrawalRequests] = useState([]);
+  const [depositAmount, setDepositAmount] = useState("");
+  const [withdrawalAmount, setWithdrawalAmount] = useState("");
+  const [walletBusy, setWalletBusy] = useState(false);
   const [adminSection, setAdminSection] = useState("overview");
   const [accountSection, setAccountSection] = useState("profile");
   const [myProducts, setMyProducts] = useState([]);
@@ -221,42 +234,85 @@ function App() {
 
   const loadOrders = useCallback(async currentUser => {
     if (!supabase || !currentUser) return;
-
-    const { data, error } = await supabase
-      .from("orders")
-      .select("*")
-      .or(
-        `buyer_id.eq.${currentUser.id},seller_id.eq.${currentUser.id}`
-      )
+    const { data, error } = await supabase.from("orders").select("*")
+      .or(`buyer_id.eq.${currentUser.id},seller_id.eq.${currentUser.id}`)
       .order("created_at", { ascending: false });
-
-    if (error) {
-      setNotice("Không tải được đơn hàng: " + error.message);
-      return;
+    if (error) { setNotice("Không tải được đơn hàng: " + error.message); return; }
+    const orderRows = data || [];
+    const ids = orderRows.map(row => row.id).filter(Boolean);
+    let escrowByOrder = {};
+    if (ids.length) {
+      const { data: escrows } = await supabase.from("order_escrows").select("*").in("order_id", ids);
+      escrowByOrder = Object.fromEntries((escrows || []).map(row => [row.order_id, row]));
     }
-
-    const rows = await Promise.all(
-      (data || []).map(async order => {
-        const { data: product } = await supabase
-          .from("products")
-          .select("game_name,price,product_code")
-          .eq("id", order.product_id)
-          .maybeSingle();
-
-        return {
-          ...order,
-          code: order.order_code,
-          product: product || {
-            game_name: "Sản phẩm",
-            price: order.amount
-          },
-          status: order.status
-        };
-      })
-    );
-
+    const rows = await Promise.all(orderRows.map(async order => {
+      const { data: product } = await supabase.from("products")
+        .select("game_name,price,product_code").eq("id", order.product_id).maybeSingle();
+      return {
+        ...order,
+        code: order.order_code,
+        product: product || { game_name: "Sản phẩm", price: order.amount },
+        escrow: escrowByOrder[order.id] || null
+      };
+    }));
     setOrders(rows);
   }, []);
+
+  async function loadWallet(currentUser = user) {
+    if (!supabase || !currentUser) return;
+    const [accountResult, ledgerResult, depositsResult, withdrawalsResult] = await Promise.all([
+      supabase.from("wallet_accounts").select("*").eq("user_id", currentUser.id).maybeSingle(),
+      supabase.from("wallet_ledger").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(100),
+      supabase.from("deposit_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(50),
+      supabase.from("withdrawal_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(50)
+    ]);
+    const failed = [accountResult, ledgerResult, depositsResult, withdrawalsResult].find(x => x.error);
+    if (failed) {
+      setNotice("Chưa đọc được ví. Cần chạy migration ví trong Supabase trước: " + failed.error.message);
+      return;
+    }
+    setWallet(accountResult.data || { available_balance: 0, held_balance: 0, withdrawal_pending_balance: 0 });
+    setWalletLedger(ledgerResult.data || []);
+    setDepositRequests(depositsResult.data || []);
+    setWithdrawalRequests(withdrawalsResult.data || []);
+  }
+
+  async function requestWalletDeposit(e) {
+    e.preventDefault();
+    const amount = Number(depositAmount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) { setNotice("Nhập số tiền nạp là số nguyên lớn hơn 0."); return; }
+    setWalletBusy(true);
+    const { data, error } = await supabase.rpc("chogame_request_deposit", { p_amount: amount });
+    setWalletBusy(false);
+    if (error) { setNotice(error.message); return; }
+    setDepositAmount("");
+    setNotice("Đã tạo yêu cầu nạp " + money(amount) + ". Hướng dẫn/QR sẽ do đối tác thanh toán trả về khi tích hợp xong.");
+    await loadWallet(user);
+  }
+
+  async function requestWalletWithdrawal(e) {
+    e.preventDefault();
+    const amount = Number(withdrawalAmount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) { setNotice("Nhập số tiền rút là số nguyên lớn hơn 0."); return; }
+    setWalletBusy(true);
+    const { data, error } = await supabase.rpc("chogame_request_withdrawal", { p_amount: amount });
+    setWalletBusy(false);
+    if (error) { setNotice(error.message); return; }
+    setWithdrawalAmount("");
+    setNotice("Đã tạo yêu cầu rút tiền. Mã yêu cầu: " + String(data));
+    await loadWallet(user);
+  }
+
+  async function confirmOrderHandover(order) {
+    setWalletBusy(true);
+    const { data, error } = await supabase.rpc("chogame_confirm_order_handover", { p_order_id: order.id });
+    setWalletBusy(false);
+    if (error) { setNotice(error.message); return; }
+    setNotice(data === "awaiting_admin_release"
+      ? "Hai bên đã xác nhận. Đơn đang chờ Admin duyệt quyết toán."
+      : "Đã ghi nhận xác nhận bàn giao của mày.");
+    await Promise.all([loadOrders(user), loadWallet(user)]);
+  }
 
   useEffect(() => {
     if (!supabase) return;
@@ -272,7 +328,8 @@ function App() {
       if (currentUser) {
         await Promise.all([
           loadProfile(currentUser),
-          loadOrders(currentUser)
+          loadOrders(currentUser),
+          loadWallet(currentUser)
         ]);
       }
     });
@@ -286,8 +343,13 @@ function App() {
       if (currentUser) {
         loadProfile(currentUser);
         loadOrders(currentUser);
+        loadWallet(currentUser);
       } else {
         setOrders([]);
+        setWallet({ available_balance: 0, held_balance: 0, withdrawal_pending_balance: 0 });
+        setWalletLedger([]);
+        setDepositRequests([]);
+        setWithdrawalRequests([]);
         setProfile({
           full_name: "",
           phone: "",
@@ -494,59 +556,21 @@ function App() {
   }
 
   async function createOrder(product) {
-    if (!user) {
-      setNotice("Đăng nhập trước khi đặt mua.");
-      return;
-    }
-
-    if (String(product.id).startsWith("demo-")) {
-      setNotice(
-        "Đây là sản phẩm minh họa, chưa thể tạo đơn thật."
-      );
-      return;
-    }
-
-    if (!supabase) {
-      setNotice("Chưa kết nối cơ sở dữ liệu.");
-      return;
-    }
-
-    const code =
-      "CG-MDH-" + String(Date.now()).slice(-6);
-
-    const { data, error } = await supabase
-      .from("orders")
-      .insert({
-        order_code: code,
-        product_id: product.id,
-        buyer_id: user.id,
-        seller_id: product.seller_id,
-        amount: product.price,
-        transfer_content: code.replaceAll("-", ""),
-        status: "awaiting_payment"
-      })
-      .select()
-      .single();
-
-    if (error) {
-      setNotice("Tạo đơn lỗi: " + error.message);
-      return;
-    }
-
-    setOrders(current => [
-      {
-        ...data,
-        code,
-        product,
-        status: data.status
-      },
-      ...current
-    ]);
-
-    setNotice(
-      `Đã tạo đơn ${code}. Hiện chưa tích hợp cổng thanh toán hoặc xác minh chuyển khoản tự động.`
-    );
-
+    if (!user) { setNotice("Đăng nhập trước khi đặt mua."); return; }
+    if (String(product.id).startsWith("demo-")) { setNotice("Đây là sản phẩm minh họa, chưa thể tạo đơn thật."); return; }
+    if (!supabase) { setNotice("Chưa kết nối cơ sở dữ liệu."); return; }
+    setBusy(true);
+    const key = (window.crypto && window.crypto.randomUUID)
+      ? window.crypto.randomUUID()
+      : "cg-" + user.id + "-" + Date.now();
+    const { data, error } = await supabase.rpc("chogame_purchase_product", {
+      p_product_id: product.id,
+      p_idempotency_key: key
+    });
+    setBusy(false);
+    if (error) { setNotice(error.message); return; }
+    setNotice("Đã tạo đơn và giữ đủ giá niêm yết " + money(product.price) + ". Tiền đang chờ bàn giao và Admin quyết toán.");
+    await Promise.all([loadOrders(user), loadWallet(user)]);
     setTab("orders");
   }
 
@@ -600,28 +624,38 @@ function App() {
   }
 
   async function loadAdminData() {
-    if (!supabase || profile.role !== "admin") {
-      setNotice("Tài khoản này không có quyền quản trị.");
-      return;
-    }
+    if (!supabase || profile.role !== "admin") { setNotice("Tài khoản này không có quyền quản trị."); return; }
     setAdminLoading(true);
-    const names = ["profiles", "products", "orders", "transactions"];
+    const names = ["profiles","products","orders","transactions","wallet_accounts","wallet_ledger","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger"];
     const queries = [
-      supabase.from("profiles").select("id,full_name,phone,zalo_phone,role,created_at").order("created_at", { ascending: false }).limit(500),
-      supabase.from("products").select("*").order("created_at", { ascending: false }).limit(500),
-      supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(500),
-      supabase.from("transactions").select("*").order("created_at", { ascending: false }).limit(500)
+      supabase.from("profiles").select("id,full_name,phone,zalo_phone,role,created_at").order("created_at",{ascending:false}).limit(500),
+      supabase.from("products").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("orders").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("transactions").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("wallet_accounts").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("wallet_ledger").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("deposit_requests").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("withdrawal_requests").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("order_escrows").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("platform_fee_ledger").select("*").order("created_at",{ascending:false}).limit(500)
     ];
-    const results = await Promise.all(queries);
+    const [results, settingsResult] = await Promise.all([
+      Promise.all(queries),
+      supabase.from("chogame_platform_settings").select("*").eq("id",1).maybeSingle()
+    ]);
     const updates = {};
     const errors = [];
-    results.forEach((result, index) => {
+    results.forEach((result,index) => {
       if (result.error) errors.push(names[index] + ": " + result.error.message);
       else updates[names[index]] = result.data || [];
     });
+    if (settingsResult.error) errors.push("platform_settings: " + settingsResult.error.message);
+    else {
+      updates.platform_settings = settingsResult.data ? [settingsResult.data] : [];
+      if (settingsResult.data) setFeePercent(String(settingsResult.data.commission_percent ?? 5));
+    }
     setAdminData(current => ({ ...current, ...updates }));
-    if (errors.length) setNotice("Một số dữ liệu quản trị chưa tải được: " + errors.join(" | "));
-    else setNotice("Đã cập nhật dữ liệu quản trị.");
+    if (errors.length) setNotice("Một số dữ liệu chưa tải được. Nếu mới thêm ví, hãy chạy migration Supabase: " + errors.join(" | "));
     setAdminLoading(false);
   }
 
@@ -633,6 +667,62 @@ function App() {
     await loadAdminData();
     if (table === "products") await loadProducts();
     if (table === "orders") await loadOrders(user);
+  }
+
+  async function adminConfirmDeposit(row) {
+    const providerRef = window.prompt("Nhập mã giao dịch đã đối soát trên hệ thống ngân hàng/đối tác thanh toán:");
+    if (!providerRef) return;
+    const { error } = await supabase.rpc("chogame_admin_confirm_deposit", { p_deposit_id: row.id, p_provider_reference: providerRef.trim() });
+    if (error) { setNotice(error.message); return; }
+    setNotice("Đã xác nhận khoản nạp sau đối soát."); await loadAdminData();
+  }
+
+  async function adminRejectDeposit(row) {
+    const note = window.prompt("Lý do từ chối yêu cầu nạp:");
+    if (!note) return;
+    const { error } = await supabase.rpc("chogame_admin_reject_deposit", { p_deposit_id: row.id, p_note: note });
+    if (error) { setNotice(error.message); return; }
+    setNotice("Đã từ chối yêu cầu nạp."); await loadAdminData();
+  }
+
+  async function adminCompleteWithdrawal(row) {
+    const providerRef = window.prompt("Chỉ nhập mã chi trả sau khi đối tác/bank đã báo chuyển thành công:");
+    if (!providerRef) return;
+    const { error } = await supabase.rpc("chogame_admin_complete_withdrawal", { p_withdrawal_id: row.id, p_provider_reference: providerRef.trim() });
+    if (error) { setNotice(error.message); return; }
+    setNotice("Đã ghi nhận chi trả thành công."); await loadAdminData();
+  }
+
+  async function adminRejectWithdrawal(row) {
+    const note = window.prompt("Lý do từ chối yêu cầu rút:");
+    if (!note) return;
+    const { error } = await supabase.rpc("chogame_admin_reject_withdrawal", { p_withdrawal_id: row.id, p_note: note });
+    if (error) { setNotice(error.message); return; }
+    setNotice("Đã từ chối và hoàn lại số dư khả dụng."); await loadAdminData();
+  }
+
+  async function adminReleaseEscrow(row) {
+    if (!window.confirm("Duyệt quyết toán đơn này? Tiền người bán và phí nền tảng sẽ được ghi sổ theo tỷ lệ đã khóa tại lúc tạo đơn.")) return;
+    const { error } = await supabase.rpc("chogame_admin_release_escrow", { p_order_id: row.order_id });
+    if (error) { setNotice(error.message); return; }
+    setNotice("Đã duyệt quyết toán qua sổ ví."); await loadAdminData();
+  }
+
+  async function adminRefundEscrow(row) {
+    const note = window.prompt("Nhập lý do hoàn tiền cho người mua:");
+    if (!note) return;
+    const { error } = await supabase.rpc("chogame_admin_refund_escrow", { p_order_id: row.order_id, p_note: note });
+    if (error) { setNotice(error.message); return; }
+    setNotice("Đã hoàn số dư cho người mua trong sổ ví."); await loadAdminData();
+  }
+
+  async function adminSaveCommission() {
+    const value = Number(feePercent);
+    if (!Number.isFinite(value) || value < 0 || value > 100) { setNotice("Phí nền tảng phải nằm trong khoảng 0–100%."); return; }
+    const { error } = await supabase.rpc("chogame_admin_set_commission", { p_percent: value });
+    if (error) { setNotice(error.message); return; }
+    setNotice("Đã lưu tỷ lệ phí mới. Tỷ lệ chỉ áp dụng cho đơn tạo sau thời điểm này.");
+    await loadAdminData();
   }
 
   // When /admin is opened directly, wait until the signed-in user's profile
@@ -960,77 +1050,55 @@ function App() {
         )}
                 {currentTab === "orders" && (
           <section className="form-wrap">
-            <div className="eyebrow">THEO DÕI GIAO DỊCH</div>
-            <h2>Đơn hàng</h2>
-
-            {orders.length ? (
-              orders.map(order => (
-                <div
-                  className="order"
-                  key={order.id || order.code}
-                >
-                  <Package />
-                  <div>
-                    <b>{order.order_code || order.code}</b>
-                    <p>
-                      {order.product?.game_name ||
-                        order.product?.game ||
-                        "Đơn hàng"}{" "}
-                      · {money(order.amount ?? order.product?.price)}
-                    </p>
-                    <small>{order.status}</small>
-                  </div>
-                  <span className="pending">
-                    {order.status}
-                  </span>
+            <div className="eyebrow">ĐƠN HÀNG & BÀN GIAO</div><h2>Đơn hàng</h2>
+            {orders.length ? orders.map(order => {
+              const escrow = order.escrow;
+              const isBuyer = order.buyer_id === user?.id;
+              const alreadyConfirmed = isBuyer ? escrow?.buyer_confirmed : escrow?.seller_confirmed;
+              const awaitingConfirm = escrow && ["held","awaiting_admin_release"].includes(escrow.status);
+              return <article className="order" key={order.id || order.code}>
+                <Package />
+                <div style={{flex:1,minWidth:220}}>
+                  <b>{order.order_code || order.code}</b>
+                  <p>{order.product?.game_name || "Đơn hàng"} · {money(order.amount)}</p>
+                  <small>Trạng thái: {order.status}{escrow ? " · Tiền giữ: "+escrow.status : ""}</small>
+                  {escrow && <small style={{display:"block"}}>Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}
                 </div>
-              ))
-            ) : (
-              <div className="empty">
-                <ClipboardList size={32} />
-                <h3>Chưa có đơn hàng</h3>
-                <p>
-                  Các giao dịch mua bán của mày sẽ hiển thị tại đây.
-                </p>
-                <button
-                  className="primary"
-                  onClick={() => setTab("home")}
-                >
-                  Xem tài khoản
-                </button>
-              </div>
-            )}
+                {awaitingConfirm ? <button className="primary" disabled={walletBusy || alreadyConfirmed} onClick={()=>confirmOrderHandover(order)}>{alreadyConfirmed?"Đã xác nhận":isBuyer?"Xác nhận đã nhận tài khoản":"Xác nhận đã bàn giao"}</button> : <span className="pending">{escrow?.status || order.status}</span>}
+              </article>;
+            }) : <div className="empty"><ClipboardList size={32}/><h3>Chưa có đơn hàng</h3><p>Các giao dịch mua bán của mày sẽ hiển thị tại đây.</p><button className="primary" onClick={()=>setTab("home")}>Xem tài khoản</button></div>}
           </section>
         )}
 
         {currentTab === "admin" && (
           <section className="form-wrap">
-            <div className="eyebrow">KHU VỰC RIÊNG · ADMIN</div>
-            <h2>Bảng điều khiển CHỢGAME</h2>
+            <div className="eyebrow">KHU VỰC RIÊNG · ADMIN</div><h2>Bảng điều khiển CHỢGAME</h2>
             <small data-build={CHOGAME_BUILD_ID}>Mã phiên bản: {CHOGAME_BUILD_ID}</small>
             {!user ? (
-              <div className="empty">
-                <ShieldCheck size={32} />
-                <h3>Đăng nhập tài khoản quản trị</h3>
-                <p>Đăng nhập bằng Gmail đã được cấp role admin trong Supabase.</p>
-                <button className="primary" onClick={signIn}>Đăng nhập</button>
-              </div>
-            ) : profile.role !== "admin" ? (
-              <div className="empty">Tài khoản này không có quyền quản trị.</div>
-            ) : <>
+              <div className="empty"><ShieldCheck size={32}/><h3>Đăng nhập tài khoản quản trị</h3><p>Đăng nhập bằng Gmail đã được cấp role admin trong Supabase.</p><button className="primary" onClick={signIn}>Đăng nhập</button></div>
+            ) : profile.role !== "admin" ? <div className="empty">Tài khoản này không có quyền quản trị.</div> : <>
               <div className="filters">
-                {[ ["overview","Tổng quan"], ["profiles","Thành viên"], ["products","Sản phẩm"], ["orders","Đơn hàng"], ["transactions","Giao dịch"] ].map(([key,label]) => <button key={key} className={adminSection===key?"primary":""} onClick={()=>setAdminSection(key)}>{label}</button>)}
+                {[
+                  ["overview","Tổng quan"],["profiles","Thành viên"],["products","Sản phẩm"],
+                  ["orders","Đơn hàng/giữ tiền"],["deposits","Nạp tiền"],["withdrawals","Rút tiền"],
+                  ["wallets","Số dư ví"],["transactions","Sổ giao dịch"],["fees","Cấu hình phí"]
+                ].map(([key,label])=><button key={key} className={adminSection===key?"primary":""} onClick={()=>setAdminSection(key)}>{label}</button>)}
                 <button onClick={loadAdminData}>Tải lại</button>
               </div>
-              {adminLoading ? <div className="empty">Đang tải dữ liệu...</div> : adminSection === "overview" ? (
+              {adminLoading ? <div className="empty">Đang tải dữ liệu...</div> : adminSection==="overview" ? (
                 <div className="product-grid">
-                  {[ ["Thành viên",adminData.profiles.length], ["Sản phẩm",adminData.products.length], ["Đơn hàng",adminData.orders.length], ["Giao dịch",adminData.transactions.length] ].map(([label,value]) => <article className="product" key={label}><div className="product-body"><div className="eyebrow">{label}</div><h2>{value}</h2></div></article>)}
+                  {[["Thành viên",adminData.profiles.length],["Sản phẩm",adminData.products.length],["Đơn hàng",adminData.orders.length],["Yêu cầu nạp",adminData.deposit_requests.length],["Yêu cầu rút",adminData.withdrawal_requests.length],["Đơn đang giữ tiền",adminData.order_escrows.filter(x=>["held","awaiting_admin_release"].includes(x.status)).length]].map(([label,value])=><article className="product" key={label}><div className="product-body"><div className="eyebrow">{label}</div><h2>{value}</h2></div></article>)}
                 </div>
-              ) : adminSection === "profiles" ? <div className="admin-list">{adminData.profiles.map(row=><article className="order" key={row.id}><div><b>{row.full_name || "Chưa cập nhật tên"}</b><p>{row.phone || "Chưa có SĐT"} · {row.id}</p><small>Vai trò: {row.role || "user"}</small></div></article>)}</div>
-              : adminSection === "products" ? <div className="admin-list">{adminData.products.map(row=><article className="order" key={row.id}><div><b>{row.product_code || row.id} · {row.game_name}</b><p>{money(row.price)} · {row.status}</p><small>{row.description}</small></div><div className="admin-actions"><button onClick={()=>adminUpdate("products",row.id,{status:"approved",rejection_reason:null})}>Duyệt</button><button onClick={()=>{const reason=window.prompt("Lý do từ chối sản phẩm:");if(reason)adminUpdate("products",row.id,{status:"rejected",rejection_reason:reason});}}>Từ chối</button></div></article>)}</div>
-              : adminSection === "orders" ? <div className="admin-list">{adminData.orders.map(row=><article className="order" key={row.id}><div><b>{row.order_code || row.id}</b><p>{money(row.amount)} · {row.status}</p><small>Buyer: {row.buyer_id} · Seller: {row.seller_id}</small></div><select value={row.status || ""} onChange={e=>adminUpdate("orders",row.id,{status:e.target.value})}><option value="awaiting_payment">Chờ thanh toán</option><option value="payment_reported">Đã báo chuyển khoản</option><option value="paid">Đã xác nhận tiền</option><option value="delivered">Đã bàn giao</option><option value="completed">Hoàn tất</option><option value="cancelled">Đã hủy</option><option value="disputed">Tranh chấp</option></select></article>)}</div>
-              : <div className="admin-list">{adminData.transactions.map(row=><article className="order" key={row.id}><div><b>Giao dịch #{row.id}</b><p>{money(row.amount)} · {row.status}</p><small>Đơn: {row.order_id} · {row.payment_method || "Chưa rõ phương thức"}</small></div><select value={row.status || ""} onChange={e=>adminUpdate("transactions",row.id,{status:e.target.value})}><option value="pending">Đang chờ</option><option value="confirmed">Đã xác nhận</option><option value="failed">Thất bại</option><option value="refunded">Đã hoàn tiền</option></select></article>)}</div>}
-              <p className="muted">Lưu ý: thao tác quản trị chỉ hoạt động khi chính sách RLS của Supabase cho phép admin. Cập nhật trạng thái tại đây không tự xác nhận tiền ngân hàng, không thực hiện hoàn tiền hoặc chuyển tiền thật.</p>
+              ) : adminSection==="profiles" ? <div className="admin-list">{adminData.profiles.map(row=><article className="order" key={row.id}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.phone||"Chưa có SĐT"} · {row.id}</p><small>Vai trò: {row.role||"user"}</small></div></article>)}</div>
+              : adminSection==="products" ? <div className="admin-list">{adminData.products.map(row=><article className="order" key={row.id}><div><b>{row.product_code||row.id} · {row.game_name}</b><p>{money(row.price)} · {row.status}</p><small>{row.description}</small></div><div className="admin-actions"><button onClick={()=>adminUpdate("products",row.id,{status:"approved",rejection_reason:null})}>Duyệt</button><button onClick={()=>{const reason=window.prompt("Lý do từ chối sản phẩm:");if(reason)adminUpdate("products",row.id,{status:"rejected",rejection_reason:reason});}}>Từ chối</button></div></article>)}</div>
+              : adminSection==="orders" ? <div className="admin-list">{adminData.order_escrows.map(row=><article className="order" key={row.id}><div><b>Đơn #{row.order_id}</b><p>Giá: {money(row.gross_amount)} · Phí {row.commission_percent}%: {money(row.commission_amount)} · Người bán nhận: {money(row.seller_amount)}</p><small>{row.status} · Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small></div><div className="admin-actions">{row.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(row)}>Duyệt trả người bán</button>}{["held","awaiting_admin_release","disputed"].includes(row.status)&&<button onClick={()=>adminRefundEscrow(row)}>Hoàn người mua</button>}</div></article>)}</div>
+              : adminSection==="deposits" ? <div className="admin-list">{adminData.deposit_requests.map(row=><article className="order" key={row.id}><div><b>{money(row.amount)} · {row.status}</b><p>Người dùng: {row.user_id}</p><small>{row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""}</small></div>{row.status==="pending"&&<div className="admin-actions"><button onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã đối soát</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối</button></div>}</article>)}</div>
+              : adminSection==="withdrawals" ? <div className="admin-list">{adminData.withdrawal_requests.map(row=><article className="order" key={row.id}><div><b>{money(row.amount)} · {row.status}</b><p>{row.bank_name} · {row.bank_account}</p><small>{row.bank_holder} · User: {row.user_id}</small></div>{row.status==="pending"&&<div className="admin-actions"><button onClick={()=>adminCompleteWithdrawal(row)}>Ghi nhận đã chuyển</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối</button></div>}</article>)}</div>
+              : adminSection==="wallets" ? <div className="admin-list">{adminData.wallet_accounts.map(row=><article className="order" key={row.user_id}><div><b>{row.user_id}</b><p>Khả dụng: {money(row.available_balance)} · Đang giữ: {money(row.held_balance)} · Chờ rút: {money(row.withdrawal_pending_balance)}</p></div></article>)}</div>
+              : adminSection==="fees" ? <div className="wallet-panel"><div className="eyebrow">CẤU HÌNH PHÍ SÀN</div><h3>Phí nền tảng cho đơn mới</h3><label>Tỷ lệ hoa hồng (%)<input type="number" min="0" max="100" step="0.01" value={feePercent} onChange={e=>setFeePercent(e.target.value)}/></label><p>Phí được khóa tại thời điểm người mua thanh toán. Đổi tỷ lệ không làm thay đổi đơn cũ.</p><button className="primary" onClick={adminSaveCommission}>Lưu tỷ lệ phí</button><p className="muted">Trạng thái ví: {adminData.platform_settings[0]?.wallet_enabled?"Đã bật":"Đang khóa"} · Nạp: {adminData.platform_settings[0]?.deposits_enabled?"Đã bật":"Đang khóa"} · Rút: {adminData.platform_settings[0]?.withdrawals_enabled?"Đã bật":"Đang khóa"}</p><p className="muted">Không tự bật các công tắc tiền thật ở đây. Chỉ bật sau khi hoàn tất kết nối và kiểm thử đối tác thanh toán/chi trả phù hợp.</p></div>
+              : adminSection==="transactions" ? <div className="admin-list">{adminData.wallet_ledger.map(row=><article className="order" key={row.id}><div><b>{row.entry_type} · {money(row.amount)}</b><p>{row.direction} · User: {row.user_id}</p><small>{row.description} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div>
+              : null}
+              <p className="muted">Admin chỉ ghi nhận nạp sau khi đối soát mã giao dịch thật từ đối tác. Quyết toán chỉ được duyệt khi hai bên xác nhận; không dùng ảnh chụp biên lai làm bằng chứng duy nhất.</p>
             </>}
           </section>
         )}
@@ -1045,7 +1113,7 @@ function App() {
                 <div className="filters account-actions">
                   <button className={accountSection === "profile" ? "primary" : ""} onClick={() => setAccountSection("profile")}>Hồ sơ</button>
                   <button className={accountSection === "listings" ? "primary" : ""} onClick={() => { setAccountSection("listings"); loadMyProducts(); }}><Store size={16}/> Sản phẩm của tôi</button>
-                  <button className={accountSection === "wallet" ? "primary" : ""} onClick={() => setAccountSection("wallet")}><Wallet size={16}/> Ví & nạp/rút</button>
+                  <button className={accountSection === "wallet" ? "primary" : ""} onClick={() => { setAccountSection("wallet"); loadWallet(user); }}><Wallet size={16}/> Ví & nạp/rút</button>
                 </div>
                 {accountSection === "listings" ? (
                   <div className="account-panel">
@@ -1055,7 +1123,40 @@ function App() {
                     )) : <div className="empty">Bạn chưa có sản phẩm nào. Vào mục Đăng bán để tạo tin mới.</div>}
                   </div>
                 ) : accountSection === "wallet" ? (
-                  <div className="account-panel wallet-panel"><div className="eyebrow">VÍ CHỢGAME</div><h3>Số dư khả dụng: 0 đ</h3><p>Nạp tiền và rút tiền thật chưa được kết nối với đơn vị thanh toán. Hai thao tác này chưa khả dụng; không chuyển tiền vào tài khoản cá nhân ngoài hệ thống.</p><div className="filters"><button disabled>Nạp tiền · Chưa tích hợp</button><button disabled>Rút tiền · Chưa tích hợp</button></div><p className="muted">Sau khi tích hợp đơn vị thanh toán phù hợp, ví sẽ hiển thị số dư và lịch sử nạp/rút thực tế.</p></div>
+                  <div className="account-panel">
+                    <div className="product-grid wallet-summary">
+                      <article className="product"><div className="product-body"><div className="eyebrow">SỐ DƯ KHẢ DỤNG</div><h2>{money(wallet.available_balance)}</h2></div></article>
+                      <article className="product"><div className="product-body"><div className="eyebrow">ĐANG GIỮ CHO ĐƠN</div><h2>{money(wallet.held_balance)}</h2></div></article>
+                      <article className="product"><div className="product-body"><div className="eyebrow">CHỜ RÚT</div><h2>{money(wallet.withdrawal_pending_balance)}</h2></div></article>
+                    </div>
+                    <div className="wallet-panel">
+                      <div className="eyebrow">NẠP TIỀN</div>
+                      <p>Nhập số tiền bất kỳ lớn hơn 0. Hạn mức tối thiểu/tối đa không được đặt cứng. QR thanh toán sẽ do đối tác thanh toán tích hợp tạo riêng cho từng yêu cầu.</p>
+                      <form className="listing-form" onSubmit={requestWalletDeposit}>
+                        <label>Số tiền muốn nạp (VNĐ)<input type="number" min="1" step="1" required value={depositAmount} onChange={e=>setDepositAmount(e.target.value)} placeholder="Ví dụ: 200000"/></label>
+                        <button className="primary" disabled={walletBusy}>{walletBusy?"Đang tạo yêu cầu...":"Tạo yêu cầu nạp"}</button>
+                      </form>
+                    </div>
+                    <div className="wallet-panel">
+                      <div className="eyebrow">RÚT TIỀN</div>
+                      <p>Nhập số tiền bất kỳ lớn hơn 0, miễn không vượt số dư khả dụng. Yêu cầu sẽ được giữ chờ xử lý, không cho rút vượt số dư.</p>
+                      <form className="listing-form" onSubmit={requestWalletWithdrawal}>
+                        <label>Số tiền muốn rút (VNĐ)<input type="number" min="1" step="1" required value={withdrawalAmount} onChange={e=>setWithdrawalAmount(e.target.value)} placeholder="Nhập số tiền"/></label>
+                        <button className="primary" disabled={walletBusy}>{walletBusy?"Đang gửi yêu cầu...":"Gửi yêu cầu rút"}</button>
+                      </form>
+                    </div>
+                    <div className="wallet-panel">
+                      <div className="eyebrow">LỊCH SỬ VÍ</div>
+                      {walletLedger.length ? walletLedger.map(entry=><article className="order" key={entry.id}><div><b>{entry.description || entry.entry_type}</b><p>{entry.direction} · {money(entry.amount)} · {new Date(entry.created_at).toLocaleString("vi-VN")}</p></div></article>) : <div className="empty">Chưa có biến động ví.</div>}
+                    </div>
+                    <div className="wallet-panel">
+                      <div className="eyebrow">YÊU CẦU NẠP / RÚT</div>
+                      {[...depositRequests.map(x=>({...x,kind:"Nạp"})),...withdrawalRequests.map(x=>({...x,kind:"Rút"}))].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).map(item=><article className="order" key={item.kind+item.id}><div><b>{item.kind} · {money(item.amount)}</b><p>{item.status} · {new Date(item.created_at).toLocaleString("vi-VN")}</p></div></article>)}
+                      {!depositRequests.length&&!withdrawalRequests.length&&<div className="empty">Chưa có yêu cầu nào.</div>}
+                    </div>
+                    <p className="muted">Tính năng tiền thật đang khóa cho tới khi CHỢGAME cấu hình đối tác thanh toán/chi trả phù hợp. Không chuyển tiền vào QR cá nhân ngoài hệ thống. Hệ thống không cộng số dư từ ảnh biên lai; chỉ ghi có sau khi đối soát giao dịch thực tế.</p>
+                    <button onClick={()=>loadWallet(user)}><RefreshCw size={15}/> Làm mới ví</button>
+                  </div>
                 ) : (
                 <>
                 <div className="profile">
