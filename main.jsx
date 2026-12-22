@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V8_20261222";
+const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V9_20261222";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -868,6 +868,51 @@ function App() {
     loadAdminData();
   }, [isAdminRoute, authReady, profileReady, user?.id, profile.role]);
 
+  useEffect(() => {
+    if (!supabase || !user || !depositTicket?.id || depositTicket.status !== "pending") return;
+    let active = true;
+    const checkDeposit = async () => {
+      const { data, error } = await supabase.from("deposit_requests")
+        .select("*").eq("id", depositTicket.id).maybeSingle();
+      if (!active || error || !data || data.status === "pending") return;
+      await loadWallet(user);
+      if (active) {
+        setNotice(data.status === "confirmed"
+          ? "Đã nhận tiền nạp " + money(data.amount) + " · " + (data.request_code || data.transfer_content) + " và cập nhật vào ví."
+          : "Phiếu nạp " + (data.request_code || data.transfer_content) + " đã đổi trạng thái: " + data.status + ".");
+      }
+    };
+    const timer = window.setInterval(checkDeposit, 5000);
+    checkDeposit();
+    return () => { active = false; window.clearInterval(timer); };
+  }, [depositTicket?.id, depositTicket?.status, user?.id]);
+
+  // Admin receives in-app notification and a refreshed list when a new withdrawal arrives.
+  useEffect(() => {
+    if (!isAdminRoute || !canAccessAdmin || !supabase) return;
+    let active = true;
+    const refreshWithdrawals = async () => {
+      const { data, error } = await supabase.rpc("chogame_admin_list_withdrawals");
+      if (!active || error) return;
+      const rows = data || [];
+      const pending = rows.filter(row => row.status === "pending");
+      const known = knownWithdrawalIdsRef.current;
+      const newRequests = known.initialized
+        ? pending.filter(row => !known.ids.has(row.id))
+        : [];
+      known.ids = new Set(pending.map(row => row.id));
+      known.initialized = true;
+      setAdminData(current => ({ ...current, withdrawal_requests: rows }));
+      if (newRequests.length) {
+        const row = newRequests[0];
+        setNotice("Yêu cầu rút mới: " + (row.request_code || row.id) + " · " + money(row.amount) + " · " + (row.full_name || row.email || "Thành viên"));
+      }
+    };
+    refreshWithdrawals();
+    const timer = window.setInterval(refreshWithdrawals, 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [isAdminRoute, canAccessAdmin, user?.id]);
+
   const nav = [
     ["home", "Trang chủ", Home],
     ["sell", "Đăng bán", PlusCircle],
@@ -1257,7 +1302,7 @@ function App() {
                    <small className="muted">Mã thành viên: {selectedMember.user_id}</small>
                  </div>}
                  {adminErrors.profiles ? <div className="empty">Không tải được danh sách thành viên: {adminErrors.profiles}</div>
-                   : adminData.profiles.filter(row=>row.role!=="admin").length ? <div className="admin-list">{adminData.profiles.filter(row=>row.role!=="admin").map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>setSelectedMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.email||"Không có email"} · {row.phone||"Chưa có SĐT"}</p><small>{row.email_confirmed_at ? "Đã xác nhận Gmail" : "Chờ xác nhận Gmail"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}>{!row.email_confirmed_at ? <span className="muted">Chờ xác nhận email</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
+                   : adminData.profiles.filter(row=>row.role!=="admin").length ? <div className="admin-list">{adminData.profiles.filter(row=>row.role!=="admin").map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>setSelectedMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.email||"Không có email"} · {row.phone||"Chưa có SĐT"}</p><small>{row.email_confirmed_at ? "Đã xác nhận Gmail" : "Chờ xác nhận Gmail"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}><button type="button" onClick={()=>setSelectedMember(row)}>Xem hồ sơ</button>{row.user_id===user?.id ? <span className="muted">Tài khoản Admin hiện tại</span> : !row.email_confirmed_at ? <span className="muted">Chờ xác nhận email</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
                    : <div className="empty">Chưa có thành viên nào.</div>}
                </>
               : adminSection==="products" ? adminErrors.products ? <div className="empty">Không tải được sản phẩm: {adminErrors.products}</div> : adminData.products.length ? <div className="admin-list">{adminData.products.map(row=><article className="order" key={row.id}><div><b>{row.product_code||row.id} · {row.game_name}</b><p>{money(row.price)} · {row.status}</p><small>{row.description}</small></div><div className="admin-actions">{row.status!=="sold"&&<><button onClick={()=>adminUpdate("products",row.id,{status:"approved",rejection_reason:null})}>Duyệt</button><button onClick={()=>{const reason=window.prompt("Lý do từ chối sản phẩm:");if(reason)adminUpdate("products",row.id,{status:"rejected",rejection_reason:reason});}}>Từ chối</button></>}</div></article>)}</div> : <div className="empty">Chưa có tin đăng nào. Tin người bán gửi sẽ xuất hiện tại đây để duyệt.</div>
