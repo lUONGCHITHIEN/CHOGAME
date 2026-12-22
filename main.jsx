@@ -472,6 +472,16 @@ function App() {
       return;
     }
 
+    const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+    if (form.images.some(file => !allowedImageTypes.has(file.type))) {
+      setNotice("Ảnh chỉ được dùng định dạng JPG, PNG hoặc WEBP.");
+      return;
+    }
+    if (form.images.some(file => file.size > 10 * 1024 * 1024)) {
+      setNotice("Mỗi ảnh không được vượt quá 10 MB.");
+      return;
+    }
+
     setShowPolicy(true);
   }
 
@@ -1040,14 +1050,13 @@ function App() {
                 Ảnh sản phẩm (5–10 ảnh)
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   multiple
-                  onChange={e =>
-                    update(
-                      "images",
-                      Array.from(e.target.files || []).slice(0, 10)
-                    )
-                  }
+                  onChange={e => {
+                    const files = Array.from(e.target.files || []);
+                    if (files.length > 10) setNotice("Chỉ được chọn tối đa 10 ảnh.");
+                    update("images", files.slice(0, 10));
+                  }}
                 />
                 <small>{form.images.length} ảnh đã chọn</small>
               </label>
