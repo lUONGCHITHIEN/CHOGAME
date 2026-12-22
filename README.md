@@ -52,7 +52,7 @@ The wallet uses integer VND amounts and an append-only ledger. A purchase requir
 ## Verification
 Build:
 ```bash
-npm ci
+npm install
 npm run build
 ```
 
