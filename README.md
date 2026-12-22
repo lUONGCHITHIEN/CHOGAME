@@ -41,7 +41,8 @@ Chỉ đặt publishable/anon key trong biến `VITE_*`. Không bao giờ đặt
 11. `chogame_activate_member_profile_after_email_confirm` – trạng thái thành viên chờ xác nhận email.
 12. `chogame_dynamic_qr_withdrawal_notices_sepay` – mã nạp/rút riêng, danh sách Admin có thông tin người dùng, lưu giao dịch ngân hàng SePay và xử lý webhook idempotent.
 13. `chogame_snapshot_deposit_bank_member_confirmation` – lưu snapshot ngân hàng vào từng phiếu nạp và hiển thị trạng thái xác nhận Gmail.
-14. `chogame_order_reference_memo` – tự tạo mã đơn `MD000001` và nội dung tra cứu gồm game + mã người bán.
+14. `chogame_order_reference_memo` – tự tạo mã đơn `MD000001`.
+15. `chogame_order_memo_include_seller_name` – thêm tên game và tên người bán vào chuỗi tra cứu đơn dạng `MD000001-TEN-GAME-NG-BAN-TEN`.
 
 ## Nạp tiền QR động qua SePay
 
