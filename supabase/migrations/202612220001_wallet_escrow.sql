@@ -354,7 +354,7 @@ begin
     where user_id=v_uid returning * into v_wallet;
   v_code := 'CG-MDH-' || to_char(clock_timestamp(),'YYMMDDHH24MISS') || upper(substr(replace(gen_random_uuid()::text,'-',''),1,4));
   insert into public.orders(order_code,product_id,buyer_id,seller_id,amount,transfer_content,status,paid_confirmed_at)
-  values(v_code,v_product.id,v_uid,v_product.seller_id,v_price,replace(v_code,'-',''),'paid',now())
+  values(v_code,v_product.id,v_uid,v_product.seller_id,v_price,replace(v_code,'-',''),'paid_confirmed',now())
   returning id into v_order_id;
   v_fee := round(v_price * coalesce(v_settings.commission_percent,5.00) / 100.0)::bigint;
   v_seller_amount := v_price-v_fee;
