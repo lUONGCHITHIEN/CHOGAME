@@ -924,35 +924,6 @@ function App() {
 
   const currentTab = isAdminRoute ? "admin" : tab;
 
-  return () => { active = false; window.clearInterval(timer); };
-  }, [depositTicket?.id, depositTicket?.status, user?.id]);
-
-  // Admin is notified in-app when a new withdrawal request arrives.
-  useEffect(() => {
-    if (!isAdminRoute || !canAccessAdmin || !supabase) return;
-    let active = true;
-    const refreshWithdrawals = async () => {
-      const { data, error } = await supabase.rpc("chogame_admin_list_withdrawals");
-      if (!active || error) return;
-      const rows = data || [];
-      const pending = rows.filter(row => row.status === "pending");
-      const known = knownWithdrawalIdsRef.current;
-      const newRequests = known.initialized
-        ? pending.filter(row => !known.ids.has(row.id))
-        : [];
-      known.ids = new Set(pending.map(row => row.id));
-      known.initialized = true;
-      setAdminData(current => ({ ...current, withdrawal_requests: rows }));
-      if (newRequests.length) {
-        const row = newRequests[0];
-        setNotice("Yêu cầu rút mới: " + (row.request_code || row.id) + " · " + money(row.amount) + " · " + (row.full_name || row.email || "Thành viên"));
-      }
-    };
-    refreshWithdrawals();
-    const timer = window.setInterval(refreshWithdrawals, 15000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [isAdminRoute, canAccessAdmin, user?.id]);
-
   return (
     <div className="app">
       <header className="topbar">
