@@ -38,6 +38,7 @@ The following migrations have been applied to the linked Supabase project:
 - `202612220006_profile_signup_and_trigger_acl.sql` – automatically creates a regular member profile on signup and removes public RPC execution from trigger-only functions.
 - `202612220007_restrict_product_direct_updates.sql` – routes seller edits through owner-checked RPCs and revalidates product image paths on changes.
 - `202612220008_minimum_table_grants.sql` – removes default table privileges and grants only the client permissions required by the app.
+- `202612220009_enforce_integer_vnd_prices.sql` – requires every listing price to be a whole-number VND amount.
 - `202612220006_profile_signup_and_trigger_acl.sql` – creates a normal member profile automatically at signup and removes public RPC execution from trigger-only functions.
 - `202612220007_restrict_product_direct_updates.sql` – sends seller edits through ownership-checked RPCs and revalidates stored product images on updates.
 - `202612220008_minimum_table_grants.sql` – removes unnecessary direct table privileges and grants only what the browser application requires.
