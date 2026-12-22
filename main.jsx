@@ -67,7 +67,12 @@ const productImage = p =>
   demoProducts[0].image;
 
 function App() {
-  const [tab, setTab] = useState(() => window.location.pathname.replace(/\/$/, "") === "/admin" ? "admin" : "home");
+  const isAdminRoute = window.location.pathname.replace(/\/+$/, "") === "/admin";
+  const [tab, setTab] = useState(() => isAdminRoute ? "admin" : "home");
+  useEffect(() => {
+    // Keep direct /admin visits on the admin screen even while auth/profile loads.
+    if (window.location.pathname.replace(/\/+$/, "") === "/admin") setTab("admin");
+  }, []);
   const [search, setSearch] = useState("");
   const [gameFilter, setGameFilter] = useState("Tất cả");
   const [products, setProducts] = useState(demoProducts);
@@ -640,7 +645,7 @@ function App() {
           {user ? (
             <button
               className="user-pill"
-              onClick={() => setTab("account")}
+              onClick={() => { if (!isAdminRoute) setTab("account"); }}
             >
               {user.email}
             </button>
@@ -953,7 +958,7 @@ function App() {
           </section>
         )}
 
-        {tab === "admin" && (
+        {(tab === "admin" || isAdminRoute) && (
           <section className="form-wrap">
             <div className="eyebrow">KHU VỰC RIÊNG · ADMIN</div>
             <h2>Bảng điều khiển CHỢGAME</h2>
@@ -975,7 +980,7 @@ function App() {
           </section>
         )}
 
-        {tab === "account" && (
+        {tab === "account" && !isAdminRoute && (
           <section className="form-wrap">
             <div className="eyebrow">THÔNG TIN CÁ NHÂN</div>
             <h2>Tài khoản</h2>
