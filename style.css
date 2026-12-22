@@ -31,3 +31,15 @@
 .admin-member-detail p{margin:9px 0;color:#d9c5b3;font-size:13px}
 .admin-member-detail h3{margin:0;color:#f4dfc6}
 @media(max-width:650px){.admin-stat .product-body{padding:13px}.admin-stat strong{font-size:27px}.admin-route-label{font-size:9px;padding:7px 9px}}
+
+
+/* Dynamic deposit QR and Admin list readability */
+.deposit-ticket{display:grid;gap:10px;justify-items:start}
+.deposit-ticket h3{margin:4px 0;color:#f2d9b4}
+.deposit-qr{display:block;width:min(100%,340px);height:auto;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:14px;padding:10px;margin:8px auto}
+.deposit-ticket code{display:inline-block;padding:7px 10px;border-radius:7px;background:#100c0b;color:#f0bd63;font-weight:800;letter-spacing:.8px;overflow-wrap:anywhere}
+.admin-bank-settings{display:grid;gap:14px}
+.admin-bank-settings label{display:grid;gap:7px;color:#d6c5b8;font-size:12px;font-weight:700;margin-top:10px}
+.admin-bank-settings input{width:100%;background:#1a1210;border:1px solid #56382b;color:#fff;padding:13px;border-radius:8px}
+.admin-member-row .admin-actions button{min-width:106px}
+@media(max-width:650px){.deposit-qr{width:min(100%,290px)}.deposit-ticket .admin-actions{width:100%}.deposit-ticket .admin-actions button{flex:1}}
