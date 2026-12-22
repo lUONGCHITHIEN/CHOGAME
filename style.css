@@ -16,3 +16,18 @@
 .wallet-panel button:disabled { opacity:.55; cursor:not-allowed; }
 .row-between { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 @media (max-width:600px) { .account-actions button { flex:1 1 100%; justify-content:center; } .account-panel .order { align-items:flex-start; } }
+
+
+/* Separate Admin console and interactive Admin data cards */
+.admin-route-label{display:inline-flex;align-items:center;gap:8px;border:1px solid #75502e;background:#211610;color:#e4b45e;border-radius:999px;padding:9px 13px;font-size:11px;font-weight:800;letter-spacing:1px}
+.admin-stat{display:block;width:100%;min-width:0;padding:0;text-align:left;color:#f2e5d8;font:inherit;cursor:pointer}
+.admin-stat .product-body{padding:18px}
+.admin-stat strong{display:block;color:#e7b35d;font-size:32px;line-height:1.2;margin:8px 0}
+.admin-stat small{display:block;color:#c5a88e;font-size:11px;margin-top:10px}
+.admin-stat:hover{border-color:#d09a4b;box-shadow:0 8px 26px #0005}
+.admin-member-row{cursor:pointer;transition:border-color .16s,background .16s}
+.admin-member-row:hover,.admin-member-row:focus{border-color:#c69347;background:#281a14;outline:none}
+.admin-member-detail{margin:16px 0}
+.admin-member-detail p{margin:9px 0;color:#d9c5b3;font-size:13px}
+.admin-member-detail h3{margin:0;color:#f4dfc6}
+@media(max-width:650px){.admin-stat .product-body{padding:13px}.admin-stat strong{font-size:27px}.admin-route-label{font-size:9px;padding:7px 9px}}
