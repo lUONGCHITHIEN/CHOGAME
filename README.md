@@ -56,4 +56,4 @@ npm install
 npm run build
 ```
 
-The current build marker is `CHOGAME_MARKETPLACE_V3_20261222` in the HTML meta tag and the application header. Verify the Vercel deployment is Ready before opening the live site.
+The current build marker is `CHOGAME_MARKETPLACE_V4_20261222` in the HTML meta tag and the application header. Verify the Vercel deployment is Ready before opening the live site.
