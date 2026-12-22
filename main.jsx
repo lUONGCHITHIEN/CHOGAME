@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import {
   Home, PlusCircle, ClipboardList, UserRound, Search,
   ShieldCheck, Menu, X, Upload, LogIn, LogOut,
-  Package, ChevronRight, Info, Filter
+  Package, ChevronRight, Info, Filter, Wallet, Store, RefreshCw, Eye, Pencil
 } from "lucide-react";
 import "./style.css";
 
@@ -107,6 +107,9 @@ function App() {
   const [adminData, setAdminData] = useState({ profiles: [], products: [], orders: [], transactions: [] });
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminSection, setAdminSection] = useState("overview");
+  const [accountSection, setAccountSection] = useState("profile");
+  const [myProducts, setMyProducts] = useState([]);
+  const [myProductsLoading, setMyProductsLoading] = useState(false);
 
   const games = useMemo(
     () => [
@@ -575,6 +578,24 @@ function App() {
     );
   }
 
+  async function loadMyProducts() {
+    if (!supabase || !user) return;
+    setMyProductsLoading(true);
+    const { data, error } = await supabase.from("products")
+      .select("id,product_code,game_name,description,price,status,rejection_reason,created_at")
+      .eq("seller_id", user.id).order("created_at", { ascending: false });
+    if (error) setNotice("Không tải được sản phẩm của bạn: " + error.message);
+    else setMyProducts(data || []);
+    setMyProductsLoading(false);
+  }
+
+  async function hideMyProduct(id) {
+    if (!supabase || !user) return;
+    const { error } = await supabase.from("products").update({ status: "hidden" }).eq("id", id).eq("seller_id", user.id);
+    if (error) setNotice("Không thể ẩn sản phẩm: " + error.message);
+    else { setNotice("Đã ẩn sản phẩm."); await loadMyProducts(); await loadProducts(); }
+  }
+
   async function loadAdminData() {
     if (!supabase || profile.role !== "admin") {
       setNotice("Tài khoản này không có quyền quản trị.");
@@ -608,6 +629,8 @@ function App() {
     ["account", "Tài khoản", UserRound]
   ];
 
+  const currentTab = isAdminRoute ? "admin" : tab;
+
   return (
     <div className="app">
       <header className="topbar">
@@ -625,7 +648,7 @@ function App() {
         <div className="desktop-nav">
           {nav.map(([id, label, Icon]) => (
             <button
-              className={tab === id ? "active" : ""}
+              className={currentTab === id ? "active" : ""}
               onClick={() => setTab(id)}
               key={id}
             >
@@ -636,7 +659,7 @@ function App() {
         </div>
 
         {user && profile.role === "admin" && (
-          <button className={tab === "admin" ? "active" : ""} onClick={() => { setTab("admin"); loadAdminData(); }}>
+          <button className={currentTab === "admin" ? "active" : ""} onClick={() => { setTab("admin"); loadAdminData(); }}>
             <ShieldCheck size={17} /> Quản trị
           </button>
         )}
@@ -695,7 +718,7 @@ function App() {
       )}
 
       <main>
-        {tab === "home" && (
+        {currentTab === "home" && (
           <>
             <section className="hero">
               <div>
@@ -823,7 +846,7 @@ function App() {
           </>
         )}
 
-        {tab === "sell" && (
+        {currentTab === "sell" && (
           <section className="form-wrap">
             <div className="section-head">
               <div>
@@ -913,7 +936,7 @@ function App() {
             </form>
           </section>
         )}
-                {tab === "orders" && (
+                {currentTab === "orders" && (
           <section className="form-wrap">
             <div className="eyebrow">THEO DÕI GIAO DỊCH</div>
             <h2>Đơn hàng</h2>
@@ -958,7 +981,7 @@ function App() {
           </section>
         )}
 
-        {(tab === "admin" || isAdminRoute) && (
+        {currentTab === "admin" && (
           <section className="form-wrap">
             <div className="eyebrow">KHU VỰC RIÊNG · ADMIN</div>
             <h2>Bảng điều khiển CHỢGAME</h2>
@@ -980,13 +1003,29 @@ function App() {
           </section>
         )}
 
-        {tab === "account" && !isAdminRoute && (
+        {currentTab === "account" && !isAdminRoute && (
           <section className="form-wrap">
             <div className="eyebrow">THÔNG TIN CÁ NHÂN</div>
             <h2>Tài khoản</h2>
 
             {user ? (
               <>
+                <div className="filters account-actions">
+                  <button className={accountSection === "profile" ? "primary" : ""} onClick={() => setAccountSection("profile")}>Hồ sơ</button>
+                  <button className={accountSection === "listings" ? "primary" : ""} onClick={() => { setAccountSection("listings"); loadMyProducts(); }}><Store size={16}/> Sản phẩm của tôi</button>
+                  <button className={accountSection === "wallet" ? "primary" : ""} onClick={() => setAccountSection("wallet")}><Wallet size={16}/> Ví & nạp/rút</button>
+                </div>
+                {accountSection === "listings" ? (
+                  <div className="account-panel">
+                    <div className="row-between"><h3>Sản phẩm đã đăng</h3><button onClick={loadMyProducts}><RefreshCw size={15}/> Tải lại</button></div>
+                    {myProductsLoading ? <div className="empty">Đang tải sản phẩm...</div> : myProducts.length ? myProducts.map(item => (
+                      <article className="order" key={item.id}><div><b>{item.product_code || item.id} · {item.game_name}</b><p>{money(item.price)} · Trạng thái: {item.status}</p>{item.rejection_reason && <small>Lý do: {item.rejection_reason}</small>}</div><div className="admin-actions"><button onClick={() => setNotice("Chức năng sửa nội dung đang được bổ sung; hiện tại có thể ẩn tin và đăng lại.")}><Pencil size={15}/> Sửa</button><button onClick={() => hideMyProduct(item.id)}><Eye size={15}/> Ẩn</button></div></article>
+                    )) : <div className="empty">Bạn chưa có sản phẩm nào. Vào mục Đăng bán để tạo tin mới.</div>}
+                  </div>
+                ) : accountSection === "wallet" ? (
+                  <div className="account-panel wallet-panel"><div className="eyebrow">VÍ CHỢGAME</div><h3>Số dư khả dụng: 0 đ</h3><p>Nạp tiền và rút tiền thật chưa được kết nối với đơn vị thanh toán. Hai thao tác này chưa khả dụng; không chuyển tiền vào tài khoản cá nhân ngoài hệ thống.</p><div className="filters"><button disabled>Nạp tiền · Chưa tích hợp</button><button disabled>Rút tiền · Chưa tích hợp</button></div><p className="muted">Sau khi tích hợp đơn vị thanh toán phù hợp, ví sẽ hiển thị số dư và lịch sử nạp/rút thực tế.</p></div>
+                ) : (
+                <>
                 <div className="profile">
                   <div className="avatar">
                     {(user.email || "U")[0].toUpperCase()}
@@ -1100,6 +1139,8 @@ function App() {
                   <LogOut size={17} />
                   Đăng xuất
                 </button>
+                </>
+                )}
               </>
             ) : (
               <div className="empty">
@@ -1129,7 +1170,7 @@ function App() {
         {nav.map(([id, label, Icon]) => (
           <button
             key={id}
-            className={tab === id ? "active" : ""}
+            className={currentTab === id ? "active" : ""}
             onClick={() => setTab(id)}
           >
             <Icon size={20} />
