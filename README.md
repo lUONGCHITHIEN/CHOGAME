@@ -1,60 +1,59 @@
 # CHỢGAME – Marketplace game accounts
 
-Stack: Vite + React 18 + Supabase. Production entry files are at the repository root:
-- `index.html`
-- `main.jsx`
-- `style.css`
-- `package.json`
-- `vercel.json`
+CHỢGAME is a Vietnamese marketplace for game accounts. The current application uses Vite, React 18 and Supabase.
 
-## Deployment
+## Production deployment
+
 Vercel project settings:
 - Framework preset: Vite
 - Root directory: `./`
 - Build command: `npm run build`
 - Output directory: `dist`
 
-Required Vercel environment variables:
+Required Vercel **Production** environment variables:
 - `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_PUBLISHABLE_KEY` (preferred), or legacy `VITE_SUPABASE_ANON_KEY`
+- `VITE_SUPABASE_PUBLISHABLE_KEY` (preferred), or `VITE_SUPABASE_ANON_KEY` (legacy)
 
-Only a publishable/anon key belongs in browser variables. Never expose a Supabase secret or service-role key in any `VITE_*` variable.
+Use only the publishable/anon key in browser code. Never put a Supabase secret or service-role key in a `VITE_*` variable or commit it to GitHub.
 
-## Application capabilities
-- One member account can buy and sell.
-- Sellers submit a game name, description, price and 5–10 images; new/edited listings wait for moderation.
-- Admin access is restricted by `profiles.role = 'admin'` and the database-side admin checks.
-- Sellers can edit, hide and resubmit their own listings.
-- Buyers and sellers confirm handover in the order screen.
-- Admin can moderate listings, manage member roles, review orders, configure the platform fee, and inspect wallet balances and ledgers.
+## Application workflow
 
-## Database migrations
-The following migrations have been applied to the linked Supabase project:
-- `202612220001_wallet_escrow.sql` – wallet ledger, deposit/withdrawal requests, escrow and platform fee functions.
-- `202612220002_marketplace_security_storage.sql` – seller image bucket, seller listing functions, role escalation protection and least-privilege order writes.
-- `202612220003_prevent_double_sale_and_tighten_admin_helper.sql` – prevents two buyers from purchasing the same listing and resets a refunded listing to moderation.
-- `202612220004_optimize_rls_policies.sql` – consolidates overlapping row-level security policies and improves query planning.
-- `202612220005_validate_product_images_and_finish_policies.sql` – enforces 5–10 uploaded images per listing and limits image cleanup to the seller's own folder.
-- `202612220006_profile_signup_and_trigger_acl.sql` – automatically creates a regular member profile on signup and removes public RPC execution from trigger-only functions.
-- `202612220007_restrict_product_direct_updates.sql` – routes seller edits through owner-checked RPCs and revalidates product image paths on changes.
-- `202612220008_minimum_table_grants.sql` – removes default table privileges and grants only the client permissions required by the app.
-- `202612220009_enforce_integer_vnd_prices.sql` – requires every listing price to be a whole-number VND amount.
-- `202612220006_profile_signup_and_trigger_acl.sql` – creates a normal member profile automatically at signup and removes public RPC execution from trigger-only functions.
-- `202612220007_restrict_product_direct_updates.sql` – sends seller edits through ownership-checked RPCs and revalidates stored product images on updates.
-- `202612220008_minimum_table_grants.sql` – removes unnecessary direct table privileges and grants only what the browser application requires.
+- One account can both buy and sell.
+- A seller submits a game name, description, whole-number VND price and 5–10 JPEG/PNG/WEBP images (maximum 10 MB each).
+- New and edited listings enter moderation; only approved listings appear in the public catalog.
+- Sellers can edit, hide and resubmit their own listings. Sold listings cannot be edited or re-listed until an Admin refund returns them to moderation.
+- Buyer and seller confirm handover on the order page.
+- Admin can moderate listings, manage member roles, inspect orders and wallet ledgers, refund escrow, release seller ledger credit after both confirmations, and configure the platform fee.
+- Direct `/admin` access is available only to users whose `profiles.role` is `admin`.
 
-The original CHOGAME tables (`profiles`, `products`, `orders`, `transactions`) are preserved.
+## Supabase database
 
-## Money movement and launch gates
-The wallet uses integer VND amounts and an append-only ledger. A purchase requires the full listed price, locks the listing as sold atomically, holds the buyer amount, snapshots the commission (default 5%), and requires both parties to confirm handover before Admin can release the seller's share to the in-app ledger.
+Original tables are preserved: `profiles`, `products`, `orders`, `transactions`.
 
-**Real deposits, withdrawals, and wallet purchases are intentionally disabled** until a properly contracted provider explicitly approves the marketplace flow, the backend/webhooks are integrated, and end-to-end tests pass. No balance is credited from a screenshot or an unverified transfer notice. Admin's escrow release records the seller's ledger credit; it is not a bank transfer. Do not use a personal bank QR to represent a regulated stored-value wallet or escrow. A normal QR collection API plus a payout API does not automatically mean the provider holds buyer funds in escrow; confirm that contractual capability before enabling money movement.
+The following migrations are applied to the production Supabase project:
+1. `202612220001_wallet_escrow.sql` – wallet accounts, append-only ledger, deposits, withdrawals, order escrow and fee records.
+2. `202612220002_marketplace_security_storage.sql` – product image bucket, seller ownership controls and wallet/escrow policies.
+3. `202612220003_prevent_double_sale_and_tighten_admin_helper.sql` – atomic listing lock at purchase and return to moderation after refund.
+4. `202612220004_optimize_rls_policies.sql` – consolidate RLS policies and improve query planning.
+5. `202612220005_validate_product_images_and_finish_policies.sql` – enforce 5–10 uploaded images and owner-scoped image cleanup.
+6. `202612220006_profile_signup_and_trigger_acl.sql` – automatic ordinary-member profile on signup; private trigger-function ACLs.
+7. `202612220007_restrict_product_direct_updates.sql` – seller changes only through ownership-checked RPCs; revalidate images on update.
+8. `202612220008_minimum_table_grants.sql` – least-privilege grants for browser roles.
+9. `202612220009_enforce_integer_vnd_prices.sql` – enforce positive whole-number VND listing prices.
 
-## Verification
-Build:
+## Money movement – launch gate
+
+The database workflow supports full-price purchase holds, a commission snapshot (default 5%), buyer/seller handover confirmations, Admin release to the seller's **in-app ledger**, and refund to the buyer's ledger.
+
+**Real deposits, wallet purchases, escrow custody and withdrawals are not enabled.** The live settings remain `wallet_enabled=false`, `deposits_enabled=false`, and `withdrawals_enabled=false`. No user balance is credited from a screenshot or an unverified transfer notice. An Admin escrow release changes the in-app ledger; it is not a bank transfer.
+
+Before enabling real money, CHỢGAME needs a properly contracted payment partner whose approved contract explicitly supports the marketplace's hold/custody and payout flow, plus server-side payment callbacks, payout callbacks, reconciliation and end-to-end tests. A collection QR or a normal payout API alone does not establish that the provider holds buyer funds in escrow. Do not represent a personal bank QR as a wallet or escrow service.
+
+## Verification / local setup
+
 ```bash
 npm install
 npm run build
 ```
 
-The current build marker is `CHOGAME_MARKETPLACE_V4_20261222` in the HTML meta tag and the application header. Verify the Vercel deployment is Ready before opening the live site.
+Current application build marker: `CHOGAME_MARKETPLACE_V4_20261222`.
