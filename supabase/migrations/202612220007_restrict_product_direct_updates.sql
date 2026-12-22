@@ -1,6 +1,7 @@
 -- Product edits now go only through the owner-checked SECURITY DEFINER RPCs.
 -- Admins retain direct moderation/update access.
 drop policy if exists "Owners and admins update products" on public.products;
+drop policy if exists "Admins update products" on public.products;
 create policy "Admins update products" on public.products
 for update to authenticated
 using ((select public.is_admin()))
