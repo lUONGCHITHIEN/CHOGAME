@@ -40,6 +40,7 @@ The following migrations are applied to the production Supabase project:
 7. `202612220007_restrict_product_direct_updates.sql` – seller changes only through ownership-checked RPCs; revalidate images on update.
 8. `202612220008_minimum_table_grants.sql` – least-privilege grants for browser roles.
 9. `202612220009_enforce_integer_vnd_prices.sql` – enforce positive whole-number VND listing prices.
+10. `202612220010_admin_member_directory.sql` – provides an Admin-only directory with member email and profile details.
 
 ## Money movement – launch gate
 
@@ -56,4 +57,4 @@ npm install
 npm run build
 ```
 
-Current application build marker: `CHOGAME_MARKETPLACE_V4_20261222`.
+Current application build marker: `CHOGAME_MARKETPLACE_V5_20261222`.
