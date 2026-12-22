@@ -31,20 +31,19 @@ const productImage = p =>
 
 function App() {
   const isAdminRoute = window.location.pathname.replace(/\/+$/, "") === "/admin";
-  const [tab, setTab] = useState(() => isAdminRoute ? "admin" : "home");
-  useEffect(() => {
-    // Keep direct /admin visits on the admin screen even while auth/profile loads.
-    if (window.location.pathname.replace(/\/+$/, "") === "/admin") setTab("admin");
-  }, []);
+  const [tab, setTab] = useState("home");
   const [search, setSearch] = useState("");
   const [gameFilter, setGameFilter] = useState("Tất cả");
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [profileReady, setProfileReady] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState("login");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
+  const [authPendingEmail, setAuthPendingEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [showPolicy, setShowPolicy] = useState(false);
@@ -167,34 +166,42 @@ function App() {
   }, []);
 
   const loadProfile = useCallback(async currentUser => {
-    if (!supabase || !currentUser) return;
-
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", currentUser.id)
-      .maybeSingle();
-
-    if (error) {
-      setNotice("Không tải được hồ sơ: " + error.message);
+    if (!supabase || !currentUser) {
+      setProfileReady(true);
       return;
     }
 
-    if (data) {
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", currentUser.id)
+        .maybeSingle();
+
+      if (error) throw error;
+
       setProfile({
-        full_name: data.full_name || "",
-        phone: data.phone || "",
-        zalo_phone: data.zalo_phone || "",
-        bank_name: data.bank_name || "",
-        bank_account: data.bank_account || "",
-        bank_holder: data.bank_holder || "",
-        role: data.role || "user"
+        full_name: data?.full_name || currentUser.user_metadata?.full_name || "",
+        phone: data?.phone || "",
+        zalo_phone: data?.zalo_phone || "",
+        bank_name: data?.bank_name || "",
+        bank_account: data?.bank_account || "",
+        bank_holder: data?.bank_holder || "",
+        role: data?.role === "admin" ? "admin" : "user"
       });
-    } else {
-      setProfile(f => ({
-        ...f,
-        full_name: currentUser.user_metadata?.full_name || ""
-      }));
+    } catch (error) {
+      setProfile({
+        full_name: "",
+        phone: "",
+        zalo_phone: "",
+        bank_name: "",
+        bank_account: "",
+        bank_holder: "",
+        role: "user"
+      });
+      setNotice("Không tải được hồ sơ: " + error.message);
+    } finally {
+      setProfileReady(true);
     }
   }, []);
 
@@ -281,24 +288,41 @@ function App() {
   }
 
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthReady(true);
+      setProfileReady(true);
+      return;
+    }
 
     let alive = true;
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!alive) return;
+    const initializeAuth = async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (!alive) return;
 
-      const currentUser = data.session?.user || null;
-      setUser(currentUser);
+        const currentUser = data.session?.user || null;
+        setUser(currentUser);
 
-      if (currentUser) {
-        await Promise.all([
-          loadProfile(currentUser),
-          loadOrders(currentUser),
-          loadWallet(currentUser)
-        ]);
+        if (currentUser) {
+          setProfileReady(false);
+          await Promise.all([
+            loadProfile(currentUser),
+            loadOrders(currentUser),
+            loadWallet(currentUser)
+          ]);
+        } else {
+          setProfileReady(true);
+        }
+      } catch (error) {
+        if (alive) setNotice("Không kiểm tra được phiên đăng nhập: " + error.message);
+      } finally {
+        if (alive) setAuthReady(true);
       }
-    });
+    };
+
+    initializeAuth();
 
     const {
       data: { subscription }
@@ -307,6 +331,7 @@ function App() {
       setUser(currentUser);
 
       if (currentUser) {
+        setProfileReady(false);
         loadProfile(currentUser);
         loadOrders(currentUser);
         loadWallet(currentUser);
@@ -322,9 +347,12 @@ function App() {
           zalo_phone: "",
           bank_name: "",
           bank_account: "",
-          bank_holder: ""
+          bank_holder: "",
+          role: "user"
         });
+        setProfileReady(true);
       }
+      setAuthReady(true);
     });
 
     return () => {
@@ -360,37 +388,72 @@ function App() {
     setBusy(true);
 
     try {
+      const email = authEmail.trim().toLowerCase();
+      const emailRedirectTo = window.location.origin + "/";
+
       if (authMode === "register") {
         const { data, error } = await supabase.auth.signUp({
-          email: authEmail.trim(),
-          password: authPassword
+          email,
+          password: authPassword,
+          options: { emailRedirectTo }
         });
 
         if (error) throw error;
 
         if (data.session) {
           setAuthOpen(false);
-          setNotice("Đăng ký thành công!");
+          setAuthPassword("");
+          setAuthPendingEmail("");
+          setNotice("Tạo tài khoản thành công. Mày có thể đăng nhập và sử dụng CHỢGAME.");
         } else {
-          setNotice("Đã đăng ký. Kiểm tra Gmail để xác nhận tài khoản.");
+          setAuthPendingEmail(email);
+          setAuthEmail(email);
+          setAuthPassword("");
+          setAuthMode("login");
+          setNotice("Đã gửi thư xác nhận. Bấm liên kết trong Gmail; xác nhận xong tài khoản sẽ tự kích hoạt, không cần chờ Admin duyệt.");
         }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
-          email: authEmail.trim(),
+          email,
           password: authPassword
         });
 
-        if (error) throw error;
+        if (error) {
+          const message = String(error.message || "").toLowerCase();
+          if (message.includes("email not confirmed") || message.includes("invalid login credentials")) {
+            setAuthPendingEmail(email);
+            throw new Error("Không đăng nhập được. Kiểm tra lại Gmail/mật khẩu; nếu mới đăng ký, hãy xác nhận email trong Gmail hoặc bấm Gửi lại thư xác nhận bên dưới.");
+          }
+          throw error;
+        }
 
         setAuthOpen(false);
         setAuthPassword("");
+        setAuthPendingEmail("");
         setNotice("Đăng nhập thành công!");
       }
     } catch (error) {
-      setNotice("Lỗi: " + error.message);
+      setNotice(error.message || "Có lỗi xác thực tài khoản.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function resendSignupConfirmation() {
+    const email = (authPendingEmail || authEmail).trim().toLowerCase();
+    if (!supabase || !email) return;
+    setBusy(true);
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: window.location.origin + "/" }
+    });
+    setBusy(false);
+    if (error) {
+      setNotice("Không gửi lại được thư: " + error.message);
+      return;
+    }
+    setNotice("Đã gửi lại thư xác nhận. Kiểm tra Hộp thư đến và Spam.");
   }
 
   async function signOut() {
@@ -717,13 +780,20 @@ function App() {
     await loadAdminData();
   }
 
-  // When /admin is opened directly, wait until the signed-in user's profile
-  // has loaded, then fetch the admin dashboard data automatically.
+  // Direct /admin visits are redirected unless Supabase confirms the Admin role.
   useEffect(() => {
-    if (isAdminRoute && user && profile.role === "admin") {
-      loadAdminData();
+    if (!isAdminRoute || !authReady) return;
+    if (!user) {
+      window.location.replace("/");
+      return;
     }
-  }, [isAdminRoute, user?.id, profile.role]);
+    if (!profileReady) return;
+    if (profile.role !== "admin") {
+      window.location.replace("/");
+      return;
+    }
+    loadAdminData();
+  }, [isAdminRoute, authReady, profileReady, user?.id, profile.role]);
 
   const nav = [
     ["home", "Trang chủ", Home],
@@ -732,7 +802,8 @@ function App() {
     ["account", "Tài khoản", UserRound]
   ];
 
-  const currentTab = isAdminRoute ? "admin" : tab;
+  const canAccessAdmin = Boolean(user && profileReady && profile.role === "admin");
+  const currentTab = isAdminRoute && canAccessAdmin ? "admin" : tab;
 
   return (
     <div className="app">
@@ -762,7 +833,7 @@ function App() {
         </div>}
         {isAdminRoute && <button className="login" onClick={() => { window.location.href = "/"; }}>Về trang chủ</button>}
 
-        {user && profile.role === "admin" && (
+        {canAccessAdmin && (
           <button className={currentTab === "admin" ? "active" : ""} onClick={() => { setTab("admin"); loadAdminData(); }}>
             <ShieldCheck size={17} /> Quản trị
           </button>
@@ -805,7 +876,7 @@ function App() {
               {label}
             </button>
           ))}
-          {user && profile.role === "admin" && (
+          {canAccessAdmin && (
             <button onClick={() => { setTab("admin"); setMobileMenu(false); loadAdminData(); }}><ShieldCheck size={18} /> Quản trị</button>
           )}
         </div>
@@ -1062,7 +1133,7 @@ function App() {
           </section>
         )}
 
-        {currentTab === "admin" && (
+        {currentTab === "admin" && canAccessAdmin && (
           <section className="form-wrap">
             <div className="eyebrow">KHU VỰC RIÊNG · ADMIN</div><h2>Bảng điều khiển CHỢGAME</h2>
             <small data-build={CHOGAME_BUILD_ID}>Mã phiên bản: {CHOGAME_BUILD_ID}</small>
@@ -1328,6 +1399,16 @@ function App() {
             <h2>
               {authMode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
             </h2>
+
+            {authPendingEmail && authMode === "login" && (
+              <div className="callout">
+                <Info size={18}/>
+                <span>Đang chờ xác nhận: <b>{authPendingEmail}</b>. Bấm liên kết trong Gmail để kích hoạt tài khoản.</span>
+                <button type="button" disabled={busy} onClick={resendSignupConfirmation}>
+                  {busy ? "Đang gửi..." : "Gửi lại thư xác nhận"}
+                </button>
+              </div>
+            )}
 
             <form className="listing-form" onSubmit={handleAuth}>
               <label>
