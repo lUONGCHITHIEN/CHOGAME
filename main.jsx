@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useCallback } from "react";
+import React, { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -83,6 +83,11 @@ function App() {
   const [withdrawalRequests, setWithdrawalRequests] = useState([]);
   const [depositAmount, setDepositAmount] = useState("");
   const [withdrawalAmount, setWithdrawalAmount] = useState("");
+  const [depositTicket, setDepositTicket] = useState(null);
+  const knownWithdrawalIdsRef = useRef({ initialized: false, ids: new Set() });
+  const [depositBankCode, setDepositBankCode] = useState("MBBank");
+  const [depositBankAccount, setDepositBankAccount] = useState("5881075688888");
+  const [depositAccountName, setDepositAccountName] = useState("LUONG CHI THIEN");
   const [walletBusy, setWalletBusy] = useState(false);
   const [adminSection, setAdminSection] = useState("overview");
   const [accountSection, setAccountSection] = useState("profile");
@@ -256,12 +261,26 @@ function App() {
     e.preventDefault();
     const amount = Number(depositAmount);
     if (!Number.isSafeInteger(amount) || amount <= 0) { setNotice("Nhập số tiền nạp là số nguyên lớn hơn 0."); return; }
+    if (depositTicket?.status === "pending") {
+      setNotice("Đang có phiếu nạp chờ thanh toán. Thanh toán phiếu đó trước khi tạo phiếu mới.");
+      return;
+    }
     setWalletBusy(true);
     const { data, error } = await supabase.rpc("chogame_request_deposit", { p_amount: amount });
     setWalletBusy(false);
     if (error) { setNotice(error.message); return; }
+    const query = new URLSearchParams({
+      acc: data.bank_account,
+      bank: data.bank_code,
+      amount: String(data.amount),
+      des: data.transfer_content
+    });
+    setDepositTicket({
+      ...data,
+      qr_url: "https://vietqr.app/img?" + query.toString()
+    });
     setDepositAmount("");
-    setNotice("Đã tạo yêu cầu nạp " + money(amount) + ". Hướng dẫn/QR sẽ do đối tác thanh toán trả về khi tích hợp xong.");
+    setNotice("Đã tạo phiếu nạp " + data.request_code + ". Quét đúng QR và giữ nguyên nội dung chuyển khoản.");
     await loadWallet(user);
   }
 
@@ -274,7 +293,7 @@ function App() {
     setWalletBusy(false);
     if (error) { setNotice(error.message); return; }
     setWithdrawalAmount("");
-    setNotice("Đã tạo yêu cầu rút tiền. Mã yêu cầu: " + String(data));
+    setNotice("Đã gửi yêu cầu " + data.request_code + " · " + money(data.amount) + ". Admin đã nhận thông tin ngân hàng để xử lý.");
     await loadWallet(user);
   }
 
@@ -687,12 +706,12 @@ function App() {
     const queries = [
       supabase.rpc("chogame_admin_list_members"),
       supabase.from("products").select("*").order("created_at",{ascending:false}).limit(500),
-      supabase.from("orders").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.rpc("chogame_admin_list_orders"),
       supabase.from("transactions").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("wallet_accounts").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("wallet_ledger").select("*").order("created_at",{ascending:false}).limit(500),
-      supabase.from("deposit_requests").select("*").order("created_at",{ascending:false}).limit(500),
-      supabase.from("withdrawal_requests").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.rpc("chogame_admin_list_deposits"),
+      supabase.rpc("chogame_admin_list_withdrawals"),
       supabase.from("order_escrows").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("platform_fee_ledger").select("*").order("created_at",{ascending:false}).limit(500)
     ];
@@ -716,7 +735,12 @@ function App() {
       errorMap.platform_settings = settingsResult.error.message;
     } else {
       updates.platform_settings = settingsResult.data ? [settingsResult.data] : [];
-      if (settingsResult.data) setFeePercent(String(settingsResult.data.commission_percent ?? 5));
+      if (settingsResult.data) {
+        setFeePercent(String(settingsResult.data.commission_percent ?? 5));
+        setDepositBankCode(settingsResult.data.deposit_bank_code || "MBBank");
+        setDepositBankAccount(settingsResult.data.deposit_bank_account || "");
+        setDepositAccountName(settingsResult.data.deposit_account_name || "");
+      }
     }
     setAdminErrors(errorMap);
     setAdminData(current => ({ ...current, ...updates }));
@@ -728,6 +752,18 @@ function App() {
   async function openAdminSection(section) {
     setAdminSection(section);
     setSelectedMember(null);
+    await loadAdminData();
+  }
+
+  async function adminSaveDepositBank() {
+    if (!supabase || profile.role !== "admin") return;
+    const { error } = await supabase.rpc("chogame_admin_save_deposit_bank", {
+      p_bank_code: depositBankCode.trim(),
+      p_bank_account: depositBankAccount.trim(),
+      p_account_name: depositAccountName.trim()
+    });
+    if (error) { setNotice("Không lưu được tài khoản nhận tiền: " + error.message); return; }
+    setNotice("Đã lưu tài khoản nhận QR động. Nạp tự động vẫn khóa đến khi cấu hình và kiểm thử webhook SePay.");
     await loadAdminData();
   }
 
