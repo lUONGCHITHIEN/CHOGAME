@@ -1172,9 +1172,37 @@ function App() {
               </div>
               {adminLoading ? <div className="empty">Đang tải dữ liệu...</div> : adminSection==="overview" ? (
                 <div className="product-grid">
-                  {[["Thành viên",adminData.profiles.length],["Sản phẩm",adminData.products.length],["Đơn hàng",adminData.orders.length],["Yêu cầu nạp",adminData.deposit_requests.length],["Yêu cầu rút",adminData.withdrawal_requests.length],["Đơn đang giữ tiền",adminData.order_escrows.filter(x=>["held","awaiting_admin_release"].includes(x.status)).length]].map(([label,value])=><article className="product" key={label}><div className="product-body"><div className="eyebrow">{label}</div><h2>{value}</h2></div></article>)}<article className="product"><div className="product-body"><div className="eyebrow">TỔNG PHÍ NỀN TẢNG ĐÃ QUYẾT TOÁN</div><h2>{money(adminData.platform_fee_ledger.reduce((sum,row)=>sum+Number(row.fee_amount||0),0))}</h2></div></article>
-                </div>
-              ) : adminSection==="profiles" ? <div className="admin-list">{adminData.profiles.map(row=><article className="order" key={row.id}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.phone||"Chưa có SĐT"} · {row.id}</p><small>Vai trò: {row.role||"user"}</small></div><div className="admin-actions">{row.id===user?.id ? <span className="muted">Tài khoản đang đăng nhập</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
+                  {[
+                    ["profiles","Thành viên",adminData.profiles.length],
+                    ["products","Sản phẩm",adminData.products.length],
+                    ["orders","Đơn hàng",adminData.orders.length],
+                    ["deposits","Yêu cầu nạp",adminData.deposit_requests.length],
+                    ["withdrawals","Yêu cầu rút",adminData.withdrawal_requests.length],
+                    ["orders","Đơn đang giữ tiền",adminData.order_escrows.filter(x=>["held","awaiting_admin_release"].includes(x.status)).length]
+                  ].map(([section,label,value])=>(
+                    <button type="button" className="product admin-stat" key={label} onClick={()=>openAdminSection(section)}>
+                      <span className="product-body"><span className="eyebrow">{label}</span><strong>{value}</strong><small>Xem chi tiết →</small></span>
+                    </button>
+                  ))}
+                  <article className="product"><div className="product-body"><div className="eyebrow">TỔNG PHÍ NỀN TẢNG ĐÃ QUYẾT TOÁN</div><h2>{money(adminData.platform_fee_ledger.reduce((sum,row)=>sum+Number(row.fee_amount||0),0))}</h2></div></article>
+                </div> ) : adminSection==="profiles" ? <>
+                 {selectedMember && <div className="wallet-panel admin-member-detail">
+                   <div className="row-between"><h3>Chi tiết thành viên</h3><button onClick={()=>setSelectedMember(null)}>Đóng</button></div>
+                   <p><b>Gmail:</b> {selectedMember.email || "Chưa có email"}</p>
+                   <p><b>Họ tên:</b> {selectedMember.full_name || "Chưa cập nhật"}</p>
+                   <p><b>Số điện thoại:</b> {selectedMember.phone || "Chưa cập nhật"}</p>
+                   <p><b>Zalo:</b> {selectedMember.zalo_phone || "Chưa cập nhật"}</p>
+                   <p><b>Ngân hàng:</b> {selectedMember.bank_name || "Chưa cập nhật"}</p>
+                   <p><b>Số tài khoản:</b> {selectedMember.bank_account || "Chưa cập nhật"}</p>
+                   <p><b>Chủ tài khoản:</b> {selectedMember.bank_holder || "Chưa cập nhật"}</p>
+                   <p><b>Quyền:</b> {selectedMember.role || "user"}</p>
+                   <p><b>Ngày tham gia:</b> {selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleString("vi-VN") : "Không rõ"}</p>
+                   <small className="muted">Mã thành viên: {selectedMember.user_id}</small>
+                 </div>}
+                 {adminErrors.profiles ? <div className="empty">Không tải được danh sách thành viên: {adminErrors.profiles}</div>
+                   : adminData.profiles.length ? <div className="admin-list">{adminData.profiles.map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>setSelectedMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.email||"Không có email"} · {row.phone||"Chưa có SĐT"}</p><small>Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}>{row.user_id===user?.id ? <span className="muted">Tài khoản đang đăng nhập</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
+                   : <div className="empty">Chưa có thành viên nào.</div>}
+               </>
               : adminSection==="products" ? <div className="admin-list">{adminData.products.map(row=><article className="order" key={row.id}><div><b>{row.product_code||row.id} · {row.game_name}</b><p>{money(row.price)} · {row.status}</p><small>{row.description}</small></div><div className="admin-actions"><button onClick={()=>adminUpdate("products",row.id,{status:"approved",rejection_reason:null})}>Duyệt</button><button onClick={()=>{const reason=window.prompt("Lý do từ chối sản phẩm:");if(reason)adminUpdate("products",row.id,{status:"rejected",rejection_reason:reason});}}>Từ chối</button></div></article>)}</div>
               : adminSection==="orders" ? <div className="admin-list">{adminData.order_escrows.map(row=><article className="order" key={row.id}><div><b>Đơn #{row.order_id}</b><p>Giá: {money(row.gross_amount)} · Phí {row.commission_percent}%: {money(row.commission_amount)} · Người bán nhận: {money(row.seller_amount)}</p><small>{row.status} · Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small></div><div className="admin-actions">{row.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(row)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(row.status)&&<button onClick={()=>adminRefundEscrow(row)}>Hoàn người mua</button>}</div></article>)}</div>
               : adminSection==="deposits" ? <div className="admin-list">{adminData.deposit_requests.map(row=><article className="order" key={row.id}><div><b>{money(row.amount)} · {row.status}</b><p>Người dùng: {row.user_id}</p><small>{row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""}</small></div>{row.status==="pending"&&<div className="admin-actions"><button onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã đối soát</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối</button></div>}</article>)}</div>
