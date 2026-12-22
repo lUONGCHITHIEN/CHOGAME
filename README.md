@@ -41,6 +41,7 @@ Chỉ đặt publishable/anon key trong biến `VITE_*`. Không bao giờ đặt
 11. `chogame_activate_member_profile_after_email_confirm` – trạng thái thành viên chờ xác nhận email.
 12. `chogame_dynamic_qr_withdrawal_notices_sepay` – mã nạp/rút riêng, danh sách Admin có thông tin người dùng, lưu giao dịch ngân hàng SePay và xử lý webhook idempotent.
 13. `chogame_snapshot_deposit_bank_member_confirmation` – lưu snapshot ngân hàng vào từng phiếu nạp và hiển thị trạng thái xác nhận Gmail.
+14. `chogame_order_reference_memo` – tự tạo mã đơn `MD000001` và nội dung tra cứu gồm game + mã người bán.
 
 ## Nạp tiền QR động qua SePay
 
@@ -54,7 +55,7 @@ Webhook nhận API Key theo header `Authorization: Apikey <API_KEY>`. Function �
 - Số tiền trùng chính xác với phiếu đang chờ.
 - Mã giao dịch ngân hàng chưa được xử lý trước đó.
 
-Giao dịch sai mã/sai số tiền được ghi vào hàng đợi đối soát; không tự cộng ví. QR hiển thị theo từng phiếu với số tiền và nội dung đã điền trước.
+Giao dịch sai mã/sai số tiền được ghi vào hàng đợi đối soát; không tự cộng ví. QR hiển thị theo từng phiếu với số tiền và nội dung đã điền trước. Khi mua qua ví, mỗi đơn có mã riêng dạng `MD000001` và chuỗi tra cứu dạng `MD000001-TEN-GAME-SLRxxxxxx`; Admin xem được tên game, người mua, người bán, Gmail và trạng thái giữ tiền.
 
 Để bật nạp tự động:
 1. Tạo tài khoản SePay và liên kết chính tài khoản MB Bank nhận tiền. Theo tài liệu SePay, MB Bank hỗ trợ kết nối cá nhân Online, nhận tiền và webhook; tài khoản chỉ dùng QR NAPAS tĩnh thì không phát webhook.
@@ -85,4 +86,4 @@ npm install
 npm run build
 ```
 
-Build marker: `CHOGAME_MARKETPLACE_V10_20261222`.
+Build marker: `CHOGAME_MARKETPLACE_V11_20261222`.
