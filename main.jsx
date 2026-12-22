@@ -57,7 +57,7 @@ const demoProducts = [
   }
 ];
 
-const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_ROUTE_20261222_V2";
+const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V3_20261222";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -126,6 +126,7 @@ function App() {
   const [accountSection, setAccountSection] = useState("profile");
   const [myProducts, setMyProducts] = useState([]);
   const [myProductsLoading, setMyProductsLoading] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
 
   const games = useMemo(
     () => [
@@ -486,12 +487,9 @@ function App() {
     }
 
     setBusy(true);
+    const paths = [];
 
     try {
-      const productCode =
-        "CG-SP-" + String(Date.now()).slice(-6);
-
-      const paths = [];
 
       for (const file of form.images) {
         const safeName = file.name.replace(
@@ -515,8 +513,7 @@ function App() {
 
         paths.push(path);
       }
-            const payload = {
-        product_code: productCode,
+      const payload = {
         seller_id: user.id,
         game_name: form.game.trim(),
         description: form.description.trim(),
@@ -525,18 +522,16 @@ function App() {
         status: "pending"
       };
 
-      const { error } = await supabase
+      const { data: createdProduct, error } = await supabase
         .from("products")
-        .insert(payload);
+        .insert(payload)
+        .select("product_code")
+        .single();
 
-      if (error) {
-        throw new Error(
-          "Gửi sản phẩm lỗi: " + error.message
-        );
-      }
+      if (error) throw new Error("Gửi sản phẩm lỗi: " + error.message);
 
       setNotice(
-        `Đã gửi ${productCode}. Sản phẩm đang chờ quản trị viên duyệt.`
+        `Đã gửi ${createdProduct?.product_code || "sản phẩm"}. Sản phẩm đang chờ quản trị viên duyệt.`
       );
 
       setShowPolicy(false);
@@ -549,6 +544,9 @@ function App() {
       setAgreed(false);
       setTab("orders");
     } catch (error) {
+      if (paths.length) {
+        await supabase.storage.from("product-images").remove(paths).catch(() => {});
+      }
       setNotice(error.message || "Có lỗi khi gửi sản phẩm.");
     } finally {
       setBusy(false);
@@ -616,11 +614,30 @@ function App() {
     setMyProductsLoading(false);
   }
 
-  async function hideMyProduct(id) {
+  async function hideMyProduct(id, hide = true) {
     if (!supabase || !user) return;
-    const { error } = await supabase.from("products").update({ status: "hidden" }).eq("id", id).eq("seller_id", user.id);
-    if (error) setNotice("Không thể ẩn sản phẩm: " + error.message);
-    else { setNotice("Đã ẩn sản phẩm."); await loadMyProducts(); await loadProducts(); }
+    const { error } = await supabase.rpc("chogame_hide_product", { p_product_id: id, p_hide: hide });
+    if (error) { setNotice("Không thể cập nhật sản phẩm: " + error.message); return; }
+    setNotice(hide ? "Đã ẩn sản phẩm." : "Đã gửi lại sản phẩm để quản trị viên duyệt.");
+    await Promise.all([loadMyProducts(), loadProducts()]);
+  }
+
+  async function saveProductEdit() {
+    if (!supabase || !user || !editingProduct) return;
+    const price = Number(editingProduct.price);
+    if (!Number.isSafeInteger(price) || price <= 0) { setNotice("Giá phải là số nguyên lớn hơn 0."); return; }
+    setBusy(true);
+    const { error } = await supabase.rpc("chogame_update_product", {
+      p_product_id: editingProduct.id,
+      p_game_name: editingProduct.game_name,
+      p_description: editingProduct.description,
+      p_price: price
+    });
+    setBusy(false);
+    if (error) { setNotice("Không sửa được sản phẩm: " + error.message); return; }
+    setEditingProduct(null);
+    setNotice("Đã cập nhật. Sản phẩm chuyển về trạng thái chờ duyệt.");
+    await Promise.all([loadMyProducts(), loadProducts()]);
   }
 
   async function loadAdminData() {
@@ -1081,7 +1098,7 @@ function App() {
                 {[
                   ["overview","Tổng quan"],["profiles","Thành viên"],["products","Sản phẩm"],
                   ["orders","Đơn hàng/giữ tiền"],["deposits","Nạp tiền"],["withdrawals","Rút tiền"],
-                  ["wallets","Số dư ví"],["transactions","Sổ giao dịch"],["fees","Cấu hình phí"]
+                  ["wallets","Số dư ví"],["transactions","Giao dịch"],["wallet_ledger","Sổ ví"],["fees","Cấu hình phí"]
                 ].map(([key,label])=><button key={key} className={adminSection===key?"primary":""} onClick={()=>setAdminSection(key)}>{label}</button>)}
                 <button onClick={loadAdminData}>Tải lại</button>
               </div>
@@ -1089,14 +1106,15 @@ function App() {
                 <div className="product-grid">
                   {[["Thành viên",adminData.profiles.length],["Sản phẩm",adminData.products.length],["Đơn hàng",adminData.orders.length],["Yêu cầu nạp",adminData.deposit_requests.length],["Yêu cầu rút",adminData.withdrawal_requests.length],["Đơn đang giữ tiền",adminData.order_escrows.filter(x=>["held","awaiting_admin_release"].includes(x.status)).length]].map(([label,value])=><article className="product" key={label}><div className="product-body"><div className="eyebrow">{label}</div><h2>{value}</h2></div></article>)}<article className="product"><div className="product-body"><div className="eyebrow">TỔNG PHÍ NỀN TẢNG ĐÃ QUYẾT TOÁN</div><h2>{money(adminData.platform_fee_ledger.reduce((sum,row)=>sum+Number(row.fee_amount||0),0))}</h2></div></article>
                 </div>
-              ) : adminSection==="profiles" ? <div className="admin-list">{adminData.profiles.map(row=><article className="order" key={row.id}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.phone||"Chưa có SĐT"} · {row.id}</p><small>Vai trò: {row.role||"user"}</small></div></article>)}</div>
+              ) : adminSection==="profiles" ? <div className="admin-list">{adminData.profiles.map(row=><article className="order" key={row.id}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.phone||"Chưa có SĐT"} · {row.id}</p><small>Vai trò: {row.role||"user"}</small></div><div className="admin-actions">{row.id===user?.id ? <span className="muted">Tài khoản đang đăng nhập</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
               : adminSection==="products" ? <div className="admin-list">{adminData.products.map(row=><article className="order" key={row.id}><div><b>{row.product_code||row.id} · {row.game_name}</b><p>{money(row.price)} · {row.status}</p><small>{row.description}</small></div><div className="admin-actions"><button onClick={()=>adminUpdate("products",row.id,{status:"approved",rejection_reason:null})}>Duyệt</button><button onClick={()=>{const reason=window.prompt("Lý do từ chối sản phẩm:");if(reason)adminUpdate("products",row.id,{status:"rejected",rejection_reason:reason});}}>Từ chối</button></div></article>)}</div>
               : adminSection==="orders" ? <div className="admin-list">{adminData.order_escrows.map(row=><article className="order" key={row.id}><div><b>Đơn #{row.order_id}</b><p>Giá: {money(row.gross_amount)} · Phí {row.commission_percent}%: {money(row.commission_amount)} · Người bán nhận: {money(row.seller_amount)}</p><small>{row.status} · Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small></div><div className="admin-actions">{row.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(row)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(row.status)&&<button onClick={()=>adminRefundEscrow(row)}>Hoàn người mua</button>}</div></article>)}</div>
               : adminSection==="deposits" ? <div className="admin-list">{adminData.deposit_requests.map(row=><article className="order" key={row.id}><div><b>{money(row.amount)} · {row.status}</b><p>Người dùng: {row.user_id}</p><small>{row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""}</small></div>{row.status==="pending"&&<div className="admin-actions"><button onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã đối soát</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối</button></div>}</article>)}</div>
               : adminSection==="withdrawals" ? <div className="admin-list">{adminData.withdrawal_requests.map(row=><article className="order" key={row.id}><div><b>{money(row.amount)} · {row.status}</b><p>{row.bank_name} · {row.bank_account}</p><small>{row.bank_holder} · User: {row.user_id}</small></div>{row.status==="pending"&&<div className="admin-actions"><button onClick={()=>adminCompleteWithdrawal(row)}>Ghi nhận đã chuyển</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối</button></div>}</article>)}</div>
               : adminSection==="wallets" ? <div className="admin-list">{adminData.wallet_accounts.map(row=><article className="order" key={row.user_id}><div><b>{row.user_id}</b><p>Khả dụng: {money(row.available_balance)} · Đang giữ: {money(row.held_balance)} · Chờ rút: {money(row.withdrawal_pending_balance)}</p></div></article>)}</div>
               : adminSection==="fees" ? <div className="wallet-panel"><div className="eyebrow">CẤU HÌNH PHÍ SÀN</div><h3>Phí nền tảng cho đơn mới</h3><label>Tỷ lệ hoa hồng (%)<input type="number" min="0" max="100" step="0.01" value={feePercent} onChange={e=>setFeePercent(e.target.value)}/></label><p>Phí được khóa tại thời điểm người mua thanh toán. Đổi tỷ lệ không làm thay đổi đơn cũ.</p><button className="primary" onClick={adminSaveCommission}>Lưu tỷ lệ phí</button><p className="muted">Trạng thái ví: {adminData.platform_settings[0]?.wallet_enabled?"Đã bật":"Đang khóa"} · Nạp: {adminData.platform_settings[0]?.deposits_enabled?"Đã bật":"Đang khóa"} · Rút: {adminData.platform_settings[0]?.withdrawals_enabled?"Đã bật":"Đang khóa"}</p><p className="muted">Không tự bật các công tắc tiền thật ở đây. Chỉ bật sau khi hoàn tất kết nối và kiểm thử đối tác thanh toán/chi trả phù hợp.</p></div>
-              : adminSection==="transactions" ? <div className="admin-list">{adminData.wallet_ledger.map(row=><article className="order" key={row.id}><div><b>{row.entry_type} · {money(row.amount)}</b><p>{row.direction} · User: {row.user_id}</p><small>{row.description} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div>
+              : adminSection==="transactions" ? <div className="admin-list">{adminData.transactions.map(row=><article className="order" key={row.id}><div><b>{row.payment_method||"Giao dịch"} · {money(row.amount)}</b><p>Đơn: {row.order_id} · {row.status}</p><small>{row.admin_note||"Không có ghi chú"} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}{!adminData.transactions.length&&<div className="empty">Chưa có giao dịch thanh toán ngoài hệ thống ví.</div>}</div>
+              : adminSection==="wallet_ledger" ? <div className="admin-list">{adminData.wallet_ledger.map(row=><article className="order" key={row.id}><div><b>{row.entry_type} · {money(row.amount)}</b><p>{row.direction} · User: {row.user_id}</p><small>{row.description} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}{!adminData.wallet_ledger.length&&<div className="empty">Sổ ví chưa có phát sinh.</div>}</div>
               : null}
               <p className="muted">Admin chỉ ghi nhận nạp sau khi đối soát mã giao dịch thật từ đối tác. Quyết toán chỉ được duyệt khi hai bên xác nhận; không dùng ảnh chụp biên lai làm bằng chứng duy nhất.</p>
             </>}
@@ -1118,8 +1136,16 @@ function App() {
                 {accountSection === "listings" ? (
                   <div className="account-panel">
                     <div className="row-between"><h3>Sản phẩm đã đăng</h3><button onClick={loadMyProducts}><RefreshCw size={15}/> Tải lại</button></div>
+                    {editingProduct && <form className="wallet-panel listing-form" onSubmit={e=>{e.preventDefault();saveProductEdit();}}>
+                      <div className="row-between"><h3>Chỉnh sửa sản phẩm</h3><button type="button" onClick={()=>setEditingProduct(null)}>Đóng</button></div>
+                      <label>Tên game<input required maxLength="100" value={editingProduct.game_name} onChange={e=>setEditingProduct({...editingProduct,game_name:e.target.value})}/></label>
+                      <label>Mô tả<textarea required minLength="10" maxLength="5000" value={editingProduct.description} onChange={e=>setEditingProduct({...editingProduct,description:e.target.value})}/></label>
+                      <label>Giá (VNĐ)<input required type="number" min="1" step="1" value={editingProduct.price} onChange={e=>setEditingProduct({...editingProduct,price:e.target.value})}/></label>
+                      <p className="muted">Khi sửa, tin sẽ chuyển về chờ duyệt để quản trị viên kiểm tra lại.</p>
+                      <button className="primary" disabled={busy}>{busy?"Đang lưu...":"Lưu thay đổi"}</button>
+                    </form>}
                     {myProductsLoading ? <div className="empty">Đang tải sản phẩm...</div> : myProducts.length ? myProducts.map(item => (
-                      <article className="order" key={item.id}><div><b>{item.product_code || item.id} · {item.game_name}</b><p>{money(item.price)} · Trạng thái: {item.status}</p>{item.rejection_reason && <small>Lý do: {item.rejection_reason}</small>}</div><div className="admin-actions"><button onClick={() => setNotice("Chức năng sửa nội dung đang được bổ sung; hiện tại có thể ẩn tin và đăng lại.")}><Pencil size={15}/> Sửa</button><button onClick={() => hideMyProduct(item.id)}><Eye size={15}/> Ẩn</button></div></article>
+                      <article className="order" key={item.id}><div><b>{item.product_code || item.id} · {item.game_name}</b><p>{money(item.price)} · Trạng thái: {item.status}</p>{item.rejection_reason && <small>Lý do: {item.rejection_reason}</small>}</div><div className="admin-actions">{item.status!=="sold"&&<><button onClick={() => setEditingProduct({...item,price:String(item.price)})}><Pencil size={15}/> Sửa</button><button onClick={() => hideMyProduct(item.id,item.status==="hidden"?false:true)}><Eye size={15}/> {item.status==="hidden"?"Đăng lại":"Ẩn"}</button></>}</div></article>
                     )) : <div className="empty">Bạn chưa có sản phẩm nào. Vào mục Đăng bán để tạo tin mới.</div>}
                   </div>
                 ) : accountSection === "wallet" ? (
