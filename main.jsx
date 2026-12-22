@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V7_20261222";
+const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V8_20261222";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -253,8 +253,28 @@ function App() {
     }
     setWallet(accountResult.data || { available_balance: 0, held_balance: 0, withdrawal_pending_balance: 0 });
     setWalletLedger(ledgerResult.data || []);
-    setDepositRequests(depositsResult.data || []);
+    const depositRows = depositsResult.data || [];
+    setDepositRequests(depositRows);
     setWithdrawalRequests(withdrawalsResult.data || []);
+
+    // Rebuild the exact same dynamic QR when a member returns to the wallet page.
+    const savedTicket = depositRows.find(row => row.id === depositTicket?.id)
+      || depositRows.find(row => row.status === "pending" && row.bank_account && row.bank_code);
+    if (savedTicket && savedTicket.bank_account && savedTicket.bank_code && savedTicket.transfer_content) {
+      const query = new URLSearchParams({
+        acc: savedTicket.bank_account,
+        bank: savedTicket.bank_code,
+        amount: String(savedTicket.amount),
+        des: savedTicket.transfer_content
+      });
+      setDepositTicket({
+        ...savedTicket,
+        request_code: savedTicket.request_code || savedTicket.transfer_content,
+        qr_url: "https://vietqr.app/img?" + query.toString()
+      });
+    } else if (depositTicket?.status === "pending") {
+      setDepositTicket(null);
+    }
   }
 
   async function requestWalletDeposit(e) {
@@ -1291,12 +1311,35 @@ function App() {
                       <article className="product"><div className="product-body"><div className="eyebrow">CHỜ RÚT</div><h2>{money(wallet.withdrawal_pending_balance)}</h2></div></article>
                     </div>
                     <div className="wallet-panel">
-                      <div className="eyebrow">NẠP TIỀN</div>
-                      <p>Nhập số tiền bất kỳ lớn hơn 0. Hạn mức tối thiểu/tối đa không được đặt cứng. QR thanh toán sẽ do đối tác thanh toán tích hợp tạo riêng cho từng yêu cầu.</p>
-                      <form className="listing-form" onSubmit={requestWalletDeposit}>
-                        <label>Số tiền muốn nạp (VNĐ)<input type="number" min="1" step="1" required value={depositAmount} onChange={e=>setDepositAmount(e.target.value)} placeholder="Ví dụ: 200000"/></label>
-                        <button className="primary" disabled={walletBusy}>{walletBusy?"Đang tạo yêu cầu...":"Tạo yêu cầu nạp"}</button>
-                      </form>
+                      <div className="eyebrow">NẠP TIỀN · QR RIÊNG TỪNG GIAO DỊCH</div>
+                      {depositTicket ? (
+                        <div className="deposit-ticket">
+                          <h3>Phiếu nạp {depositTicket.request_code || depositTicket.transfer_content}</h3>
+                          {depositTicket.status === "pending" && <img className="deposit-qr" src={depositTicket.qr_url} alt="QR chuyển khoản động CHỢGAME"/>}
+                          <p><b>Số tiền:</b> {money(depositTicket.amount)}</p>
+                          <p><b>Ngân hàng:</b> {depositTicket.bank_code} · <b>Chủ tài khoản:</b> {depositTicket.account_name}</p>
+                          <p><b>Nội dung bắt buộc:</b> <code>{depositTicket.transfer_content}</code></p>
+                          {depositTicket.status === "confirmed"
+                            ? <div className="callout">Đã nhận đủ tiền và cộng vào ví CHỢGAME.</div>
+                            : depositTicket.status === "pending"
+                              ? <p className="muted">Đang chờ SePay xác nhận giao dịch. Quét đúng QR, không sửa số tiền và nội dung.</p>
+                              : <p className="muted">Trạng thái phiếu: {depositTicket.status}</p>}
+                          <div className="admin-actions">
+                            <button type="button" onClick={()=>navigator.clipboard?.writeText(depositTicket.transfer_content)}>Sao chép nội dung</button>
+                            <button type="button" onClick={()=>loadWallet(user)}>Kiểm tra trạng thái</button>
+                          </div>
+                          {depositTicket.status !== "pending" && <button type="button" onClick={()=>setDepositTicket(null)}>Đóng phiếu nạp</button>}
+                        </div>
+                      ) : (
+                        <>
+                          <p>Nhập số tiền lớn hơn 0. Mỗi phiếu tạo một mã riêng; QR điền sẵn số tiền và nội dung chuyển khoản.</p>
+                          <form className="listing-form" onSubmit={requestWalletDeposit}>
+                            <label>Số tiền muốn nạp (VNĐ)<input type="number" min="1" step="1" required value={depositAmount} onChange={e=>setDepositAmount(e.target.value)} placeholder="Ví dụ: 200000"/></label>
+                            <button className="primary" disabled={walletBusy || !supabase}>{walletBusy?"Đang tạo QR...":"Tạo QR nạp tiền"}</button>
+                          </form>
+                          <p className="muted">Không sử dụng QR NAPAS tĩnh dùng chung. Nạp tự động chỉ hoạt động sau khi webhook ngân hàng được kích hoạt và kiểm thử.</p>
+                        </>
+                      )}
                     </div>
                     <div className="wallet-panel">
                       <div className="eyebrow">RÚT TIỀN</div>
@@ -1312,7 +1355,7 @@ function App() {
                     </div>
                     <div className="wallet-panel">
                       <div className="eyebrow">YÊU CẦU NẠP / RÚT</div>
-                      {[...depositRequests.map(x=>({...x,kind:"Nạp"})),...withdrawalRequests.map(x=>({...x,kind:"Rút"}))].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).map(item=><article className="order" key={item.kind+item.id}><div><b>{item.kind} · {money(item.amount)}</b><p>{item.status} · {new Date(item.created_at).toLocaleString("vi-VN")}</p></div></article>)}
+                      {[...depositRequests.map(x=>({...x,kind:"Nạp"})),...withdrawalRequests.map(x=>({...x,kind:"Rút"}))].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).map(item=><article className="order" key={item.kind+item.id}><div><b>{item.kind} · {item.request_code||item.transfer_content||item.id} · {money(item.amount)}</b><p>{item.status} · {new Date(item.created_at).toLocaleString("vi-VN")}</p>{item.transfer_content&&<small>Nội dung chuyển khoản: {item.transfer_content}</small>}{item.bank_name&&<small style={{display:"block"}}>Ngân hàng rút: {item.bank_name} · {item.bank_account} · {item.bank_holder}</small>}</div></article>)}
                       {!depositRequests.length&&!withdrawalRequests.length&&<div className="empty">Chưa có yêu cầu nào.</div>}
                     </div>
                     <p className="muted">Tính năng tiền thật đang khóa cho tới khi CHỢGAME cấu hình đối tác thanh toán/chi trả phù hợp. Không chuyển tiền vào QR cá nhân ngoài hệ thống. Hệ thống không cộng số dư từ ảnh biên lai; chỉ ghi có sau khi đối soát giao dịch thực tế.</p>
