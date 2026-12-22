@@ -1524,7 +1524,7 @@ function App() {
             <small className="muted">Lần đầu đăng nhập, CHỢGAME tự tạo tài khoản thành viên cho Gmail này.</small>
           </div>
         </div>
-      )}}
+      )}
 
       {showPolicy && (
         <div className="modal-back">
