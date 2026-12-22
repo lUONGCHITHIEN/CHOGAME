@@ -33,6 +33,8 @@ The following migrations have been applied to the linked Supabase project:
 - `202612220001_wallet_escrow.sql` – wallet ledger, deposit/withdrawal requests, escrow and platform fee functions.
 - `202612220002_marketplace_security_storage.sql` – seller image bucket, seller listing functions, role escalation protection and least-privilege order writes.
 - `202612220003_prevent_double_sale_and_tighten_admin_helper.sql` – prevents two buyers from purchasing the same listing and resets a refunded listing to moderation.
+- `202612220004_optimize_rls_policies.sql` – consolidates overlapping row-level security policies and improves query planning.
+- `202612220005_validate_product_images_and_finish_policies.sql` – enforces 5–10 uploaded images per listing and limits image cleanup to the seller's own folder.
 
 The original CHOGAME tables (`profiles`, `products`, `orders`, `transactions`) are preserved.
 
