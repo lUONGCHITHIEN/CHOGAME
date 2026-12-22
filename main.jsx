@@ -1,11 +1,10 @@
-
 import React, { useMemo, useState, useEffect, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
   Home, PlusCircle, ClipboardList, UserRound, Search,
   ShieldCheck, Menu, X, Upload, LogIn, LogOut,
-  Package, ChevronRight, Info, Filter
+  Package, ChevronRight, Info, Filter, Wallet, Store, RefreshCw, Eye, Pencil
 } from "lucide-react";
 import "./style.css";
 
@@ -58,6 +57,8 @@ const demoProducts = [
   }
 ];
 
+const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_ROUTE_20261222_V2";
+
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
 
@@ -68,16 +69,21 @@ const productImage = p =>
   demoProducts[0].image;
 
 function App() {
-  const [tab, setTab] = useState("home");
+  const isAdminRoute = window.location.pathname.replace(/\/+$/, "") === "/admin";
+  const [tab, setTab] = useState(() => isAdminRoute ? "admin" : "home");
+  useEffect(() => {
+    // Keep direct /admin visits on the admin screen even while auth/profile loads.
+    if (window.location.pathname.replace(/\/+$/, "") === "/admin") setTab("admin");
+  }, []);
   const [search, setSearch] = useState("");
   const [gameFilter, setGameFilter] = useState("Tất cả");
   const [products, setProducts] = useState(demoProducts);
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(null);
   const [authOpen, setAuthOpen] = useState(false);
-const [authMode, setAuthMode] = useState("login");
-const [authEmail, setAuthEmail] = useState("");
-const [authPassword, setAuthPassword] = useState("");
+  const [authMode, setAuthMode] = useState("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [showPolicy, setShowPolicy] = useState(false);
@@ -96,10 +102,17 @@ const [authPassword, setAuthPassword] = useState("");
     zalo_phone: "",
     bank_name: "",
     bank_account: "",
-    bank_holder: ""
+    bank_holder: "",
+    role: "user"
   });
 
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [adminData, setAdminData] = useState({ profiles: [], products: [], orders: [], transactions: [] });
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminSection, setAdminSection] = useState("overview");
+  const [accountSection, setAccountSection] = useState("profile");
+  const [myProducts, setMyProducts] = useState([]);
+  const [myProductsLoading, setMyProductsLoading] = useState(false);
 
   const games = useMemo(
     () => [
@@ -195,7 +208,8 @@ const [authPassword, setAuthPassword] = useState("");
         zalo_phone: data.zalo_phone || "",
         bank_name: data.bank_name || "",
         bank_account: data.bank_account || "",
-        bank_holder: data.bank_holder || ""
+        bank_holder: data.bank_holder || "",
+        role: data.role || "user"
       });
     } else {
       setProfile(f => ({
@@ -295,61 +309,61 @@ const [authPassword, setAuthPassword] = useState("");
     loadProducts();
   }, [loadProducts]);
 
- function signIn() {
-  if (!supabase) {
-    setNotice("Chưa kết nối Supabase. Kiểm tra cấu hình Vercel.");
-    return;
-  }
-
-  setAuthMode("login");
-  setAuthOpen(true);
-}
-
-async function handleAuth(e) {
-  e.preventDefault();
-
-  if (!supabase) return;
-
-  if (authPassword.length < 6) {
-    setNotice("Mật khẩu phải có ít nhất 6 ký tự.");
-    return;
-  }
-
-  setBusy(true);
-
-  try {
-    if (authMode === "register") {
-      const { data, error } = await supabase.auth.signUp({
-        email: authEmail.trim(),
-        password: authPassword
-      });
-
-      if (error) throw error;
-
-      if (data.session) {
-        setAuthOpen(false);
-        setNotice("Đăng ký thành công!");
-      } else {
-        setNotice("Đã đăng ký. Kiểm tra Gmail để xác nhận tài khoản.");
-      }
-    } else {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: authEmail.trim(),
-        password: authPassword
-      });
-
-      if (error) throw error;
-
-      setAuthOpen(false);
-      setAuthPassword("");
-      setNotice("Đăng nhập thành công!");
+  function signIn() {
+    if (!supabase) {
+      setNotice("Chưa kết nối Supabase. Kiểm tra cấu hình Vercel.");
+      return;
     }
-  } catch (error) {
-    setNotice("Lỗi: " + error.message);
-  } finally {
-    setBusy(false);
+
+    setAuthMode("login");
+    setAuthOpen(true);
   }
-}
+
+  async function handleAuth(e) {
+    e.preventDefault();
+
+    if (!supabase) return;
+
+    if (authPassword.length < 6) {
+      setNotice("Mật khẩu phải có ít nhất 6 ký tự.");
+      return;
+    }
+
+    setBusy(true);
+
+    try {
+      if (authMode === "register") {
+        const { data, error } = await supabase.auth.signUp({
+          email: authEmail.trim(),
+          password: authPassword
+        });
+
+        if (error) throw error;
+
+        if (data.session) {
+          setAuthOpen(false);
+          setNotice("Đăng ký thành công!");
+        } else {
+          setNotice("Đã đăng ký. Kiểm tra Gmail để xác nhận tài khoản.");
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: authEmail.trim(),
+          password: authPassword
+        });
+
+        if (error) throw error;
+
+        setAuthOpen(false);
+        setAuthPassword("");
+        setNotice("Đăng nhập thành công!");
+      }
+    } catch (error) {
+      setNotice("Lỗi: " + error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function signOut() {
     if (supabase) {
@@ -377,7 +391,7 @@ async function handleAuth(e) {
     e.preventDefault();
 
     if (!user) {
-      setNotice("Đăng nhập Google trước khi gửi sản phẩm.");
+      setNotice("Đăng nhập trước khi gửi sản phẩm.");
       return;
     }
 
@@ -439,8 +453,7 @@ async function handleAuth(e) {
 
         paths.push(path);
       }
-
-      const payload = {
+            const payload = {
         product_code: productCode,
         seller_id: user.id,
         game_name: form.game.trim(),
@@ -568,12 +581,66 @@ async function handleAuth(e) {
     );
   }
 
+  async function loadMyProducts() {
+    if (!supabase || !user) return;
+    setMyProductsLoading(true);
+    const { data, error } = await supabase.from("products")
+      .select("id,product_code,game_name,description,price,status,rejection_reason,created_at")
+      .eq("seller_id", user.id).order("created_at", { ascending: false });
+    if (error) setNotice("Không tải được sản phẩm của bạn: " + error.message);
+    else setMyProducts(data || []);
+    setMyProductsLoading(false);
+  }
+
+  async function hideMyProduct(id) {
+    if (!supabase || !user) return;
+    const { error } = await supabase.from("products").update({ status: "hidden" }).eq("id", id).eq("seller_id", user.id);
+    if (error) setNotice("Không thể ẩn sản phẩm: " + error.message);
+    else { setNotice("Đã ẩn sản phẩm."); await loadMyProducts(); await loadProducts(); }
+  }
+
+  async function loadAdminData() {
+    if (!supabase || profile.role !== "admin") {
+      setNotice("Tài khoản này không có quyền quản trị.");
+      return;
+    }
+    setAdminLoading(true);
+    const names = ["profiles", "products", "orders", "transactions"];
+    const results = await Promise.all(names.map(name =>
+      supabase.from(name).select("*").order("created_at", { ascending: false }).limit(500)
+    ));
+    const failed = results.find(r => r.error);
+    if (failed) setNotice("Không tải được dữ liệu quản trị: " + failed.error.message);
+    else setAdminData(Object.fromEntries(names.map((name, i) => [name, results[i].data || []])));
+    setAdminLoading(false);
+  }
+
+  async function adminUpdate(table, id, patch) {
+    if (!supabase || profile.role !== "admin") return;
+    const { error } = await supabase.from(table).update(patch).eq("id", id);
+    if (error) { setNotice("Cập nhật thất bại: " + error.message); return; }
+    setNotice("Đã cập nhật dữ liệu.");
+    await loadAdminData();
+    if (table === "products") await loadProducts();
+    if (table === "orders") await loadOrders(user);
+  }
+
+  // When /admin is opened directly, wait until the signed-in user's profile
+  // has loaded, then fetch the admin dashboard data automatically.
+  useEffect(() => {
+    if (isAdminRoute && user && profile.role === "admin") {
+      loadAdminData();
+    }
+  }, [isAdminRoute, user?.id, profile.role]);
+
   const nav = [
     ["home", "Trang chủ", Home],
     ["sell", "Đăng bán", PlusCircle],
     ["orders", "Đơn hàng", ClipboardList],
     ["account", "Tài khoản", UserRound]
   ];
+
+  const currentTab = isAdminRoute ? "admin" : tab;
 
   return (
     <div className="app">
@@ -592,7 +659,7 @@ async function handleAuth(e) {
         <div className="desktop-nav">
           {nav.map(([id, label, Icon]) => (
             <button
-              className={tab === id ? "active" : ""}
+              className={currentTab === id ? "active" : ""}
               onClick={() => setTab(id)}
               key={id}
             >
@@ -602,11 +669,17 @@ async function handleAuth(e) {
           ))}
         </div>
 
+        {user && profile.role === "admin" && (
+          <button className={currentTab === "admin" ? "active" : ""} onClick={() => { setTab("admin"); loadAdminData(); }}>
+            <ShieldCheck size={17} /> Quản trị
+          </button>
+        )}
+
         <div className="top-actions">
           {user ? (
             <button
               className="user-pill"
-              onClick={() => setTab("account")}
+              onClick={() => { if (!isAdminRoute) setTab("account"); }}
             >
               {user.email}
             </button>
@@ -639,6 +712,9 @@ async function handleAuth(e) {
               {label}
             </button>
           ))}
+          {user && profile.role === "admin" && (
+            <button onClick={() => { setTab("admin"); setMobileMenu(false); loadAdminData(); }}><ShieldCheck size={18} /> Quản trị</button>
+          )}
         </div>
       )}
 
@@ -653,7 +729,7 @@ async function handleAuth(e) {
       )}
 
       <main>
-        {tab === "home" && (
+        {currentTab === "home" && (
           <>
             <section className="hero">
               <div>
@@ -781,7 +857,7 @@ async function handleAuth(e) {
           </>
         )}
 
-        {tab === "sell" && (
+        {currentTab === "sell" && (
           <section className="form-wrap">
             <div className="section-head">
               <div>
@@ -798,7 +874,7 @@ async function handleAuth(e) {
 
             {!user && (
               <div className="callout">
-                Đăng nhập Google để gửi sản phẩm.
+                Đăng nhập để gửi sản phẩm.
                 <button onClick={signIn}>Đăng nhập</button>
               </div>
             )}
@@ -871,8 +947,7 @@ async function handleAuth(e) {
             </form>
           </section>
         )}
-
-        {tab === "orders" && (
+                {currentTab === "orders" && (
           <section className="form-wrap">
             <div className="eyebrow">THEO DÕI GIAO DỊCH</div>
             <h2>Đơn hàng</h2>
@@ -917,13 +992,61 @@ async function handleAuth(e) {
           </section>
         )}
 
-        {tab === "account" && (
+        {currentTab === "admin" && (
+          <section className="form-wrap">
+            <div className="eyebrow">KHU VỰC RIÊNG · ADMIN</div>
+            <h2>Bảng điều khiển CHỢGAME</h2>
+            <small data-build={CHOGAME_BUILD_ID}>Mã phiên bản: {CHOGAME_BUILD_ID}</small>
+            {!user ? (
+              <div className="empty">
+                <ShieldCheck size={32} />
+                <h3>Đăng nhập tài khoản quản trị</h3>
+                <p>Đăng nhập bằng Gmail đã được cấp role admin trong Supabase.</p>
+                <button className="primary" onClick={signIn}>Đăng nhập</button>
+              </div>
+            ) : profile.role !== "admin" ? (
+              <div className="empty">Tài khoản này không có quyền quản trị.</div>
+            ) : <>
+              <div className="filters">
+                {[ ["overview","Tổng quan"], ["profiles","Thành viên"], ["products","Sản phẩm"], ["orders","Đơn hàng"], ["transactions","Giao dịch"] ].map(([key,label]) => <button key={key} className={adminSection===key?"primary":""} onClick={()=>setAdminSection(key)}>{label}</button>)}
+                <button onClick={loadAdminData}>Tải lại</button>
+              </div>
+              {adminLoading ? <div className="empty">Đang tải dữ liệu...</div> : adminSection === "overview" ? (
+                <div className="product-grid">
+                  {[ ["Thành viên",adminData.profiles.length], ["Sản phẩm",adminData.products.length], ["Đơn hàng",adminData.orders.length], ["Giao dịch",adminData.transactions.length] ].map(([label,value]) => <article className="product" key={label}><div className="product-body"><div className="eyebrow">{label}</div><h2>{value}</h2></div></article>)}
+                </div>
+              ) : adminSection === "profiles" ? <div className="admin-list">{adminData.profiles.map(row=><article className="order" key={row.id}><div><b>{row.full_name || "Chưa cập nhật tên"}</b><p>{row.phone || "Chưa có SĐT"} · {row.id}</p><small>Vai trò: {row.role || "user"}</small></div></article>)}</div>
+              : adminSection === "products" ? <div className="admin-list">{adminData.products.map(row=><article className="order" key={row.id}><div><b>{row.product_code || row.id} · {row.game_name}</b><p>{money(row.price)} · {row.status}</p><small>{row.description}</small></div><div className="admin-actions"><button onClick={()=>adminUpdate("products",row.id,{status:"approved",rejection_reason:null})}>Duyệt</button><button onClick={()=>{const reason=window.prompt("Lý do từ chối sản phẩm:");if(reason)adminUpdate("products",row.id,{status:"rejected",rejection_reason:reason});}}>Từ chối</button></div></article>)}</div>
+              : adminSection === "orders" ? <div className="admin-list">{adminData.orders.map(row=><article className="order" key={row.id}><div><b>{row.order_code || row.id}</b><p>{money(row.amount)} · {row.status}</p><small>Buyer: {row.buyer_id} · Seller: {row.seller_id}</small></div><select value={row.status || ""} onChange={e=>adminUpdate("orders",row.id,{status:e.target.value})}><option value="awaiting_payment">Chờ thanh toán</option><option value="payment_reported">Đã báo chuyển khoản</option><option value="paid">Đã xác nhận tiền</option><option value="delivered">Đã bàn giao</option><option value="completed">Hoàn tất</option><option value="cancelled">Đã hủy</option><option value="disputed">Tranh chấp</option></select></article>)}</div>
+              : <div className="admin-list">{adminData.transactions.map(row=><article className="order" key={row.id}><div><b>Giao dịch #{row.id}</b><p>{money(row.amount)} · {row.status}</p><small>Đơn: {row.order_id} · {row.payment_method || "Chưa rõ phương thức"}</small></div><select value={row.status || ""} onChange={e=>adminUpdate("transactions",row.id,{status:e.target.value})}><option value="pending">Đang chờ</option><option value="confirmed">Đã xác nhận</option><option value="failed">Thất bại</option><option value="refunded">Đã hoàn tiền</option></select></article>)}</div>}
+              <p className="muted">Lưu ý: thao tác quản trị chỉ hoạt động khi chính sách RLS của Supabase cho phép admin. Cập nhật trạng thái tại đây không tự xác nhận tiền ngân hàng, không thực hiện hoàn tiền hoặc chuyển tiền thật.</p>
+            </>}
+          </section>
+        )}
+
+        {currentTab === "account" && !isAdminRoute && (
           <section className="form-wrap">
             <div className="eyebrow">THÔNG TIN CÁ NHÂN</div>
             <h2>Tài khoản</h2>
 
             {user ? (
               <>
+                <div className="filters account-actions">
+                  <button className={accountSection === "profile" ? "primary" : ""} onClick={() => setAccountSection("profile")}>Hồ sơ</button>
+                  <button className={accountSection === "listings" ? "primary" : ""} onClick={() => { setAccountSection("listings"); loadMyProducts(); }}><Store size={16}/> Sản phẩm của tôi</button>
+                  <button className={accountSection === "wallet" ? "primary" : ""} onClick={() => setAccountSection("wallet")}><Wallet size={16}/> Ví & nạp/rút</button>
+                </div>
+                {accountSection === "listings" ? (
+                  <div className="account-panel">
+                    <div className="row-between"><h3>Sản phẩm đã đăng</h3><button onClick={loadMyProducts}><RefreshCw size={15}/> Tải lại</button></div>
+                    {myProductsLoading ? <div className="empty">Đang tải sản phẩm...</div> : myProducts.length ? myProducts.map(item => (
+                      <article className="order" key={item.id}><div><b>{item.product_code || item.id} · {item.game_name}</b><p>{money(item.price)} · Trạng thái: {item.status}</p>{item.rejection_reason && <small>Lý do: {item.rejection_reason}</small>}</div><div className="admin-actions"><button onClick={() => setNotice("Chức năng sửa nội dung đang được bổ sung; hiện tại có thể ẩn tin và đăng lại.")}><Pencil size={15}/> Sửa</button><button onClick={() => hideMyProduct(item.id)}><Eye size={15}/> Ẩn</button></div></article>
+                    )) : <div className="empty">Bạn chưa có sản phẩm nào. Vào mục Đăng bán để tạo tin mới.</div>}
+                  </div>
+                ) : accountSection === "wallet" ? (
+                  <div className="account-panel wallet-panel"><div className="eyebrow">VÍ CHỢGAME</div><h3>Số dư khả dụng: 0 đ</h3><p>Nạp tiền và rút tiền thật chưa được kết nối với đơn vị thanh toán. Hai thao tác này chưa khả dụng; không chuyển tiền vào tài khoản cá nhân ngoài hệ thống.</p><div className="filters"><button disabled>Nạp tiền · Chưa tích hợp</button><button disabled>Rút tiền · Chưa tích hợp</button></div><p className="muted">Sau khi tích hợp đơn vị thanh toán phù hợp, ví sẽ hiển thị số dư và lịch sử nạp/rút thực tế.</p></div>
+                ) : (
+                <>
                 <div className="profile">
                   <div className="avatar">
                     {(user.email || "U")[0].toUpperCase()}
@@ -935,7 +1058,7 @@ async function handleAuth(e) {
                         "Thành viên CHỢGAME"}
                     </b>
                     <p>{user.email}</p>
-                    <small>Đăng nhập Google</small>
+                    <small>Đăng nhập bằng Gmail</small>
                   </div>
                 </div>
 
@@ -1037,13 +1160,15 @@ async function handleAuth(e) {
                   <LogOut size={17} />
                   Đăng xuất
                 </button>
+                </>
+                )}
               </>
             ) : (
               <div className="empty">
                 <UserRound size={32} />
                 <h3>Đăng nhập để quản lý tài khoản</h3>
                 <button className="primary" onClick={signIn}>
-                  Tiếp tục với Google
+                  Đăng nhập bằng Gmail
                 </button>
               </div>
             )}
@@ -1066,7 +1191,7 @@ async function handleAuth(e) {
         {nav.map(([id, label, Icon]) => (
           <button
             key={id}
-            className={tab === id ? "active" : ""}
+            className={currentTab === id ? "active" : ""}
             onClick={() => setTab(id)}
           >
             <Icon size={20} />
@@ -1074,78 +1199,80 @@ async function handleAuth(e) {
           </button>
         ))}
       </nav>
-{authOpen && (
-  <div className="modal-back">
-    <div className="modal">
-      <button
-        className="modal-x"
-        onClick={() => setAuthOpen(false)}
-      >
-        <X />
-      </button>
 
-      <div className="eyebrow">THÀNH VIÊN CHỢGAME</div>
+      {authOpen && (
+        <div className="modal-back">
+          <div className="modal">
+            <button
+              className="modal-x"
+              onClick={() => setAuthOpen(false)}
+            >
+              <X />
+            </button>
 
-      <h2>
-        {authMode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
-      </h2>
+            <div className="eyebrow">THÀNH VIÊN CHỢGAME</div>
 
-      <form className="listing-form" onSubmit={handleAuth}>
-        <label>
-          Địa chỉ Gmail
-          <input
-            type="email"
-            required
-            value={authEmail}
-            onChange={e => setAuthEmail(e.target.value)}
-            placeholder="example@gmail.com"
-          />
-        </label>
+            <h2>
+              {authMode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
+            </h2>
 
-        <label>
-          Mật khẩu
-          <input
-            type="password"
-            required
-            minLength={6}
-            value={authPassword}
-            onChange={e => setAuthPassword(e.target.value)}
-            placeholder="Ít nhất 6 ký tự"
-          />
-        </label>
+            <form className="listing-form" onSubmit={handleAuth}>
+              <label>
+                Địa chỉ Gmail
+                <input
+                  type="email"
+                  required
+                  value={authEmail}
+                  onChange={e => setAuthEmail(e.target.value)}
+                  placeholder="example@gmail.com"
+                />
+              </label>
 
-        <button
-          type="submit"
-          className="primary full"
-          disabled={busy}
-        >
-          {busy
-            ? "Đang xử lý..."
-            : authMode === "login"
-              ? "Đăng nhập"
-              : "Đăng ký tài khoản"}
-        </button>
-      </form>
+              <label>
+                Mật khẩu
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={authPassword}
+                  onChange={e => setAuthPassword(e.target.value)}
+                  placeholder="Ít nhất 6 ký tự"
+                />
+              </label>
 
-      <p>
-        {authMode === "login"
-          ? "Chưa có tài khoản? "
-          : "Đã có tài khoản? "}
+              <button
+                type="submit"
+                className="primary full"
+                disabled={busy}
+              >
+                {busy
+                  ? "Đang xử lý..."
+                  : authMode === "login"
+                    ? "Đăng nhập"
+                    : "Đăng ký tài khoản"}
+              </button>
+            </form>
 
-        <button
-          type="button"
-          onClick={() => {
-            setAuthMode(
-              authMode === "login" ? "register" : "login"
-            );
-          }}
-        >
-          {authMode === "login" ? "Đăng ký ngay" : "Đăng nhập"}
-        </button>
-      </p>
-    </div>
-  </div>
-)}
+            <p>
+              {authMode === "login"
+                ? "Chưa có tài khoản? "
+                : "Đã có tài khoản? "}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode(
+                    authMode === "login" ? "register" : "login"
+                  );
+                }}
+              >
+                {authMode === "login" ? "Đăng ký ngay" : "Đăng nhập"}
+              </button>
+            </p>
+          </div>
+        </div>
+      )}
+
       {showPolicy && (
         <div className="modal-back">
           <div className="modal">
