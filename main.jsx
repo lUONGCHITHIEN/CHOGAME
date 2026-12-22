@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V4_20261222";
+const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V5_20261222";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -74,6 +74,8 @@ function App() {
     platform_settings: []
   });
   const [adminLoading, setAdminLoading] = useState(false);
+  const [adminErrors, setAdminErrors] = useState({});
+  const [selectedMember, setSelectedMember] = useState(null);
   const [feePercent, setFeePercent] = useState("5");
   const [wallet, setWallet] = useState({ available_balance: 0, held_balance: 0, withdrawal_pending_balance: 0 });
   const [walletLedger, setWalletLedger] = useState([]);
@@ -683,7 +685,7 @@ function App() {
     setAdminLoading(true);
     const names = ["profiles","products","orders","transactions","wallet_accounts","wallet_ledger","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger"];
     const queries = [
-      supabase.from("profiles").select("id,full_name,phone,zalo_phone,role,created_at").order("created_at",{ascending:false}).limit(500),
+      supabase.rpc("chogame_admin_list_members"),
       supabase.from("products").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("orders").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("transactions").select("*").order("created_at",{ascending:false}).limit(500),
@@ -700,18 +702,33 @@ function App() {
     ]);
     const updates = {};
     const errors = [];
+    const errorMap = {};
     results.forEach((result,index) => {
-      if (result.error) errors.push(names[index] + ": " + result.error.message);
-      else updates[names[index]] = result.data || [];
+      if (result.error) {
+        errors.push(names[index] + ": " + result.error.message);
+        errorMap[names[index]] = result.error.message;
+      } else {
+        updates[names[index]] = result.data || [];
+      }
     });
-    if (settingsResult.error) errors.push("platform_settings: " + settingsResult.error.message);
-    else {
+    if (settingsResult.error) {
+      errors.push("platform_settings: " + settingsResult.error.message);
+      errorMap.platform_settings = settingsResult.error.message;
+    } else {
       updates.platform_settings = settingsResult.data ? [settingsResult.data] : [];
       if (settingsResult.data) setFeePercent(String(settingsResult.data.commission_percent ?? 5));
     }
+    setAdminErrors(errorMap);
     setAdminData(current => ({ ...current, ...updates }));
-    if (errors.length) setNotice("Một số dữ liệu chưa tải được. Nếu mới thêm ví, hãy chạy migration Supabase: " + errors.join(" | "));
+    if (errors.length) setNotice("Lỗi tải dữ liệu quản trị: " + errors.join(" | "));
+    else setNotice("Đã tải dữ liệu quản trị.");
     setAdminLoading(false);
+  }
+
+  async function openAdminSection(section) {
+    setAdminSection(section);
+    setSelectedMember(null);
+    await loadAdminData();
   }
 
   async function adminUpdate(table, id, patch) {
@@ -803,7 +820,7 @@ function App() {
   ];
 
   const canAccessAdmin = Boolean(user && profileReady && profile.role === "admin");
-  const currentTab = isAdminRoute && canAccessAdmin ? "admin" : tab;
+  const currentTab = isAdminRoute ? "admin" : tab;
 
   return (
     <div className="app">
@@ -833,11 +850,7 @@ function App() {
         </div>}
         {isAdminRoute && <button className="login" onClick={() => { window.location.href = "/"; }}>Về trang chủ</button>}
 
-        {canAccessAdmin && (
-          <button className={currentTab === "admin" ? "active" : ""} onClick={() => { setTab("admin"); loadAdminData(); }}>
-            <ShieldCheck size={17} /> Quản trị
-          </button>
-        )}
+        {isAdminRoute && canAccessAdmin && <span className="admin-route-label"><ShieldCheck size={17}/> KHU VỰC ADMIN</span>}
 
         <div className="top-actions">
           {user ? (
@@ -876,9 +889,7 @@ function App() {
               {label}
             </button>
           ))}
-          {canAccessAdmin && (
-            <button onClick={() => { setTab("admin"); setMobileMenu(false); loadAdminData(); }}><ShieldCheck size={18} /> Quản trị</button>
-          )}
+          {isAdminRoute && canAccessAdmin && <span className="admin-route-label"><ShieldCheck size={17}/> KHU VỰC ADMIN</span>}
         </div>
       )}
 
@@ -1133,7 +1144,18 @@ function App() {
           </section>
         )}
 
-        {currentTab === "admin" && canAccessAdmin && (
+        {isAdminRoute && !canAccessAdmin && (
+          <section className="form-wrap">
+            <div className="empty">
+              <ShieldCheck size={32}/>
+              <h3>{!authReady || (user && !profileReady) ? "Đang xác minh quyền Admin..." : "Không có quyền truy cập"}</h3>
+              <p>{!authReady || (user && !profileReady) ? "Hệ thống đang kiểm tra tài khoản." : "Tài khoản thành viên không được truy cập khu vực Admin."}</p>
+              <button className="primary" onClick={()=>window.location.replace("/")}>Về trang thành viên</button>
+            </div>
+          </section>
+        )}
+
+        {isAdminRoute && canAccessAdmin && (
           <section className="form-wrap">
             <div className="eyebrow">KHU VỰC RIÊNG · ADMIN</div><h2>Bảng điều khiển CHỢGAME</h2>
             <small data-build={CHOGAME_BUILD_ID}>Mã phiên bản: {CHOGAME_BUILD_ID}</small>
@@ -1145,8 +1167,8 @@ function App() {
                   ["overview","Tổng quan"],["profiles","Thành viên"],["products","Sản phẩm"],
                   ["orders","Đơn hàng/giữ tiền"],["deposits","Nạp tiền"],["withdrawals","Rút tiền"],
                   ["wallets","Số dư ví"],["transactions","Giao dịch"],["wallet_ledger","Sổ ví"],["fees","Cấu hình phí"]
-                ].map(([key,label])=><button key={key} className={adminSection===key?"primary":""} onClick={()=>setAdminSection(key)}>{label}</button>)}
-                <button onClick={loadAdminData}>Tải lại</button>
+                ].map(([key,label])=><button key={key} className={adminSection===key?"primary":""} onClick={()=>openAdminSection(key)}>{label}</button>)}
+                <button onClick={loadAdminData}>Tải lại dữ liệu</button>
               </div>
               {adminLoading ? <div className="empty">Đang tải dữ liệu...</div> : adminSection==="overview" ? (
                 <div className="product-grid">
