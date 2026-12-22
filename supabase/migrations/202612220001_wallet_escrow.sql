@@ -463,6 +463,21 @@ begin
 end;
 $$;
 
+-- Restrict RPC execution to authenticated sessions; every admin RPC checks is_admin().
+revoke all on function public.chogame_request_deposit(bigint) from public, anon;
+revoke all on function public.chogame_admin_confirm_deposit(uuid,text) from public, anon;
+revoke all on function public.chogame_admin_reject_deposit(uuid,text) from public, anon;
+revoke all on function public.chogame_request_withdrawal(bigint) from public, anon;
+revoke all on function public.chogame_admin_complete_withdrawal(uuid,text) from public, anon;
+revoke all on function public.chogame_admin_reject_withdrawal(uuid,text) from public, anon;
+revoke all on function public.chogame_purchase_product(uuid,text) from public, anon;
+revoke all on function public.chogame_confirm_order_handover(uuid) from public, anon;
+revoke all on function public.chogame_admin_release_escrow(uuid) from public, anon;
+revoke all on function public.chogame_admin_refund_escrow(uuid,text) from public, anon;
+revoke all on function public.chogame_admin_set_commission(numeric) from public, anon;
+revoke all on function public.chogame_is_admin() from public, anon;
+grant execute on function public.chogame_is_admin() to authenticated;
+
 grant execute on function public.chogame_request_deposit(bigint) to authenticated;
 grant execute on function public.chogame_admin_confirm_deposit(uuid,text) to authenticated;
 grant execute on function public.chogame_admin_reject_deposit(uuid,text) to authenticated;
