@@ -25,3 +25,39 @@ Giao diện admin chỉ cho phép tài khoản có `profiles.role = 'admin'`. Đ
 - Admin cần các policy RLS cho phép admin đọc/cập nhật các bảng `profiles`, `products`, `orders`, `transactions`.
 - Giao diện cập nhật trạng thái đơn/giao dịch không tự xác nhận tiền ngân hàng, không giữ hộ tiền, không tự hoàn tiền hoặc chuyển tiền thật.
 - Không chạy file `schema.sql` cũ lên dự án Supabase hiện tại nếu chưa đối chiếu cấu trúc bảng. Bộ này không yêu cầu chạy lại schema.
+
+## Ví, nạp/rút và quyết toán đơn hàng
+
+Ứng dụng đang dùng entry point `/main.jsx` (file ở thư mục gốc). Không chuyển entry về `/src/main.jsx`.
+
+Migration bổ sung nằm tại:
+`supabase/migrations/202612220001_wallet_escrow.sql`
+
+Trước khi dùng phần ví:
+1. Sao lưu Supabase, sau đó chạy migration trên bằng Supabase SQL Editor.
+2. Kiểm tra RLS và các RPC được tạo thành công.
+3. Kết nối đối tác ngân hàng/thanh toán/chi trả có phạm vi dịch vụ phù hợp và ký hợp đồng cần thiết.
+4. Tích hợp server-side checkout/QR, webhook đối soát tiền vào và payout webhook/transaction reference.
+5. Chỉ sau khi kiểm thử end-to-end mới bật các cờ `wallet_enabled`, `deposits_enabled`, `withdrawals_enabled` trong `chogame_platform_settings`.
+
+Mặc định cả ba cờ trên đều `false`. Khi chưa có đối tác, nạp/rút và thanh toán qua ví sẽ bị từ chối một cách an toàn. Không dùng QR tài khoản cá nhân làm ví lưu trữ/giữ hộ. Không xác nhận nạp chỉ dựa vào ảnh chụp biên lai.
+
+### Quy tắc số tiền
+- Nạp/rút: nhận số nguyên VND lớn hơn 0, không đặt hạn mức tối thiểu/tối đa cố định; rút không vượt số dư khả dụng.
+- Mua sản phẩm: trừ đủ 100% giá niêm yết trong một giao dịch nguyên tử; số dư thiếu thì không tạo đơn.
+- Phí sàn được khóa theo tỷ lệ tại thời điểm thanh toán; đổi tỷ lệ chỉ áp dụng đơn mới.
+- Tiền mua nằm trong số dư đang giữ của đơn. Người mua và người bán đều xác nhận bàn giao; Admin mới được quyết toán.
+- Admin quyết toán ghi có phần người bán vào sổ ví và ghi nhận phí sàn. Lệnh rút của người bán chỉ hoàn tất khi đối tác xác nhận chi trả.
+
+Các RPC chính:
+- `chogame_purchase_product`
+- `chogame_confirm_order_handover`
+- `chogame_admin_release_escrow`
+- `chogame_admin_refund_escrow`
+- `chogame_request_deposit`
+- `chogame_admin_confirm_deposit`
+- `chogame_request_withdrawal`
+- `chogame_admin_complete_withdrawal`
+- `chogame_admin_set_commission`
+
+Các số dư chỉ được thay đổi qua RPC phía database; client không có quyền ghi trực tiếp vào bảng ví hoặc sổ cái.
