@@ -606,12 +606,22 @@ function App() {
     }
     setAdminLoading(true);
     const names = ["profiles", "products", "orders", "transactions"];
-    const results = await Promise.all(names.map(name =>
-      supabase.from(name).select("*").order("created_at", { ascending: false }).limit(500)
-    ));
-    const failed = results.find(r => r.error);
-    if (failed) setNotice("Không tải được dữ liệu quản trị: " + failed.error.message);
-    else setAdminData(Object.fromEntries(names.map((name, i) => [name, results[i].data || []])));
+    const queries = [
+      supabase.from("profiles").select("id,full_name,phone,zalo_phone,role,created_at").order("created_at", { ascending: false }).limit(500),
+      supabase.from("products").select("*").order("created_at", { ascending: false }).limit(500),
+      supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(500),
+      supabase.from("transactions").select("*").order("created_at", { ascending: false }).limit(500)
+    ];
+    const results = await Promise.all(queries);
+    const updates = {};
+    const errors = [];
+    results.forEach((result, index) => {
+      if (result.error) errors.push(names[index] + ": " + result.error.message);
+      else updates[names[index]] = result.data || [];
+    });
+    setAdminData(current => ({ ...current, ...updates }));
+    if (errors.length) setNotice("Một số dữ liệu quản trị chưa tải được: " + errors.join(" | "));
+    else setNotice("Đã cập nhật dữ liệu quản trị.");
     setAdminLoading(false);
   }
 
@@ -647,7 +657,7 @@ function App() {
       <header className="topbar">
         <button
           className="brand"
-          onClick={() => setTab("home")}
+          onClick={() => { if (isAdminRoute) window.location.href = "/"; else setTab("home"); }}
         >
           <span className="horse">♞</span>
           <span>
@@ -656,7 +666,7 @@ function App() {
           </span>
         </button>
 
-        <div className="desktop-nav">
+        {!isAdminRoute && <div className="desktop-nav">
           {nav.map(([id, label, Icon]) => (
             <button
               className={currentTab === id ? "active" : ""}
@@ -667,7 +677,8 @@ function App() {
               {label}
             </button>
           ))}
-        </div>
+        </div>}
+        {isAdminRoute && <button className="login" onClick={() => { window.location.href = "/"; }}>Về trang chủ</button>}
 
         {user && profile.role === "admin" && (
           <button className={currentTab === "admin" ? "active" : ""} onClick={() => { setTab("admin"); loadAdminData(); }}>
@@ -698,7 +709,7 @@ function App() {
         </div>
       </header>
 
-      {mobileMenu && (
+      {!isAdminRoute && mobileMenu && (
         <div className="mobile-menu">
           {nav.map(([id, label, Icon]) => (
             <button
@@ -1187,7 +1198,7 @@ function App() {
         <small>© 2026 CHỢGAME. Bản phát triển ban đầu.</small>
       </footer>
 
-      <nav className="bottom-nav">
+      {!isAdminRoute && <nav className="bottom-nav">
         {nav.map(([id, label, Icon]) => (
           <button
             key={id}
@@ -1198,7 +1209,7 @@ function App() {
             <span>{label}</span>
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {authOpen && (
         <div className="modal-back">
