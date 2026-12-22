@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_V12_20261222";
+const CHOGAME_BUILD_ID = "CHOGAME_GOOGLE_LOGIN_V13_20261222";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -40,10 +40,7 @@ function App() {
   const [authReady, setAuthReady] = useState(false);
   const [profileReady, setProfileReady] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
-  const [authMode, setAuthMode] = useState("login");
-  const [authEmail, setAuthEmail] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
-  const [authPendingEmail, setAuthPendingEmail] = useState("");
+
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [showPolicy, setShowPolicy] = useState(false);
@@ -412,89 +409,27 @@ function App() {
       return;
     }
 
-    setAuthMode("login");
     setAuthOpen(true);
   }
 
-  async function handleAuth(e) {
-    e.preventDefault();
-
-    if (!supabase) return;
-
-    if (authPassword.length < 6) {
-      setNotice("Mật khẩu phải có ít nhất 6 ký tự.");
+  async function signInWithGoogle() {
+    if (!supabase) {
+      setNotice("CHỢGAME chưa kết nối Supabase. Kiểm tra cấu hình website.");
       return;
     }
 
     setBusy(true);
-
-    try {
-      const email = authEmail.trim().toLowerCase();
-      const emailRedirectTo = window.location.origin + "/";
-
-      if (authMode === "register") {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password: authPassword,
-          options: { emailRedirectTo }
-        });
-
-        if (error) throw error;
-
-        if (data.session) {
-          setAuthOpen(false);
-          setAuthPassword("");
-          setAuthPendingEmail("");
-          setNotice("Tạo tài khoản thành công. Mày có thể đăng nhập và sử dụng CHỢGAME.");
-        } else {
-          setAuthPendingEmail(email);
-          setAuthEmail(email);
-          setAuthPassword("");
-          setAuthMode("login");
-          setNotice("Đã gửi thư xác nhận. Bấm liên kết trong Gmail; xác nhận xong tài khoản sẽ tự kích hoạt, không cần chờ Admin duyệt.");
-        }
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password: authPassword
-        });
-
-        if (error) {
-          const message = String(error.message || "").toLowerCase();
-          if (message.includes("email not confirmed") || message.includes("invalid login credentials")) {
-            setAuthPendingEmail(email);
-            throw new Error("Không đăng nhập được. Kiểm tra lại Gmail/mật khẩu; nếu mới đăng ký, hãy xác nhận email trong Gmail hoặc bấm Gửi lại thư xác nhận bên dưới.");
-          }
-          throw error;
-        }
-
-        setAuthOpen(false);
-        setAuthPassword("");
-        setAuthPendingEmail("");
-        setNotice("Đăng nhập thành công!");
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin + "/",
+        queryParams: { prompt: "select_account" }
       }
-    } catch (error) {
-      setNotice(error.message || "Có lỗi xác thực tài khoản.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function resendSignupConfirmation() {
-    const email = (authPendingEmail || authEmail).trim().toLowerCase();
-    if (!supabase || !email) return;
-    setBusy(true);
-    const { error } = await supabase.auth.resend({
-      type: "signup",
-      email,
-      options: { emailRedirectTo: window.location.origin + "/" }
     });
-    setBusy(false);
     if (error) {
-      setNotice("Không gửi lại được thư: " + error.message);
-      return;
+      setBusy(false);
+      setNotice("Không mở được đăng nhập Google: " + error.message + ". Kiểm tra Google Provider trong Supabase.");
     }
-    setNotice("Đã gửi lại thư xác nhận. Kiểm tra Hộp thư đến và Spam.");
   }
 
   async function signOut() {
@@ -1566,86 +1501,30 @@ function App() {
 
       {authOpen && (
         <div className="modal-back">
-          <div className="modal">
+          <div className="modal google-auth-modal">
             <button
               className="modal-x"
               onClick={() => setAuthOpen(false)}
+              aria-label="Đóng"
             >
               <X />
             </button>
-
             <div className="eyebrow">THÀNH VIÊN CHỢGAME</div>
-
-            <h2>
-              {authMode === "login" ? "Đăng nhập" : "Tạo tài khoản"}
-            </h2>
-
-            {authPendingEmail && authMode === "login" && (
-              <div className="callout">
-                <Info size={18}/>
-                <span>Đang chờ xác nhận: <b>{authPendingEmail}</b>. Bấm liên kết trong Gmail để kích hoạt tài khoản.</span>
-                <button type="button" disabled={busy} onClick={resendSignupConfirmation}>
-                  {busy ? "Đang gửi..." : "Gửi lại thư xác nhận"}
-                </button>
-              </div>
-            )}
-
-            <form className="listing-form" onSubmit={handleAuth}>
-              <label>
-                Địa chỉ Gmail
-                <input
-                  type="email"
-                  required
-                  value={authEmail}
-                  onChange={e => setAuthEmail(e.target.value)}
-                  placeholder="example@gmail.com"
-                />
-              </label>
-
-              <label>
-                Mật khẩu
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={authPassword}
-                  onChange={e => setAuthPassword(e.target.value)}
-                  placeholder="Ít nhất 6 ký tự"
-                />
-              </label>
-
-              <button
-                type="submit"
-                className="primary full"
-                disabled={busy}
-              >
-                {busy
-                  ? "Đang xử lý..."
-                  : authMode === "login"
-                    ? "Đăng nhập"
-                    : "Đăng ký tài khoản"}
-              </button>
-            </form>
-
-            <p>
-              {authMode === "login"
-                ? "Chưa có tài khoản? "
-                : "Đã có tài khoản? "}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode(
-                    authMode === "login" ? "register" : "login"
-                  );
-                }}
-              >
-                {authMode === "login" ? "Đăng ký ngay" : "Đăng nhập"}
-              </button>
-            </p>
+            <h2>Đăng nhập bằng Gmail</h2>
+            <p className="muted">Dùng tài khoản Google có sẵn. Không cần tạo mật khẩu CHỢGAME và không cần xác nhận qua email.</p>
+            <button
+              type="button"
+              className="google-signin-button"
+              disabled={busy}
+              onClick={signInWithGoogle}
+            >
+              <span className="google-g" aria-hidden="true">G</span>
+              {busy ? "Đang chuyển đến Google..." : "Tiếp tục với Google"}
+            </button>
+            <small className="muted">Lần đầu đăng nhập, CHỢGAME tự tạo tài khoản thành viên cho Gmail này.</small>
           </div>
         </div>
-      )}
+      )}}
 
       {showPolicy && (
         <div className="modal-back">
