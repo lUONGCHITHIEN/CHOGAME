@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_PRODUCT_IMAGE_URLS_V20_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_NOTIFICATION_CLICK_ROUTING_V21_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -723,9 +723,25 @@ function App() {
     setNotificationsOpen(false);
 
     const type = item.notification_type || "";
-    const adminUser = profile.role === "admin";
+    const isAdminNotification = item.recipient_role === "admin";
+    const adminUser = isAdminNotification && profile.role === "admin";
+
+    // Never route a member-facing notification into the Admin area.
+    if (isAdminNotification && profile.role !== "admin") {
+      setNotice("Thông báo này dành cho quản trị viên.");
+      return;
+    }
+
+    // An Admin may open the bell on the storefront. Carry the exact notification
+    // to /admin so it opens the relevant queue rather than the Admin overview.
     if (adminUser && !isAdminRoute) {
-      window.location.href = "/admin";
+      const params = new URLSearchParams({
+        openNotification: "1",
+        notificationId: item.id || "",
+        notificationType: type,
+        referenceId: item.reference_id || ""
+      });
+      window.location.href = "/admin?" + params.toString();
       return;
     }
     if (type.startsWith("support_") && item.reference_id) {
@@ -1083,6 +1099,22 @@ function App() {
   }, [isAdminRoute, authReady, profileReady, user?.id, profile.role]);
 
   const canAccessAdmin = Boolean(user && profileReady && profile.role === "admin");
+
+  // Complete an Admin notification opened from the storefront after /admin loads.
+  useEffect(() => {
+    if (!isAdminRoute || !canAccessAdmin || !supabase) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("openNotification") !== "1") return;
+
+    const notification = {
+      id: params.get("notificationId"),
+      notification_type: params.get("notificationType") || "",
+      recipient_role: "admin",
+      reference_id: params.get("referenceId") || null
+    };
+    window.history.replaceState({}, document.title, "/admin");
+    handleNotificationOpen(notification);
+  }, [isAdminRoute, canAccessAdmin, user?.id]);
 
   useEffect(() => {
     if (!supabase || !user || !depositTicket?.id || !["pending", "reported"].includes(depositTicket.status)) return;
