@@ -708,8 +708,13 @@ function App() {
     setNotificationsOpen(false);
 
     const type = item.notification_type || "";
+    const adminUser = profile.role === "admin";
+    if (adminUser && !isAdminRoute) {
+      window.location.href = "/admin";
+      return;
+    }
     if (type.startsWith("support_") && item.reference_id) {
-      if (isAdminRoute && profile.role === "admin") {
+      if (adminUser) {
         setAdminSection("support");
         setSupportTicketId(item.reference_id);
         const { data } = await supabase.rpc("chogame_admin_list_support_tickets");
@@ -725,7 +730,7 @@ function App() {
     }
 
     if (type.startsWith("deposit_") || type.startsWith("withdrawal_")) {
-      if (!isAdminRoute) {
+      if (!adminUser) {
         setTab("account");
         setAccountSection("wallet");
         await loadWallet(user);
@@ -737,7 +742,7 @@ function App() {
     }
 
     if (type.startsWith("product_")) {
-      if (!isAdminRoute) {
+      if (!adminUser) {
         setTab("account");
         setAccountSection("listings");
         await loadMyProducts();
@@ -779,7 +784,7 @@ function App() {
     setSupportTicketId(ticketId);
     setSupportMessages(data || []);
     await loadNotifications();
-    if (isAdminRoute && profile.role === "admin") {
+    if (profile.role === "admin") {
       const { data: tickets } = await supabase.rpc("chogame_admin_list_support_tickets");
       if (tickets) setAdminData(current => ({ ...current, support_tickets: tickets }));
     } else {
@@ -1009,6 +1014,26 @@ function App() {
     checkDeposit();
     return () => { active = false; window.clearInterval(timer); };
   }, [depositTicket?.id, depositTicket?.status, user?.id]);
+
+  // Refresh an open support conversation so replies appear without a manual reload.
+  useEffect(() => {
+    if (!supabase || !user || !supportTicketId || !profileReady) return;
+    let active = true;
+    const refreshConversation = async () => {
+      const { data, error } = await supabase.rpc("chogame_support_get_messages", { p_ticket_id: supportTicketId });
+      if (active && !error) setSupportMessages(data || []);
+      if (active && profile.role === "admin") {
+        const { data: tickets } = await supabase.rpc("chogame_admin_list_support_tickets");
+        if (tickets) setAdminData(current => ({ ...current, support_tickets: tickets }));
+      } else if (active) {
+        const { data: tickets } = await supabase.rpc("chogame_support_list_my_tickets");
+        if (tickets) setSupportTickets(tickets);
+      }
+      if (active) await loadNotifications();
+    };
+    const timer = window.setInterval(refreshConversation, 12000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [supportTicketId, user?.id, profileReady, profile.role]);
 
   // Bell notifications refresh periodically for both members and Admin.
   useEffect(() => {
