@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ORDER_HANDOVER_CONTACTS_POLICY_V33_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_HANDOVER_STATUS_AND_NOTIFICATIONS_V34_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -2000,7 +2000,20 @@ function App() {
               const escrow = order.escrow;
               const isBuyer = order.buyer_id === user?.id;
               const alreadyConfirmed = isBuyer ? escrow?.buyer_confirmed : escrow?.seller_confirmed;
-              const awaitingConfirm = escrow && ["held","awaiting_admin_release"].includes(escrow.status);
+              const awaitingConfirm = escrow?.status === "held";
+              const handoverCompleted = escrow?.status === "released" || order.status === "completed";
+              const orderRefunded = escrow?.status === "refunded" || order.status === "cancelled";
+              const orderStatusLabel = handoverCompleted
+                ? "ĐÃ BÀN GIAO THÀNH CÔNG"
+                : orderRefunded
+                  ? "ĐÃ TỪ CHỐI / HOÀN TIỀN"
+                  : escrow?.status === "awaiting_admin_release"
+                    ? "HAI BÊN ĐÃ XÁC NHẬN · CHỜ ADMIN QUYẾT TOÁN"
+                    : escrow?.status === "held"
+                      ? "ĐÃ THANH TOÁN · ĐANG CHỜ BÀN GIAO"
+                      : order.status === "paid_confirmed"
+                        ? "ĐÃ THANH TOÁN"
+                        : order.status || "ĐANG XỬ LÝ";
               return <article className="order" key={order.id || order.code}>
                 <Package />
                 <div style={{flex:1,minWidth:220}}>
@@ -2008,8 +2021,21 @@ function App() {
                   <p>{order.product?.game_name || "Đơn hàng"} · {money(order.amount)}</p>
                   <small>Mã đơn: {order.order_code || order.code}</small>
                   {order.transfer_content && <small style={{display:"block"}}>Thông tin đơn: {order.transfer_content}</small>}
-                  <small>Trạng thái: {order.status}{escrow ? " · Tiền giữ: "+escrow.status : ""}</small>
+                  <small>Trạng thái: <strong className={handoverCompleted?"order-status-success":orderRefunded?"order-status-refunded":"order-status-pending"}>{orderStatusLabel}</strong></small>
                   {escrow && <small style={{display:"block"}}>Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}
+                  {handoverCompleted && <div className="order-final-success">
+                    <b><CheckCircle2 size={16}/> ĐÃ BÀN GIAO THÀNH CÔNG</b>
+                    <p>Hai bên đã xác nhận nhận và bàn giao tài khoản. Admin đã quyết toán; giao dịch được lưu trong lịch sử CHỢGAME.</p>
+                  </div>}
+                  {orderRefunded && <div className="order-final-refunded">
+                    <b><AlertCircle size={16}/> ĐƠN ĐÃ TỪ CHỐI / HOÀN TIỀN</b>
+                    <p>Giao dịch này không được tính là bàn giao thành công. Tiền đã được hoàn về số dư ví người mua theo kết quả xử lý.</p>
+                  </div>}
+                  {escrow?.status === "awaiting_admin_release" && <div className="order-waiting-admin">
+                    <b>HAI BÊN ĐÃ XÁC NHẬN BÀN GIAO</b>
+                    <p>Đơn đang chờ Admin kiểm tra và quyết toán. Hai bên không cần bấm xác nhận thêm.</p>
+                  </div>}
+                  {escrow?.status === "held" && alreadyConfirmed && <small className="order-confirmed-waiting">Bạn đã xác nhận. Đang chờ phía còn lại xác nhận bàn giao.</small>}
                   {escrow && escrow.status !== "refunded" && order.status !== "cancelled" && <div className="order-party-contact">
                     <div className="eyebrow">{isBuyer ? "THÔNG TIN NGƯỜI BÁN" : "THÔNG TIN NGƯỜI MUA"} · CHỈ DÀNH CHO HAI BÊN</div>
                     <b>{isBuyer ? (order.seller_name || "Người bán CHỢGAME") : (order.buyer_name || "Người mua CHỢGAME")}</b>
@@ -2037,7 +2063,11 @@ function App() {
                     <small>Thông tin riêng của đơn hàng · Chỉ người mua và người bán trong giao dịch này được xem.</small>
                   </div> : order.status !== "cancelled" && <small className="muted" style={{display:"block"}}>Người bán chưa bổ sung thông tin đăng nhập game cho sản phẩm này.</small>}
                 </div>
-                {awaitingConfirm ? <button className="primary" disabled={walletBusy || alreadyConfirmed} onClick={()=>confirmOrderHandover(order)}>{alreadyConfirmed?"Đã xác nhận":isBuyer?"Xác nhận đã nhận tài khoản":"Xác nhận đã bàn giao"}</button> : <span className="pending">{escrow?.status || order.status}</span>}
+                {awaitingConfirm
+                  ? <button className="primary" disabled={walletBusy || alreadyConfirmed} onClick={()=>confirmOrderHandover(order)}>{alreadyConfirmed?"Đã xác nhận":isBuyer?"Xác nhận đã nhận tài khoản":"Xác nhận đã bàn giao"}</button>
+                  : <span className={handoverCompleted?"order-status-success":orderRefunded?"order-status-refunded":"pending"}>
+                    {handoverCompleted?"Đã bàn giao thành công":orderRefunded?"Đã từ chối / hoàn tiền":escrow?.status==="awaiting_admin_release"?"Chờ Admin quyết toán":escrow?.status || order.status}
+                  </span>}
               </article>;
             }) : <div className="empty"><ClipboardList size={32}/><h3>Chưa có đơn hàng</h3><p>Các giao dịch mua bán của mày sẽ hiển thị tại đây.</p><button className="primary" onClick={()=>setTab("home")}>Xem tài khoản</button></div>}
           </section>
