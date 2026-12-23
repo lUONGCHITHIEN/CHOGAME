@@ -81,6 +81,7 @@ function App() {
   const [depositAmount, setDepositAmount] = useState("");
   const [withdrawalAmount, setWithdrawalAmount] = useState("");
   const [depositTicket, setDepositTicket] = useState(null);
+  const [depositModalOpen, setDepositModalOpen] = useState(false);
   const knownWithdrawalIdsRef = useRef({ initialized: false, ids: new Set() });
   const knownDepositReportIdsRef = useRef({ initialized: false, ids: new Set() });
   const [depositBankCode, setDepositBankCode] = useState("MBBank");
@@ -270,7 +271,7 @@ function App() {
         request_code: savedTicket.request_code || savedTicket.transfer_content,
         qr_url: "https://vietqr.app/img?" + query.toString()
       });
-    } else if (depositTicket?.status === "pending") {
+    } else {
       setDepositTicket(null);
     }
   }
@@ -297,6 +298,7 @@ function App() {
       ...data,
       qr_url: "https://vietqr.app/img?" + query.toString()
     });
+    setDepositModalOpen(true);
     setDepositAmount("");
     setNotice("Đã tạo phiếu nạp " + data.request_code + ". Quét QR đúng số tiền và giữ nguyên mã chuyển khoản.");
     await loadWallet(user);
@@ -310,6 +312,7 @@ function App() {
     setWalletBusy(false);
     if (error) { setNotice(error.message); return; }
     setDepositTicket(null);
+    setDepositModalOpen(false);
     setDepositAmount(String(ticket.amount || ""));
     setNotice("Đã đóng phiếu cũ. Bạn có thể chỉnh số tiền rồi tạo phiếu QR mới.");
     await loadWallet(user);
@@ -1351,41 +1354,25 @@ function App() {
                     </div>
                     <div className="wallet-panel">
                       <div className="eyebrow">NẠP TIỀN · QR RIÊNG TỪNG GIAO DỊCH</div>
-                      {depositTicket ? (
-                        <div className="deposit-ticket">
-                          <h3>Phiếu nạp {depositTicket.request_code || depositTicket.transfer_content}</h3>
-                          {["pending", "reported"].includes(depositTicket.status) && <img className="deposit-qr" src={depositTicket.qr_url} alt="QR chuyển khoản động CHỢGAME"/>}
-                          {depositTicket.status === "pending" && <div className="callout"><ShieldCheck size={17}/> QUAN TRỌNG: Sau khi chuyển đúng số tiền và nội dung, bạn bắt buộc bấm “Đã chuyển khoản”. Sau đó chờ quản trị viên kiểm tra tài khoản ngân hàng và xác nhận. Tiền chỉ vào ví khi Admin xác nhận.</div>}
-                          {depositTicket.status === "reported" && <div className="callout"><ShieldCheck size={17}/> Đã báo chuyển khoản thành công. Vui lòng chờ quản trị viên kiểm tra giao dịch thực nhận và xác nhận cộng tiền vào ví.</div>}
-                          <p><b>Người nạp:</b> {depositTicket.payer_full_name || profile.full_name || user.user_metadata?.full_name || "Chưa cập nhật"}</p>
-                          <p><b>Gmail:</b> {depositTicket.payer_email || user.email}</p>
-                          <p><b>Số điện thoại:</b> {depositTicket.payer_phone || profile.phone || "Chưa cập nhật"}</p>
-                          <p><b>Số tiền:</b> {money(depositTicket.amount)}</p>
-                          <p><b>Ngân hàng:</b> {depositTicket.bank_code} · <b>Chủ tài khoản:</b> {depositTicket.account_name}</p>
-                          <p><b>Nội dung bắt buộc:</b> <code>{depositTicket.transfer_content}</code></p>
-                          {depositTicket.status === "confirmed"
-                            ? <div className="callout">Đã nhận đủ tiền và cộng {money(depositTicket.amount)} vào ví CHỢGAME.</div>
-                            : depositTicket.status === "rejected"
-                              ? <div className="callout">Phiếu bị từ chối. Lý do: {depositTicket.admin_note || "Admin chưa ghi lý do."}</div>
-                              : null}
-                          <div className="admin-actions">
-                            <button type="button" onClick={()=>navigator.clipboard?.writeText(depositTicket.transfer_content)}>Sao chép nội dung</button>
-                            <button type="button" onClick={()=>loadWallet(user)}>Kiểm tra trạng thái</button>
-                            {depositTicket.status === "pending" && <button type="button" className="primary" disabled={walletBusy} onClick={()=>reportWalletDeposit(depositTicket)}>{walletBusy?"Đang gửi...":"Đã chuyển khoản"}</button>}
-                            {depositTicket.status === "pending" && <button type="button" disabled={walletBusy} onClick={()=>closeWalletDeposit(depositTicket)}>{walletBusy?"Đang đóng...":"Đóng phiếu / Đổi số tiền"}</button>}
+                      {depositTicket && ["pending", "reported"].includes(depositTicket.status) ? (
+                        <div className="deposit-active">
+                          <div>
+                            <b>Đang có phiếu nạp chờ xử lý</b>
+                            <p>{depositTicket.request_code || depositTicket.transfer_content} · {money(depositTicket.amount)}</p>
+                            <small>{depositTicket.status === "reported" ? "Đã báo chuyển khoản · Chờ Admin kiểm tra" : "Chưa báo chuyển khoản"}</small>
                           </div>
-                          {!["pending", "reported"].includes(depositTicket.status) && <button type="button" onClick={()=>setDepositTicket(null)}>Đóng phiếu nạp</button>}
+                          <button type="button" className="primary" onClick={()=>setDepositModalOpen(true)}>Mở phiếu nạp / Xem QR</button>
                         </div>
                       ) : (
                         <>
-                          <p>Nhập số tiền lớn hơn 0. Mỗi phiếu tạo một mã riêng; QR điền sẵn số tiền và nội dung chuyển khoản.</p>
+                          <p>Nhập số tiền muốn nạp. Hệ thống tạo phiếu riêng kèm QR, mã chuyển khoản và thông tin người nạp.</p>
                           <form className="listing-form" onSubmit={requestWalletDeposit}>
                             <label>Số tiền muốn nạp (VNĐ)<input type="number" min="1" step="1" required value={depositAmount} onChange={e=>setDepositAmount(e.target.value)} placeholder="Ví dụ: 200000"/></label>
-                            <button className="primary" disabled={walletBusy || !supabase}>{walletBusy?"Đang tạo QR...":"Tạo QR nạp tiền"}</button>
+                            <button className="primary" disabled={walletBusy || !supabase}>{walletBusy?"Đang tạo phiếu...":"Tạo phiếu nạp / Hiện QR"}</button>
                           </form>
-                          <p className="muted">Không sử dụng QR NAPAS tĩnh dùng chung. Nạp tự động chỉ hoạt động sau khi webhook ngân hàng được kích hoạt và kiểm thử.</p>
                         </>
                       )}
+                      <p className="muted">Sau khi chuyển khoản, bắt buộc bấm “Đã chuyển khoản” trên phiếu và chờ Admin xác nhận. Chỉ tiền đã được kiểm tra thực nhận mới được cộng vào ví.</p>
                     </div>
                     <div className="wallet-panel">
                       <div className="eyebrow">RÚT TIỀN</div>
@@ -1537,6 +1524,38 @@ function App() {
           </section>
         )}
       </main>
+
+      {depositModalOpen && depositTicket && (
+        <div className="modal-back deposit-modal-back" role="presentation">
+          <section className="modal deposit-modal" role="dialog" aria-modal="true" aria-labelledby="deposit-modal-title">
+            <button type="button" className="modal-x deposit-modal-x" onClick={()=>setDepositModalOpen(false)} aria-label="Đóng phiếu nạp">×</button>
+            <div className="eyebrow">NẠP TIỀN · QR RIÊNG TỪNG GIAO DỊCH</div>
+            <h2 id="deposit-modal-title">Phiếu nạp {depositTicket.request_code || depositTicket.transfer_content}</h2>
+            <div className="deposit-ticket">
+              {["pending", "reported"].includes(depositTicket.status) && <img className="deposit-qr" src={depositTicket.qr_url} alt="QR chuyển khoản động CHỢGAME"/>}
+              {depositTicket.status === "pending" && <div className="callout"><ShieldCheck size={17}/> QUAN TRỌNG: Sau khi chuyển đúng số tiền và nội dung, bạn bắt buộc bấm “Đã chuyển khoản”. Sau đó chờ quản trị viên kiểm tra tài khoản ngân hàng và xác nhận. Tiền chỉ vào ví khi Admin xác nhận.</div>}
+              {depositTicket.status === "reported" && <div className="callout"><ShieldCheck size={17}/> Đã báo chuyển khoản thành công. Vui lòng chờ quản trị viên kiểm tra giao dịch thực nhận và xác nhận cộng tiền vào ví.</div>}
+              <p><b>Người nạp:</b> {depositTicket.payer_full_name || profile.full_name || user.user_metadata?.full_name || "Chưa cập nhật"}</p>
+              <p><b>Gmail:</b> {depositTicket.payer_email || user.email}</p>
+              <p><b>Số điện thoại:</b> {depositTicket.payer_phone || profile.phone || "Chưa cập nhật"}</p>
+              <p><b>Số tiền:</b> {money(depositTicket.amount)}</p>
+              <p><b>Ngân hàng:</b> {depositTicket.bank_code} · <b>Chủ tài khoản:</b> {depositTicket.account_name}</p>
+              <p><b>Nội dung bắt buộc:</b> <code>{depositTicket.transfer_content}</code></p>
+              {depositTicket.status === "confirmed"
+                ? <div className="callout">Đã nhận đủ tiền và cộng {money(depositTicket.amount)} vào ví CHỢGAME.</div>
+                : depositTicket.status === "rejected"
+                  ? <div className="callout">Phiếu bị từ chối. Lý do: {depositTicket.admin_note || "Admin chưa ghi lý do."}</div>
+                  : null}
+              <div className="admin-actions">
+                <button type="button" onClick={()=>navigator.clipboard?.writeText(depositTicket.transfer_content)}>Sao chép nội dung</button>
+                <button type="button" onClick={()=>loadWallet(user)}>Kiểm tra trạng thái</button>
+                {depositTicket.status === "pending" && <button type="button" className="primary" disabled={walletBusy} onClick={()=>reportWalletDeposit(depositTicket)}>{walletBusy?"Đang gửi...":"Đã chuyển khoản"}</button>}
+                {depositTicket.status === "pending" && <button type="button" disabled={walletBusy} onClick={()=>closeWalletDeposit(depositTicket)}>{walletBusy?"Đang đóng...":"Đóng phiếu / Đổi số tiền"}</button>}
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       <footer>
         <div className="footer-brand">
