@@ -68,7 +68,7 @@ function App() {
     profiles: [], products: [], orders: [], transactions: [],
     wallet_accounts: [], wallet_ledger: [], deposit_requests: [],
     withdrawal_requests: [], order_escrows: [], platform_fee_ledger: [],
-    platform_settings: [], support_tickets: []
+    platform_settings: [], support_tickets: [], support_archives: []
   });
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminErrors, setAdminErrors] = useState({});
@@ -98,6 +98,7 @@ function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [supportTickets, setSupportTickets] = useState([]);
   const [supportTicketId, setSupportTicketId] = useState(null);
+  const [supportArchiveSelection, setSupportArchiveSelection] = useState(null);
   const [supportMessages, setSupportMessages] = useState([]);
   const [supportSubject, setSupportSubject] = useState("");
   const [supportNewMessage, setSupportNewMessage] = useState("");
@@ -719,9 +720,13 @@ function App() {
     if (type.startsWith("support_") && item.reference_id) {
       if (adminUser) {
         setAdminSection("support");
+        setSupportArchiveSelection(null);
         setSupportTicketId(item.reference_id);
-        const { data } = await supabase.rpc("chogame_admin_list_support_tickets");
-        if (data) setAdminData(current => ({ ...current, support_tickets: data }));
+        const [{ data }, { data: archives }] = await Promise.all([
+          supabase.rpc("chogame_admin_list_support_tickets"),
+          supabase.rpc("chogame_admin_list_support_archives")
+        ]);
+        setAdminData(current => ({ ...current, support_tickets: data || current.support_tickets, support_archives: archives || current.support_archives }));
       } else {
         setTab("account");
         setAccountSection("support");
@@ -805,8 +810,11 @@ function App() {
     setSupportMessages(messagesWithFiles);
     await loadNotifications();
     if (profile.role === "admin") {
-      const { data: tickets } = await supabase.rpc("chogame_admin_list_support_tickets");
-      if (tickets) setAdminData(current => ({ ...current, support_tickets: tickets }));
+      const [{ data: tickets }, { data: archives }] = await Promise.all([
+        supabase.rpc("chogame_admin_list_support_tickets"),
+        supabase.rpc("chogame_admin_list_support_archives")
+      ]);
+      setAdminData(current => ({ ...current, support_tickets: tickets || current.support_tickets, support_archives: archives || current.support_archives }));
     } else {
       await loadMySupportTickets();
     }
@@ -868,17 +876,31 @@ function App() {
   }
 
   async function adminResolveSupportTicket(ticket) {
-    if (!ticket || !supportResolutionSummary.trim()) { setNotice("Nhập nội dung kết quả xử lý trước khi xác nhận."); return; }
-    if (!window.confirm("Xác nhận đã xử lý xong phiếu " + ticket.ticket_code + "? Hệ thống sẽ lưu hồ sơ với mã CG-XULY riêng để tra cứu sau này.")) return;
+    if (!ticket || !supportResolutionSummary.trim()) { setNotice("Nhập nội dung kết quả xử lý trước khi gửi cho thành viên."); return; }
+    if (!window.confirm("Gửi kết quả xử lý cho thành viên của phiếu " + ticket.ticket_code + "? Hồ sơ chỉ được lưu mã CG-XULY khi thành viên xác nhận đã xử lý xong.")) return;
     setSupportLoading(true);
-    const { data, error } = await supabase.rpc("chogame_support_resolve_ticket", {
+    const { error } = await supabase.rpc("chogame_support_resolve_ticket", {
       p_ticket_id: ticket.id,
       p_resolution_summary: supportResolutionSummary.trim()
     });
     setSupportLoading(false);
-    if (error) { setNotice("Không lưu được kết quả xử lý: " + error.message); return; }
+    if (error) { setNotice("Không gửi được kết quả xử lý: " + error.message); return; }
     setSupportResolutionSummary("");
-    setNotice("Đã lưu hồ sơ xử lý thành công. Mã hồ sơ: " + data);
+    setSupportArchiveSelection(null);
+    setNotice("Đã gửi kết quả xử lý cho thành viên. Đang chờ thành viên xác nhận; chưa tạo mã lưu trữ cuối cùng.");
+    await loadSupportMessages(ticket.id);
+    await loadNotifications();
+  }
+
+  async function confirmSupportResolution(ticket) {
+    if (!ticket || !ticket.id) return;
+    if (!window.confirm("Bạn xác nhận vấn đề trong phiếu " + ticket.ticket_code + " đã được giải quyết xong? Sau khi xác nhận, CHỢGAME sẽ lưu hồ sơ và cấp mã tra cứu riêng.")) return;
+    setSupportLoading(true);
+    const { data, error } = await supabase.rpc("chogame_support_confirm_resolution", { p_ticket_id: ticket.id });
+    setSupportLoading(false);
+    if (error) { setNotice("Không xác nhận được kết quả: " + error.message); return; }
+    setNotice("Đã xác nhận xử lý xong. Mã hồ sơ lưu trữ: " + data);
+    await loadMySupportTickets();
     await loadSupportMessages(ticket.id);
     await loadNotifications();
   }
@@ -886,7 +908,7 @@ function App() {
   async function loadAdminData() {
     if (!supabase || profile.role !== "admin") { setNotice("Tài khoản này không có quyền quản trị."); return; }
     setAdminLoading(true);
-    const names = ["profiles","products","orders","transactions","wallet_accounts","wallet_ledger","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger","support_tickets"];
+    const names = ["profiles","products","orders","transactions","wallet_accounts","wallet_ledger","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger","support_tickets","support_archives"];
     const queries = [
       supabase.rpc("chogame_admin_list_members"),
       supabase.from("products").select("*").order("created_at",{ascending:false}).limit(500),
@@ -898,7 +920,8 @@ function App() {
       supabase.rpc("chogame_admin_list_withdrawals"),
       supabase.from("order_escrows").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("platform_fee_ledger").select("*").order("created_at",{ascending:false}).limit(500),
-      supabase.rpc("chogame_admin_list_support_tickets")
+      supabase.rpc("chogame_admin_list_support_tickets"),
+      supabase.rpc("chogame_admin_list_support_archives")
     ];
     const [results, settingsResult] = await Promise.all([
       Promise.all(queries),
