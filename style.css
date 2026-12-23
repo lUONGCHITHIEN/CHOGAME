@@ -469,19 +469,50 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .order-game-credentials p strong{color:#fff0d6;overflow-wrap:anywhere;word-break:break-word}
 .order-game-credentials>small{font-size:10px;line-height:1.5;color:#c6a983}
 
-.order-party-contact{margin:12px 0;padding:13px 14px;border:1px solid #70512f;background:linear-gradient(135deg,#241a12,#19120f);border-radius:10px;color:#f0dfca}
-.order-party-contact>b{display:block;margin:6px 0 7px;color:#fff;font-size:14px}
-.order-party-contact p{margin:4px 0;color:#d3c0ad;font-size:12px;overflow-wrap:anywhere}
-.order-party-contact a{color:#efbd69;text-decoration:underline;text-underline-offset:2px}
-.seller-handover-alert,.buyer-handover-alert{margin:10px 0;padding:12px 14px;border-radius:9px;font-size:12px;line-height:1.6}
-.seller-handover-alert{background:#2b1a12;border:1px solid #c07b3c;color:#ffd59d}
-.buyer-handover-alert{background:#17231b;border:1px solid #427b53;color:#c5edce}
-.seller-handover-alert p,.buyer-handover-alert p{margin:5px 0 0}
+.order-chat-intro{margin:12px 0;padding:13px 14px;border:1px solid #5f4932;background:#20170f;border-radius:10px;display:grid;gap:8px}
+.order-chat-intro-title{display:flex;align-items:center;gap:8px;color:#f2cc8e;font-size:12px;font-weight:900;letter-spacing:.5px}
+.order-chat-intro p{margin:0;color:#d5c4b2;font-size:11px;line-height:1.55}
+.order-chat-intro small{color:#c2a783;font-size:10px}
+.order-chat-intro button{justify-self:start;display:inline-flex;align-items:center;gap:7px;padding:8px 12px;font-size:11px}
+.order-chat-panel{margin:10px 0;padding:13px;border:1px solid #51402f;background:#17110d;border-radius:11px;display:grid;gap:10px}
+.order-chat-panel-head{display:grid;gap:4px}
+.order-chat-panel-head b{color:#f3d3a3;font-size:12px}
+.order-chat-panel-head small{color:#a99580;font-size:10px}
+.order-chat-messages{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:9px;padding:9px;border-radius:9px;background:#100c09}
+.order-chat-message{max-width:88%;padding:9px 11px;border-radius:10px;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.order-chat-message.mine{align-self:flex-end;background:#3a2a1b;border:1px solid #755637;color:#f8e6ce}
+.order-chat-message.theirs{align-self:flex-start;background:#20201d;border:1px solid #4c4a42;color:#e8e4db}
+.order-chat-message small{display:block;margin-bottom:4px;color:#c8aa83;font-size:9px}
+.order-chat-message p{margin:0;white-space:pre-wrap}
+.order-chat-empty{padding:17px;text-align:center;color:#9d8c7b;font-size:11px}
+.order-chat-composer{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.order-chat-composer textarea,.admin-moderation-field textarea,.admin-timeout-panel textarea{width:100%;padding:10px;border:1px solid #594633;border-radius:8px;background:#100c09;color:#f5eadb;resize:vertical}
+.order-chat-composer button{display:inline-flex;align-items:center;gap:6px;min-height:40px}
+.order-chat-warning{width:min(560px,100%);margin:10px auto;padding:9px 13px;border:1px solid #b68a35;border-radius:8px;background:#392b12;color:#ffe3a5;text-align:center;display:grid;gap:4px;font-size:11px;line-height:1.5}
+.order-chat-warning strong{font-size:10px;letter-spacing:.45px}
+.order-chat-warning span{overflow-wrap:anywhere}
+.admin-order-chat-section{margin:16px 0;padding:15px;border:1px solid #5c4935;border-radius:12px;background:#1a130e;display:grid;gap:11px}
+.admin-order-chat-section h3{margin:3px 0;color:#f1d4aa}
+.admin-order-chat-messages{max-height:420px}
+.admin-order-chat-messages .buyer-message{align-self:flex-start;background:#1c2922;border-color:#3e6a4e}
+.admin-order-chat-messages .seller-message{align-self:flex-end;background:#32241a;border-color:#785337}
+.admin-moderation-field,.admin-timeout-panel label{display:grid;gap:7px;color:#e6cfb4;font-size:11px;font-weight:700}
+.admin-order-moderation-actions{display:flex;flex-wrap:wrap;gap:8px}
+.admin-order-moderation-actions button,.admin-order-chat-section .row-between button{font-size:11px;padding:9px 12px}
+.blocked-message-log{padding:11px;border:1px solid #7d4938;border-radius:9px;background:#2a1712;display:grid;gap:8px}
+.blocked-message-log>b{color:#ffc2a8;font-size:10px}
+.blocked-message-log>div{padding-top:8px;border-top:1px solid #5c382b}
+.blocked-message-log small{color:#d8a58a;font-size:9px}
+.blocked-message-log p{margin:4px 0 0;color:#ffe0d0;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+.admin-timeout-panel{display:grid;gap:10px;padding:13px;border:1px solid #8a672f;border-radius:10px;background:#2b2112}
+.admin-timeout-panel>b{color:#ffe0a0;font-size:11px}
+.admin-timeout-panel select{width:100%;padding:9px;border:1px solid #715b36;border-radius:8px;background:#17110b;color:#f5eadb}
+@media(max-width:650px){.order-chat-composer{grid-template-columns:1fr}.order-chat-message{max-width:96%}.admin-order-moderation-actions{display:grid}.admin-order-moderation-actions button{width:100%}}
 .purchase-policy-box{margin:18px 0;padding:15px 16px;background:#211810;border:1px solid #94663b;border-radius:11px;color:#e9d8c5}
 .purchase-policy-box ul{margin:10px 0 12px;padding-left:19px;display:grid;gap:7px;font-size:12px;line-height:1.55;color:#d7c2ad}
 .purchase-policy-accept{display:flex;align-items:flex-start;gap:10px;padding:11px;border-radius:8px;background:#322116;border:1px solid #a87641;color:#ffdfad;font-size:12px;font-weight:700;cursor:pointer}
 .purchase-policy-accept input{width:18px;height:18px;flex:0 0 18px;accent-color:#d7a34c;margin:0}
-@media(max-width:650px){.order-party-contact{width:100%}.purchase-policy-box{padding:12px}.purchase-policy-box ul{font-size:11px}}
+@media(max-width:650px){.order-chat-intro{width:100%}.purchase-policy-box{padding:12px}.purchase-policy-box ul{font-size:11px}}
 
 .order-status-success{color:#8fe0a5;font-weight:800}
 .order-status-refunded{color:#f2a19a;font-weight:800}
