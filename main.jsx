@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_SECURE_GAME_CREDENTIALS_ARCHIVE_V30_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_SUPPORT_CHAT_AND_MARKETPLACE_FIX_V32_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -124,6 +124,7 @@ function App() {
   const [supportNewMessage, setSupportNewMessage] = useState("");
   const [supportReply, setSupportReply] = useState("");
   const [supportAttachment, setSupportAttachment] = useState(null);
+  const [supportReplyAttachment, setSupportReplyAttachment] = useState(null);
   const [supportConversationOpen, setSupportConversationOpen] = useState(false);
   const [supportResolutionSummary, setSupportResolutionSummary] = useState("");
   const [supportLoading, setSupportLoading] = useState(false);
@@ -617,7 +618,13 @@ function App() {
         .select("id,product_code")
         .single();
 
-      if (error) throw new Error("Gửi sản phẩm lỗi: " + error.message);
+      if (error) {
+        const message = error.message || "";
+        if (message.includes("Không được đăng sản phẩm thay cho tài khoản khác") || message.includes("row-level security")) {
+          throw new Error("Tài khoản đang đăng nhập không khớp với người bán của tin đăng. Hãy kiểm tra Gmail ở góc trên; mỗi người chỉ đăng sản phẩm dưới chính Gmail của mình.");
+        }
+        throw new Error("Gửi sản phẩm lỗi: " + message);
+      }
 
       const { error: credentialsError } = await supabase.rpc("chogame_set_product_credentials", {
         p_product_id: createdProduct.id,
@@ -630,10 +637,6 @@ function App() {
         throw new Error("Không lưu được tên đăng nhập/mật khẩu an toàn: " + credentialsError.message);
       }
 
-      setNotice(
-        `Đã gửi ${createdProduct?.product_code || "sản phẩm"} cùng thông tin đăng nhập bảo mật. Sản phẩm đang chờ quản trị viên duyệt.`
-      );
-
       setShowPolicy(false);
       setForm({
         game: "",
@@ -645,7 +648,11 @@ function App() {
         images: []
       });
       setAgreed(false);
-      setTab("orders");
+      setAccountSection("listings");
+      setMyProductsFilter("pending");
+      setTab("account");
+      await Promise.all([loadMyProducts(), loadProducts()]);
+      setNotice(`Đã đăng ${createdProduct?.product_code || "sản phẩm"} thành công. Tin đang ở mục Tài khoản → Sản phẩm của tôi → Đang chờ duyệt.`);
     } catch (error) {
       if (paths.length) {
         await supabase.storage.from("product-images").remove(paths).catch(() => {});
@@ -676,7 +683,17 @@ function App() {
       p_idempotency_key: key
     });
     setBusy(false);
-    if (error) { setNotice(error.message); return; }
+    if (error) {
+      const message = error.message || "Lỗi chưa xác định.";
+      if (message.includes("Số dư không đủ")) {
+        setNotice("Chưa thanh toán được vì số dư ví không đủ. Vào Tài khoản → Ví & nạp/rút, tạo phiếu nạp QR, chuyển khoản đúng mã và chờ Admin xác nhận cộng tiền rồi thử lại.");
+      } else if (message.includes("Không thể tự mua sản phẩm của mình")) {
+        setNotice("Đây là sản phẩm do Gmail hiện tại đăng bán. Bạn cần dùng một tài khoản khác để mua; CHỢGAME không cho phép tự mua sản phẩm của mình.");
+      } else {
+        setNotice("Thanh toán chưa thành công: " + message);
+      }
+      return;
+    }
     setSelectedPurchaseProduct(null);
     setNotice("Thanh toán thành công bằng ví. Đơn hàng đã tạo và tiền được giữ an toàn chờ bàn giao, xác nhận và Admin quyết toán.");
     await Promise.all([loadOrders(user), loadWallet(user)]);
@@ -969,16 +986,20 @@ function App() {
     setSupportTickets(data || []);
   }
 
+  async function supportMessagesWithUrls(messages) {
+    return Promise.all((messages || []).map(async message => {
+      if (!message.attachment_path) return message;
+      const { data: signed } = await supabase.storage.from("chogame-support-files").createSignedUrl(message.attachment_path, 3600);
+      return { ...message, attachment_url: signed?.signedUrl || null };
+    }));
+  }
+
   async function loadSupportMessages(ticketId) {
     if (!supabase || !user || !ticketId) return;
     setSupportLoading(true);
     const { data, error } = await supabase.rpc("chogame_support_get_messages", { p_ticket_id: ticketId });
     if (error) { setSupportLoading(false); setNotice("Không tải được tin nhắn CSKH: " + error.message); return; }
-    const messagesWithFiles = await Promise.all((data || []).map(async message => {
-      if (!message.attachment_path) return message;
-      const { data: signed } = await supabase.storage.from("chogame-support-files").createSignedUrl(message.attachment_path, 3600);
-      return { ...message, attachment_url: signed?.signedUrl || null };
-    }));
+    const messagesWithFiles = await supportMessagesWithUrls(data || []);
     setSupportLoading(false);
     setSupportTicketId(ticketId);
     setSupportMessages(messagesWithFiles);
@@ -1035,18 +1056,78 @@ function App() {
     await loadNotifications();
   }
 
+  function chooseSupportReplyAttachment(file) {
+    if (!file) { setSupportReplyAttachment(null); return; }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setNotice("Ảnh tin nhắn chỉ nhận JPG, PNG hoặc WEBP.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setNotice("Ảnh tin nhắn tối đa 5 MB.");
+      return;
+    }
+    setSupportReplyAttachment(file);
+  }
+
   async function sendSupportReply() {
-    if (!supabase || !user || !supportTicketId || !supportReply.trim()) return;
+    if (!supabase || !user || !supportTicketId) return;
+    const file = supportReplyAttachment;
+    const messageText = supportReply.trim() || (file ? "Đã gửi ảnh đính kèm." : "");
+    if (!messageText) return;
+
     setSupportLoading(true);
+    let attachmentPath = null;
+    if (file) {
+      const extension = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+      attachmentPath = user.id + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 9) + "." + extension;
+      const { error: uploadError } = await supabase.storage.from("chogame-support-files").upload(
+        attachmentPath, file, { contentType: file.type, upsert: false }
+      );
+      if (uploadError) {
+        setSupportLoading(false);
+        setNotice("Không tải được ảnh tin nhắn: " + uploadError.message);
+        return;
+      }
+    }
+
     const { error } = await supabase.rpc("chogame_support_send_message", {
       p_ticket_id: supportTicketId,
-      p_message: supportReply.trim()
+      p_message: messageText,
+      p_attachment_path: attachmentPath,
+      p_attachment_name: file?.name || null
     });
+    if (error) {
+      if (attachmentPath) await supabase.storage.from("chogame-support-files").remove([attachmentPath]);
+      setSupportLoading(false);
+      setNotice("Không gửi được tin nhắn: " + error.message);
+      return;
+    }
+
     setSupportLoading(false);
-    if (error) { setNotice("Không gửi được tin nhắn: " + error.message); return; }
     setSupportReply("");
+    setSupportReplyAttachment(null);
     await loadSupportMessages(supportTicketId);
     setNotice("Đã gửi tin nhắn chăm sóc khách hàng.");
+  }
+
+  function supportReplyComposer(placeholder, sendLabel = "Gửi tin nhắn") {
+    return <div className="support-reply-box">
+      <textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder={placeholder}/>
+      <div className="support-reply-tools">
+        <label className="support-reply-attach">
+          <span><Paperclip size={15}/> Đính kèm ảnh</span>
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{chooseSupportReplyAttachment(e.target.files?.[0] || null);e.target.value="";}}/>
+        </label>
+        <button type="button" className="primary" disabled={supportLoading||(!supportReply.trim()&&!supportReplyAttachment)} onClick={sendSupportReply}>
+          <Send size={16}/> {supportLoading ? "Đang gửi..." : sendLabel}
+        </button>
+      </div>
+      {supportReplyAttachment && <div className="support-file-selected">
+        <ImageIcon size={16}/><span>{supportReplyAttachment.name}</span><small>{(supportReplyAttachment.size/1024/1024).toFixed(2)} MB</small>
+        <button type="button" onClick={()=>setSupportReplyAttachment(null)}>Bỏ ảnh</button>
+      </div>}
+      <small className="muted">Tin nhắn có thể kèm ảnh JPG, PNG hoặc WEBP · tối đa 5 MB.</small>
+    </div>;
   }
 
   async function adminResolveSupportTicket(ticket) {
@@ -1308,13 +1389,22 @@ function App() {
     return () => { active = false; window.clearInterval(timer); };
   }, [depositTicket?.id, depositTicket?.status, user?.id]);
 
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(""), 8000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
   // Refresh an open support conversation so replies appear without a manual reload.
   useEffect(() => {
     if (!supabase || !user || !supportTicketId || !profileReady) return;
     let active = true;
     const refreshConversation = async () => {
       const { data, error } = await supabase.rpc("chogame_support_get_messages", { p_ticket_id: supportTicketId });
-      if (active && !error) setSupportMessages(data || []);
+      if (active && !error) {
+        const messagesWithFiles = await supportMessagesWithUrls(data || []);
+        if (active) setSupportMessages(messagesWithFiles);
+      }
       if (active && profile.role === "admin") {
         const { data: tickets } = await supabase.rpc("chogame_admin_list_support_tickets");
         if (tickets) setAdminData(current => ({ ...current, support_tickets: tickets }));
@@ -1324,7 +1414,7 @@ function App() {
       }
       if (active) await loadNotifications();
     };
-    const timer = window.setInterval(refreshConversation, 12000);
+    const timer = window.setInterval(refreshConversation, 5000);
     return () => { active = false; window.clearInterval(timer); };
   }, [supportTicketId, user?.id, profileReady, profile.role]);
 
@@ -1646,7 +1736,7 @@ function App() {
       )}
 
       {notice && (
-        <div className="notice">
+        <div className="notice" role="alert" aria-live="assertive">
           <Info size={17} />
           {notice}
           <button onClick={() => setNotice("")}>
@@ -2128,7 +2218,7 @@ function App() {
                           : ticket?.status==="rejected" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ TỪ CHỐI</div><b>{ticket.resolution_code}</b><p>{ticket.rejection_reason || ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small></div>
                           : ticket?.status==="closed" ? <div className="callout">Phiếu đã đóng.</div>
                           : <>
-                            <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Viết phản hồi trực tiếp cho thành viên..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi phản hồi</button></div>
+                            {supportReplyComposer("Viết phản hồi trực tiếp cho thành viên...", "Gửi phản hồi")}
                             <div className="support-resolve-box"><label>Kết quả xử lý gửi thành viên xác nhận<textarea rows="3" maxLength="4000" value={supportResolutionSummary} onChange={e=>setSupportResolutionSummary(e.target.value)} placeholder="Ghi rõ đã kiểm tra gì, hướng xử lý và kết quả..."/></label><div className="admin-actions"><button type="button" className="primary" disabled={supportLoading||supportResolutionSummary.trim().length<5} onClick={()=>adminResolveSupportTicket(ticket)}><Send size={16}/> Gửi kết quả · Chờ xác nhận</button><button type="button" disabled={supportLoading} onClick={()=>adminRejectSupportTicket(ticket)}><X size={16}/> Từ chối · Nhập lý do</button></div><small>Hồ sơ xác nhận và hồ sơ từ chối được lưu riêng bằng mã tra cứu riêng.</small></div>
                           </>}
                       </>;
@@ -2212,7 +2302,7 @@ function App() {
                             : ticket.status==="closed" ? <div className="callout">Phiếu đã được đóng. Nếu cần hỗ trợ thêm, hãy gửi phản ánh mới.</div>
                             : <>
                               {ticket.status==="answered"&&ticket.resolution_summary&&<div className="support-confirm-box"><div className="eyebrow">KẾT QUẢ ADMIN GỬI</div><p>{ticket.resolution_summary}</p><button type="button" className="primary" disabled={supportLoading} onClick={()=>confirmSupportResolution(ticket)}><CheckCheck size={16}/> Xác nhận đã xử lý xong</button><small>Chỉ bấm khi bạn đã kiểm tra và vấn đề thực sự được giải quyết. Sau khi xác nhận, hệ thống cấp mã hồ sơ CG-XULY riêng.</small></div>}
-                              <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Nhập phản hồi hoặc bổ sung thông tin cho quản trị viên..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi phản hồi</button></div>
+                              {supportReplyComposer("Nhập phản hồi hoặc bổ sung thông tin cho quản trị viên...", "Gửi tin nhắn")}
                             </>}
                         </div>;
                       })()}
@@ -2454,10 +2544,7 @@ function App() {
                 <small>Hồ sơ đã lưu. Mã này có thể dùng để tra cứu lại với CSKH.</small>
               </div>
             ) : (
-              <div className="support-reply-box">
-                <textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Nhập thêm thông tin hoặc trả lời CSKH..."/>
-                <button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi tin nhắn</button>
-              </div>
+              {supportReplyComposer("Nhập thêm thông tin hoặc trả lời CSKH...", "Gửi tin nhắn")}
             )}
           </section>
         </div>
@@ -2522,12 +2609,15 @@ function App() {
               <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để thanh toán</button>
             ) : (
               <>
-                {Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0) &&
-                  <div className="callout">Số dư ví chưa đủ để thanh toán đơn này. Bạn cần nạp thêm {money(Number(selectedPurchaseProduct.price || 0) - Number(wallet.available_balance || 0))}. Sau khi chuyển khoản, chờ Admin đối soát và cộng tiền vào ví.</div>}
+                {selectedPurchaseProduct.seller_id === user.id
+                  ? <div className="callout">Đây là sản phẩm của chính Gmail đang đăng nhập. Bạn không thể tự mua tin của mình; hãy đổi sang tài khoản mua hàng khác.</div>
+                  : Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)
+                    ? <div className="callout">Số dư ví chưa đủ. Bạn cần nạp thêm {money(Number(selectedPurchaseProduct.price || 0) - Number(wallet.available_balance || 0))}. Mở Ví & nạp/rút để tạo phiếu QR; Admin sẽ kiểm tra tiền thực nhận rồi cộng ví thủ công.</div>
+                    : <div className="callout">Thanh toán bằng số dư ví CHỢGAME. Tiền sẽ được giữ cho đến khi bàn giao hoàn tất.</div>}
                 <button
                   type="button"
                   className="primary full"
-                  disabled={busy || Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)}
+                  disabled={busy || selectedPurchaseProduct.seller_id === user.id || Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)}
                   onClick={()=>createOrder(selectedPurchaseProduct)}
                 >
                   {busy ? "Đang thanh toán..." : "Thanh toán bằng ví · " + money(selectedPurchaseProduct.price)}
