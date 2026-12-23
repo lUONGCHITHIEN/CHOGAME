@@ -106,6 +106,8 @@ function App() {
   const [myProductsFilter, setMyProductsFilter] = useState("approved");
   const [editingProduct, setEditingProduct] = useState(null);
   const [selectedAdminProduct, setSelectedAdminProduct] = useState(null);
+  const [selectedAdminOrder, setSelectedAdminOrder] = useState(null);
+  const [selectedPurchaseProduct, setSelectedPurchaseProduct] = useState(null);
   const [adminSearch, setAdminSearch] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -726,43 +728,31 @@ function App() {
   async function handleNotificationOpen(item) {
     if (!supabase || !item) return;
     const notificationChannel = item.recipient_role === "admin" ? "admin" : "user";
-    await supabase.rpc("chogame_mark_notification_read", {
+    const { error: readError } = await supabase.rpc("chogame_mark_notification_read", {
       p_notification_id: item.id,
       p_channel: notificationChannel
     });
+    if (readError) setNotice("Không thể đánh dấu thông báo đã đọc: " + readError.message);
     setNotifications(rows => rows.map(row => row.id === item.id ? { ...row, read_at: row.read_at || new Date().toISOString() } : row));
     setNotificationsOpen(false);
 
     const type = item.notification_type || "";
     const isAdminNotification = item.recipient_role === "admin";
     const isMemberNotification = item.recipient_role === "user";
-    const adminUser = isAdminRoute && isAdminNotification && profile.role === "admin";
+    const adminUser = profile.role === "admin";
 
-    // A member's bell is always the member inbox; an Admin's bell is only
-    // available inside /admin. Never cross-route between these two channels.
-    if (isAdminRoute && isMemberNotification) {
-      setNotice("Đây là thông báo thành viên. Hãy mở trang CHỢGAME để xem.");
-      return;
-    }
-    if (!isAdminRoute && isAdminNotification) {
-      setNotice("Đây là thông báo quản trị. Hãy mở khu vực Admin để xem.");
-      return;
-    }
+    // The Admin inbox is isolated: never send an Admin notification to the member URL.
+    if (isAdminRoute) {
+      if (!adminUser) {
+        setNotice("Tài khoản hiện tại không có quyền quản trị.");
+        return;
+      }
+      if (!isAdminNotification) {
+        setNotice("Đây là thông báo thành viên. Hãy mở trang CHỢGAME để xem.");
+        return;
+      }
 
-    // An Admin may open the bell on the storefront. Carry the exact notification
-    // to /admin so it opens the relevant queue rather than the Admin overview.
-    if (adminUser && !isAdminRoute) {
-      const params = new URLSearchParams({
-        openNotification: "1",
-        notificationId: item.id || "",
-        notificationType: type,
-        referenceId: item.reference_id || ""
-      });
-      window.location.href = "/admin?" + params.toString();
-      return;
-    }
-    if (type.startsWith("support_") && item.reference_id) {
-      if (adminUser) {
+      if (type.startsWith("support_") && item.reference_id) {
         setAdminSection("support");
         setSupportArchiveSelection(null);
         setSupportTicketId(item.reference_id);
@@ -771,60 +761,99 @@ function App() {
           supabase.rpc("chogame_admin_list_support_archives")
         ]);
         setAdminData(current => ({ ...current, support_tickets: data || current.support_tickets, support_archives: archives || current.support_archives }));
-      } else {
-        setTab("account");
-        setAccountSection("support");
-        const { data } = await supabase.rpc("chogame_support_list_my_tickets");
-        if (data) setSupportTickets(data);
-        setSupportConversationOpen(true);
+        await loadSupportMessages(item.reference_id);
+        return;
       }
+
+      if (type.startsWith("product_")) {
+        setAdminSection("products");
+        setAdminStatusFilter("pending");
+        const refreshed = await loadAdminData();
+        const product = (refreshed?.products || []).find(row => row.id === item.reference_id);
+        if (product) setSelectedAdminProduct(product);
+        else setNotice("Không tìm thấy tin đăng trong dữ liệu mới tải. Hãy bấm Tải lại trong mục Sản phẩm.");
+        return;
+      }
+
+      if (type.startsWith("deposit_")) {
+        setAdminSection("deposits");
+        setAdminStatusFilter("pending");
+        const refreshed = await loadAdminData();
+        const row = (refreshed?.deposit_requests || []).find(value => value.id === item.reference_id);
+        if (!row) setNotice("Không tìm thấy phiếu nạp được thông báo.");
+        return;
+      }
+
+      if (type.startsWith("withdrawal_")) {
+        setAdminSection("withdrawals");
+        setAdminStatusFilter("pending");
+        const refreshed = await loadAdminData();
+        const row = (refreshed?.withdrawal_requests || []).find(value => value.id === item.reference_id);
+        if (!row) setNotice("Không tìm thấy yêu cầu rút tiền được thông báo.");
+        return;
+      }
+
+      if (type.startsWith("profile_")) {
+        setAdminSection("profiles");
+        const refreshed = await loadAdminData();
+        const member = (refreshed?.profiles || []).find(row => row.user_id === item.reference_id);
+        if (member) setSelectedMember(member);
+        else setNotice("Không tìm thấy hồ sơ thành viên được thông báo.");
+        return;
+      }
+
+      if (type.startsWith("order_") || type.startsWith("escrow_")) {
+        const isEscrowNotification = type.startsWith("escrow_");
+        setAdminSection(isEscrowNotification ? "escrows" : "orders");
+        const refreshed = await loadAdminData();
+        const escrows = refreshed?.order_escrows || [];
+        const orders = refreshed?.orders || [];
+        const escrow = escrows.find(row => row.order_id === item.reference_id || row.id === item.reference_id);
+        const order = orders.find(row => row.id === item.reference_id || row.id === escrow?.order_id);
+        if (order) setSelectedAdminOrder({ ...order, escrow: escrow || escrows.find(row => row.order_id === order.id) || null });
+        else if (escrow) setSelectedAdminOrder({ order_code: "Đơn hàng", id: escrow.order_id, escrow });
+        else setNotice("Không tìm thấy đơn hàng được thông báo.");
+        return;
+      }
+
+      if (type.startsWith("transaction_")) {
+        setAdminSection("transactions");
+        await loadAdminData();
+      }
+      return;
+    }
+
+    // The member inbox must never navigate into the Admin notification flow.
+    if (isAdminNotification) {
+      if (adminUser) window.location.assign("/admin");
+      else setNotice("Đây là thông báo quản trị. Tài khoản hiện tại không có quyền xem.");
+      return;
+    }
+    if (!isMemberNotification) return;
+
+    if (type.startsWith("support_") && item.reference_id) {
+      setTab("account");
+      setAccountSection("support");
+      const { data } = await supabase.rpc("chogame_support_list_my_tickets");
+      if (data) setSupportTickets(data);
+      setSupportConversationOpen(true);
       await loadSupportMessages(item.reference_id);
       return;
     }
-
     if (type.startsWith("deposit_") || type.startsWith("withdrawal_")) {
-      if (!adminUser) {
-        setTab("account");
-        setAccountSection("wallet");
-        await loadWallet(user);
-      } else {
-        setAdminSection(type.startsWith("deposit_") ? "deposits" : "withdrawals");
-        await loadAdminData();
-      }
+      setTab("account");
+      setAccountSection("wallet");
+      await loadWallet(user);
       return;
     }
-
-    if (type.startsWith("profile_") && adminUser) {
-      setAdminSection("profiles");
-      await loadAdminData();
-      return;
-    }
-
     if (type.startsWith("product_")) {
-      if (!adminUser) {
-        setTab("account");
-        setAccountSection("listings");
-        await loadMyProducts();
-      } else {
-        setAdminSection("products");
-        await loadAdminData();
-      }
+      setTab("account");
+      setAccountSection("listings");
+      await loadMyProducts();
       return;
     }
-
-    if (type.startsWith("order_")) {
-      if (!adminUser) setTab("orders");
-      else { setAdminSection("orders"); await loadAdminData(); }
-      return;
-    }
-    if (type.startsWith("escrow_")) {
-      if (!adminUser) setTab("orders");
-      else { setAdminSection("escrows"); await loadAdminData(); }
-      return;
-    }
-    if (type.startsWith("transaction_")) {
-      if (!adminUser) setTab("orders");
-      else { setAdminSection("transactions"); await loadAdminData(); }
+    if (type.startsWith("order_") || type.startsWith("escrow_") || type.startsWith("transaction_")) {
+      setTab("orders");
     }
   }
 
@@ -1024,6 +1053,7 @@ function App() {
     if (errors.length) setNotice("Lỗi tải dữ liệu quản trị: " + errors.join(" | "));
     else setNotice("Đã tải dữ liệu quản trị.");
     setAdminLoading(false);
+    return updates;
   }
 
   async function openAdminSection(section) {
@@ -1609,9 +1639,9 @@ function App() {
                       <div className="product-foot">
                         <strong>{money(product.price)}</strong>
                         <button
-                          onClick={() => createOrder(product)}
+                          onClick={() => setSelectedPurchaseProduct(product)}
                         >
-                          Mua ngay
+                          Chi tiết / Mua
                         </button>
                       </div>
                     </div>
@@ -1863,7 +1893,7 @@ function App() {
               </>
               : adminSection==="orders" ? adminErrors.orders ? <div className="empty">Không tải được đơn hàng: {adminErrors.orders}</div> : <>
                 {renderAdminStatusTabs("orders",adminData.orders)}
-                {filterAdminRows("orders",adminData.orders).length ? <div className="admin-list">{filterAdminRows("orders",adminData.orders).map(order=>{const escrow=adminData.order_escrows.find(x=>x.order_id===order.id);return <article className="order" key={order.id}><div><b>{order.order_code||("Đơn #"+order.id)} · {order.game_name||"Sản phẩm"}</b><p>{money(order.amount)} · {order.status}</p><small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small><small style={{display:"block"}}>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small><small style={{display:"block"}}>Nội dung đơn: {order.transfer_content}</small>{escrow&&<small style={{display:"block"}}>Giữ tiền: {escrow.status} · Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}</div>{escrow&&<div className="admin-actions">{escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}</div>}</article>})}</div> : <div className="empty">Không có đơn hàng trong mục này.</div>}
+                {filterAdminRows("orders",adminData.orders).length ? <div className="admin-list">{filterAdminRows("orders",adminData.orders).map(order=>{const escrow=adminData.order_escrows.find(x=>x.order_id===order.id);return <article className="order" key={order.id}><div><b>{order.order_code||("Đơn #"+order.id)} · {order.game_name||"Sản phẩm"}</b><p>{money(order.amount)} · {order.status}</p><small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small><small style={{display:"block"}}>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small><small style={{display:"block"}}>Nội dung đơn: {order.transfer_content}</small>{escrow&&<small style={{display:"block"}}>Giữ tiền: {escrow.status} · Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}</div><div className="admin-actions"><button type="button" onClick={()=>setSelectedAdminOrder({...order,escrow})}><Eye size={15}/> Xem chi tiết</button>{escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Ghi có vào ví người bán</button>}{escrow&&["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}</div></article>})}</div> : <div className="empty">Không có đơn hàng trong mục này.</div>}
               </>
               : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : <>
                 {renderAdminStatusTabs("escrows",adminData.order_escrows)}
@@ -2252,6 +2282,36 @@ function App() {
         </div>
       )}
 
+      {selectedPurchaseProduct && (
+        <div className="modal-back admin-product-modal-back" role="presentation">
+          <section className="modal admin-product-modal purchase-detail-modal" role="dialog" aria-modal="true" aria-labelledby="purchase-detail-title">
+            <button type="button" className="modal-x" onClick={()=>setSelectedPurchaseProduct(null)} aria-label="Đóng chi tiết sản phẩm"><X/></button>
+            <div className="eyebrow">THÔNG TIN SẢN PHẨM · THANH TOÁN CHỢGAME</div>
+            <h2 id="purchase-detail-title">{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</h2>
+            <div className="purchase-detail-main">
+              {productImage(selectedPurchaseProduct) && <img src={productImage(selectedPurchaseProduct)} alt={selectedPurchaseProduct.game_name || "Ảnh sản phẩm"}/>}
+              <div>
+                <h3>{selectedPurchaseProduct.game_name || "Tài khoản game"}</h3>
+                <p>{selectedPurchaseProduct.description || "Chưa có mô tả."}</p>
+                <strong>{money(selectedPurchaseProduct.price)}</strong>
+                {user ? <p className="purchase-balance">Số dư ví hiện tại: {money(wallet.available_balance)}</p> : <p className="muted">Đăng nhập để kiểm tra số dư và thanh toán.</p>}
+              </div>
+            </div>
+            <div className="callout"><ShieldCheck size={17}/> Khi thanh toán, tiền được trừ từ ví khả dụng và giữ trong hệ thống. Người bán chỉ nhận tiền sau khi bàn giao được xác nhận và Admin quyết toán.</div>
+            {!user ? (
+              <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để mua</button>
+            ) : Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0) ? (
+              <>
+                <div className="callout">Ví chưa đủ số dư. Hãy nạp tiền bằng QR; Admin sẽ kiểm tra giao dịch thực nhận và xác nhận cộng vào ví trước khi bạn mua hàng.</div>
+                <button type="button" className="primary full" onClick={async()=>{setSelectedPurchaseProduct(null);setTab("account");setAccountSection("wallet");await loadWallet(user);}}>Đi đến Ví & nạp tiền</button>
+              </>
+            ) : (
+              <button type="button" className="primary full" disabled={busy} onClick={()=>createOrder(selectedPurchaseProduct)}>{busy?"Đang thanh toán...":"Xác nhận thanh toán bằng ví · "+money(selectedPurchaseProduct.price)}</button>
+            )}
+          </section>
+        </div>
+      )}
+
       {selectedAdminProduct && (
         <div className="modal-back admin-product-modal-back" role="presentation">
           <section className="modal admin-product-modal" role="dialog" aria-modal="true" aria-labelledby="admin-product-modal-title">
@@ -2316,6 +2376,52 @@ function App() {
                 </div>
               </>;
             })()}
+          </section>
+        </div>
+      )}
+
+      {selectedAdminOrder && (
+        <div className="modal-back admin-product-modal-back" role="presentation">
+          <section className="modal admin-product-modal admin-order-detail-modal" role="dialog" aria-modal="true" aria-labelledby="admin-order-modal-title">
+            <button type="button" className="modal-x" onClick={()=>setSelectedAdminOrder(null)} aria-label="Đóng chi tiết đơn hàng"><X/></button>
+            <div className="eyebrow">HỒ SƠ GIAO DỊCH · KHU VỰC ADMIN</div>
+            <h2 id="admin-order-modal-title">{selectedAdminOrder.order_code || "Đơn hàng"}</h2>
+            <div className="admin-product-detail-grid">
+              <div><small>MÃ ĐƠN</small><b>{selectedAdminOrder.order_code || selectedAdminOrder.id || "—"}</b></div>
+              <div><small>SẢN PHẨM</small><b>{selectedAdminOrder.game_name || "Sản phẩm"}</b></div>
+              <div><small>GIÁ TRỊ</small><b>{money(selectedAdminOrder.amount || selectedAdminOrder.escrow?.gross_amount)}</b></div>
+              <div><small>TRẠNG THÁI ĐƠN</small><b>{selectedAdminOrder.status || selectedAdminOrder.escrow?.status || "—"}</b></div>
+            </div>
+            <div className="admin-product-detail-section">
+              <h3>Thông tin người mua</h3>
+              <p><b>Họ tên:</b> {selectedAdminOrder.buyer_name || "Chưa cập nhật"}</p>
+              <p><b>Gmail:</b> {selectedAdminOrder.buyer_email || "—"}</p>
+              <p><b>Mã tài khoản:</b> <code>{selectedAdminOrder.buyer_id || "—"}</code></p>
+            </div>
+            <div className="admin-product-detail-section">
+              <h3>Thông tin người bán</h3>
+              <p><b>Họ tên:</b> {selectedAdminOrder.seller_name || "Chưa cập nhật"}</p>
+              <p><b>Gmail:</b> {selectedAdminOrder.seller_email || "—"}</p>
+              <p><b>Điện thoại:</b> {selectedAdminOrder.seller_phone || "—"}</p>
+              <p><b>Mã tài khoản:</b> <code>{selectedAdminOrder.seller_id || "—"}</code></p>
+            </div>
+            <div className="admin-product-detail-section">
+              <h3>Thông tin thanh toán & giữ tiền</h3>
+              <p><b>Phương thức:</b> Thanh toán bằng số dư ví CHỢGAME</p>
+              <p><b>Nội dung đối soát:</b> <code>{selectedAdminOrder.transfer_content || "—"}</code></p>
+              {selectedAdminOrder.escrow ? <>
+                <p><b>Tiền giữ:</b> {selectedAdminOrder.escrow.status}</p>
+                <p><b>Người mua xác nhận:</b> {selectedAdminOrder.escrow.buyer_confirmed ? "Đã xác nhận nhận tài khoản" : "Chưa xác nhận"}</p>
+                <p><b>Người bán xác nhận:</b> {selectedAdminOrder.escrow.seller_confirmed ? "Đã xác nhận bàn giao" : "Chưa xác nhận"}</p>
+                <p><b>Phí nền tảng:</b> {selectedAdminOrder.escrow.commission_percent}% · {money(selectedAdminOrder.escrow.commission_amount)}</p>
+                <p><b>Người bán nhận:</b> {money(selectedAdminOrder.escrow.seller_amount)}</p>
+              </> : <p>Chưa có bản ghi giữ tiền cho đơn này.</p>}
+              {selectedAdminOrder.created_at && <p><b>Ngày tạo:</b> {new Date(selectedAdminOrder.created_at).toLocaleString("vi-VN")}</p>}
+            </div>
+            {selectedAdminOrder.escrow && <div className="admin-product-review-actions">
+              {selectedAdminOrder.escrow.status==="awaiting_admin_release" && <button type="button" className="primary" onClick={async()=>{await adminReleaseEscrow(selectedAdminOrder.escrow);setSelectedAdminOrder(null);}}>Ghi có vào ví người bán</button>}
+              {["held","awaiting_admin_release","disputed"].includes(selectedAdminOrder.escrow.status) && <button type="button" className="danger" onClick={async()=>{await adminRefundEscrow(selectedAdminOrder.escrow);setSelectedAdminOrder(null);}}>Hoàn tiền người mua</button>}
+            </div>}
           </section>
         </div>
       )}
