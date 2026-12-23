@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_GOOGLE_ACCOUNT_CHOOSER_V28_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_COMPLETED_PRODUCTS_ARCHIVE_V29_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -78,7 +78,7 @@ function App() {
     profiles: [], products: [], orders: [], transactions: [],
     wallet_accounts: [], wallet_ledger: [], deposit_requests: [],
     withdrawal_requests: [], order_escrows: [], platform_fee_ledger: [],
-    platform_settings: [], support_tickets: [], support_archives: []
+    platform_settings: [], support_tickets: [], support_archives: [], completed_products: []
   });
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminErrors, setAdminErrors] = useState({});
@@ -107,6 +107,7 @@ function App() {
   const [editingProduct, setEditingProduct] = useState(null);
   const [selectedAdminProduct, setSelectedAdminProduct] = useState(null);
   const [selectedAdminOrder, setSelectedAdminOrder] = useState(null);
+  const [selectedCompletedProduct, setSelectedCompletedProduct] = useState(null);
   const [selectedPurchaseProduct, setSelectedPurchaseProduct] = useState(null);
   const [selectedPurchaseImageIndex, setSelectedPurchaseImageIndex] = useState(0);
   const [adminSearch, setAdminSearch] = useState("");
@@ -1025,10 +1026,11 @@ function App() {
   async function loadAdminData() {
     if (!supabase || profile.role !== "admin") { setNotice("Tài khoản này không có quyền quản trị."); return; }
     setAdminLoading(true);
-    const names = ["profiles","products","orders","transactions","wallet_accounts","wallet_ledger","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger","support_tickets","support_archives"];
+    const names = ["profiles","products","completed_products","orders","transactions","wallet_accounts","wallet_ledger","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger","support_tickets","support_archives"];
     const queries = [
       supabase.rpc("chogame_admin_list_members"),
       supabase.from("products").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.rpc("chogame_admin_list_completed_products"),
       supabase.rpc("chogame_admin_list_orders"),
       supabase.from("transactions").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("wallet_accounts").select("*").order("created_at",{ascending:false}).limit(500),
@@ -1150,7 +1152,10 @@ function App() {
     if (!window.confirm("Duyệt quyết toán đơn này? Tiền người bán và phí nền tảng sẽ được ghi sổ theo tỷ lệ đã khóa tại lúc tạo đơn.")) return;
     const { error } = await supabase.rpc("chogame_admin_release_escrow", { p_order_id: row.order_id });
     if (error) { setNotice(error.message); return; }
-    setNotice("Đã ghi có phần người bán và ghi nhận phí nền tảng vào sổ cái. Đây chưa phải xác nhận chuyển khoản ngân hàng."); await loadAdminData();
+    setNotice("Đã hoàn tất giao dịch: tiền được ghi có vào ví người bán, sản phẩm đã rời gian hàng và hồ sơ được lưu trong Sản phẩm → Đã hoàn tất.");
+    setAdminSection("products");
+    setAdminStatusFilter("completed");
+    await loadAdminData();
   }
 
   async function adminRefundEscrow(row) {
@@ -1365,7 +1370,7 @@ function App() {
   }, [adminSearch, adminData]);
 
   const getAdminStatusBucket = (section, row) => {
-    if (section === "products") return row.status === "hidden" ? "removed" : (row.status || "pending");
+    if (section === "products") return row.archive_status === "completed" ? "completed" : (row.status === "hidden" ? "removed" : (row.status || "pending"));
     if (section === "deposits") {
       if (row.status === "confirmed") return "confirmed";
       if (["rejected","expired"].includes(row.status)) return "rejected";
@@ -1397,7 +1402,8 @@ function App() {
       {value:"pending",label:"Chờ duyệt"},
       {value:"approved",label:"Đã duyệt"},
       {value:"rejected",label:"Từ chối"},
-      {value:"sold",label:"Đã bán"},
+      {value:"sold",label:"Đang giao dịch"},
+      {value:"completed",label:"Đã hoàn tất"},
       {value:"removed",label:"Đã gỡ / xóa"},
       {value:"all",label:"Tất cả"}
     ]
@@ -1407,6 +1413,11 @@ function App() {
       {value:"rejected",label:"Lịch sử từ chối"},
       {value:"all",label:"Tất cả"}
     ];
+
+  const adminProductRows = [
+    ...(adminData.products || []).filter(row => row.status !== "completed"),
+    ...(adminData.completed_products || []).map(row => ({ ...row, status: "completed", archive_status: "completed" }))
+  ];
 
   const filterAdminRows = (section, rows) => (rows || []).filter(row => {
     if (adminStatusFilter === "all") return true;
@@ -1921,26 +1932,38 @@ function App() {
                    : adminData.profiles.filter(row=>row.role!=="admin").length ? <div className="admin-list">{adminData.profiles.filter(row=>row.role!=="admin").map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>setSelectedMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.email||"Không có email"} · {row.phone||"Chưa có SĐT"}</p><small>{row.email_confirmed_at ? "Đã xác nhận Gmail" : "Chờ xác nhận Gmail"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}><button type="button" onClick={()=>setSelectedMember(row)}>Xem hồ sơ</button>{row.user_id===user?.id ? <span className="muted">Tài khoản Admin hiện tại</span> : !row.email_confirmed_at ? <span className="muted">Chờ xác nhận email</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
                    : <div className="empty">Chưa có thành viên nào.</div>}
                </>
-              : adminSection==="products" ? adminErrors.products ? <div className="empty">Không tải được sản phẩm: {adminErrors.products}</div> : <>
-                {renderAdminStatusTabs("products",adminData.products)}
-                {filterAdminRows("products",adminData.products).length ? <div className="admin-list">{filterAdminRows("products",adminData.products).map(row=>{
-                const seller=adminData.profiles.find(person=>person.user_id===row.seller_id);
-                const imageList=Array.isArray(row.image_urls)?row.image_urls.filter(Boolean).map(productImageUrl):[];
-                return <article className="order admin-product-row" key={row.id}>
-                  <div className="admin-product-preview">{imageList[0] ? <img src={imageList[0]} alt="Ảnh sản phẩm" /> : <div className="admin-product-no-image"><ImageIcon size={20}/><small>Chưa có ảnh</small></div>}</div>
-                  <div className="admin-product-summary">
-                    <b>{row.product_code||row.id} · {row.game_name||"Chưa có tên game"}</b>
-                    <p>{money(row.price)} · <span className={"support-status "+(row.status==="pending"?"open":row.status==="approved"?"answered":"closed")}>{row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="sold"?"ĐÃ BÁN":row.status==="removed"?"ĐÃ XÓA":row.status==="hidden"?"ĐÃ ẨN":row.status}</span></p>
-                    <small>Người đăng: {seller?.full_name||"Chưa cập nhật"} · {seller?.email||row.seller_id}</small>
-                    <small>{imageList.length} ảnh · Đăng lúc {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):"Không rõ"}</small>
-                    <p className="admin-product-description">{row.description||"Chưa có mô tả"}</p>
-                  </div>
-                  <div className="admin-actions">
-                    <button type="button" className="primary" onClick={()=>setSelectedAdminProduct(row)}><Eye size={15}/> Xem chi tiết</button>
-                    {row.status==="pending" ? <span className="muted">Chờ kiểm duyệt</span> : null}
-                  </div>
-                </article>;
-              })}</div> : <div className="empty">Không có tin đăng trong mục này.</div>}
+              : adminSection==="products" ? (adminErrors.products || adminErrors.completed_products) ? <div className="empty">Không tải được kho sản phẩm: {adminErrors.products || adminErrors.completed_products}</div> : <>
+                {renderAdminStatusTabs("products",adminProductRows)}
+                {filterAdminRows("products",adminProductRows).length ? <div className="admin-list">{filterAdminRows("products",adminProductRows).map(row=>{
+                  const imageList=Array.isArray(row.image_urls)?row.image_urls.filter(Boolean).map(productImageUrl):[];
+                  if (row.archive_status === "completed") return <article className="order admin-product-row completed-product-row" key={row.order_id}>
+                    <div className="admin-product-preview">{imageList[0] ? <img src={imageList[0]} alt="Ảnh sản phẩm hoàn tất"/> : <div className="admin-product-no-image"><ImageIcon size={20}/><small>Không có ảnh</small></div>}</div>
+                    <div className="admin-product-summary">
+                      <b>{row.product_code||row.product_id} · {row.game_name||"Sản phẩm"}</b>
+                      <p>{money(row.price ?? row.order_amount)} · <span className="support-status answered">ĐÃ HOÀN TẤT</span></p>
+                      <small>Mã đơn: {row.order_code||row.order_id} · Hoàn tất: {row.completed_at?new Date(row.completed_at).toLocaleString("vi-VN"):""}</small>
+                      <small>Người mua: {row.buyer_name||row.buyer_email||"Chưa cập nhật"} · Người bán: {row.seller_name||row.seller_email||"Chưa cập nhật"}</small>
+                      <small>{imageList.length} ảnh đã lưu trong hồ sơ giao dịch</small>
+                    </div>
+                    <div className="admin-actions"><button type="button" className="primary" onClick={()=>setSelectedCompletedProduct(row)}><Eye size={15}/> Xem hồ sơ hoàn tất</button></div>
+                  </article>;
+
+                  const seller=adminData.profiles.find(person=>person.user_id===row.seller_id);
+                  return <article className="order admin-product-row" key={row.id}>
+                    <div className="admin-product-preview">{imageList[0] ? <img src={imageList[0]} alt="Ảnh sản phẩm" /> : <div className="admin-product-no-image"><ImageIcon size={20}/><small>Chưa có ảnh</small></div>}</div>
+                    <div className="admin-product-summary">
+                      <b>{row.product_code||row.id} · {row.game_name||"Chưa có tên game"}</b>
+                      <p>{money(row.price)} · <span className={"support-status "+(row.status==="pending"?"open":row.status==="approved"?"answered":"closed")}>{row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="sold"?"ĐANG GIAO DỊCH":row.status==="removed"?"ĐÃ XÓA":row.status==="hidden"?"ĐÃ ẨN":row.status}</span></p>
+                      <small>Người đăng: {seller?.full_name||"Chưa cập nhật"} · {seller?.email||row.seller_id}</small>
+                      <small>{imageList.length} ảnh · Đăng lúc {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):"Không rõ"}</small>
+                      <p className="admin-product-description">{row.description||"Chưa có mô tả"}</p>
+                    </div>
+                    <div className="admin-actions">
+                      <button type="button" className="primary" onClick={()=>setSelectedAdminProduct(row)}><Eye size={15}/> Xem chi tiết</button>
+                      {row.status==="pending" ? <span className="muted">Chờ kiểm duyệt</span> : null}
+                    </div>
+                  </article>;
+                })}</div> : <div className="empty">{adminStatusFilter==="completed"?"Chưa có sản phẩm nào hoàn tất giao dịch.":"Không có tin đăng trong mục này."}</div>}
               </>
               : adminSection==="orders" ? adminErrors.orders ? <div className="empty">Không tải được đơn hàng: {adminErrors.orders}</div> : <>
                 {renderAdminStatusTabs("orders",adminData.orders)}
@@ -2411,6 +2434,63 @@ function App() {
                   </button>}
               </>
             )}
+          </section>
+        </div>
+      )}
+
+      {selectedCompletedProduct && (
+        <div className="modal-back admin-product-modal-back" role="presentation">
+          <section className="modal admin-product-modal completed-product-detail-modal" role="dialog" aria-modal="true" aria-labelledby="completed-product-title">
+            <button type="button" className="modal-x" onClick={()=>setSelectedCompletedProduct(null)} aria-label="Đóng hồ sơ hoàn tất"><X/></button>
+            <div className="eyebrow">KHO SẢN PHẨM ĐÃ HOÀN TẤT · QUẢN TRỊ</div>
+            <h2 id="completed-product-title">{selectedCompletedProduct.product_code || selectedCompletedProduct.order_code || "Hồ sơ giao dịch"}</h2>
+            <div className="admin-product-detail-grid">
+              <div><small>TÊN GAME / SẢN PHẨM</small><b>{selectedCompletedProduct.game_name || "Sản phẩm"}</b></div>
+              <div><small>GIÁ NIÊM YẾT</small><b>{money(selectedCompletedProduct.price)}</b></div>
+              <div><small>MÃ ĐƠN</small><b>{selectedCompletedProduct.order_code || selectedCompletedProduct.order_id}</b></div>
+              <div><small>TRẠNG THÁI</small><b>ĐÃ HOÀN TẤT</b></div>
+            </div>
+            <div className="admin-product-detail-section">
+              <h3>Mô tả tin đăng đã lưu</h3>
+              <div className="admin-product-full-description">{selectedCompletedProduct.description || "Không có mô tả."}</div>
+            </div>
+            <div className="admin-product-detail-section">
+              <h3>Toàn bộ ảnh sản phẩm ({(selectedCompletedProduct.image_urls || []).length})</h3>
+              <div className="admin-product-image-grid">
+                {(selectedCompletedProduct.image_urls || []).map((path,index)=>{
+                  const url=productImageUrl(path);
+                  return url ? <a key={path+"-"+index} href={url} target="_blank" rel="noreferrer"><img src={url} alt={"Ảnh giao dịch "+(index+1)}/><small>Ảnh {index+1} · Mở ảnh lớn</small></a> : null;
+                })}
+              </div>
+            </div>
+            <div className="admin-product-detail-section">
+              <h3>Thông tin người mua</h3>
+              <div className="admin-product-seller">
+                <p><b>Họ tên:</b> {selectedCompletedProduct.buyer_name || "Chưa cập nhật"}</p>
+                <p><b>Gmail:</b> {selectedCompletedProduct.buyer_email || "—"}</p>
+                <p><b>Số điện thoại:</b> {selectedCompletedProduct.buyer_phone || "—"}</p>
+                <p><b>Mã thành viên:</b> <code>{selectedCompletedProduct.buyer_id || "—"}</code></p>
+              </div>
+            </div>
+            <div className="admin-product-detail-section">
+              <h3>Thông tin người bán</h3>
+              <div className="admin-product-seller">
+                <p><b>Họ tên:</b> {selectedCompletedProduct.seller_name || "Chưa cập nhật"}</p>
+                <p><b>Gmail:</b> {selectedCompletedProduct.seller_email || "—"}</p>
+                <p><b>Số điện thoại:</b> {selectedCompletedProduct.seller_phone || "—"}</p>
+                <p><b>Zalo:</b> {selectedCompletedProduct.seller_zalo_phone || "—"}</p>
+                <p><b>Mã thành viên:</b> <code>{selectedCompletedProduct.seller_id || "—"}</code></p>
+              </div>
+            </div>
+            <div className="admin-product-detail-section">
+              <h3>Thanh toán & quyết toán</h3>
+              <p><b>Số tiền giao dịch:</b> {money(selectedCompletedProduct.order_amount)}</p>
+              <p><b>Mã nội dung giao dịch:</b> <code>{selectedCompletedProduct.transfer_content || "—"}</code></p>
+              <p><b>Phí nền tảng:</b> {selectedCompletedProduct.commission_percent}% · {money(selectedCompletedProduct.commission_amount)}</p>
+              <p><b>Người bán được ghi có:</b> {money(selectedCompletedProduct.seller_amount)}</p>
+              <p><b>Thời điểm hoàn tất:</b> {selectedCompletedProduct.completed_at ? new Date(selectedCompletedProduct.completed_at).toLocaleString("vi-VN") : "—"}</p>
+              <p><b>Admin xác nhận quyết toán:</b> <code>{selectedCompletedProduct.completed_by || "—"}</code></p>
+            </div>
           </section>
         </div>
       )}
