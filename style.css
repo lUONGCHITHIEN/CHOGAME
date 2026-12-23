@@ -438,3 +438,28 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .completed-product-detail-modal{width:min(920px,100%)}
 .completed-product-detail-modal .admin-product-detail-section p{margin:8px 0;color:#e0cebc;font-size:12px;overflow-wrap:anywhere}
 .completed-product-detail-modal .admin-product-detail-section code{font-size:10px;overflow-wrap:anywhere}
+
+
+/* V30: private game login credentials */
+.listing-credentials-box{
+  display:grid;gap:12px;padding:16px;border:1px solid #83613c;border-radius:12px;
+  background:linear-gradient(145deg,#241910,#17100d);margin:12px 0;
+}
+.listing-credentials-box>.eyebrow{margin-bottom:2px}
+.listing-credentials-box label{display:grid;gap:7px;color:#e1c9a9;font-size:12px;font-weight:700}
+.listing-credentials-box input,.listing-credentials-box textarea{
+  width:100%;padding:12px;border:1px solid #5c412e;border-radius:8px;
+  background:#130e0b;color:#fff;outline:none
+}
+.listing-credentials-box input:focus,.listing-credentials-box textarea:focus{border-color:#d3a15b}
+.listing-credentials-box>small{font-size:10px;line-height:1.6;color:#c3a98b}
+.order-game-credentials{
+  display:grid;gap:7px;margin-top:12px;padding:14px;
+  border:1px solid #8a673e;border-radius:10px;background:#251a10;
+  overflow-wrap:anywhere
+}
+.order-game-credentials>b{color:#f0c476;font-size:13px}
+.order-game-credentials p{margin:0;color:#e8d7c4;font-size:12px;line-height:1.55}
+.order-game-credentials p span{color:#bda58b}
+.order-game-credentials p strong{color:#fff0d6;overflow-wrap:anywhere;word-break:break-word}
+.order-game-credentials>small{font-size:10px;line-height:1.5;color:#c6a983}
