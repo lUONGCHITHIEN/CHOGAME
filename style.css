@@ -525,3 +525,10 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .order-waiting-admin{background:#261e12;border:1px solid #9a773c;color:#f4d99d}
 .order-confirmed-waiting{display:block;color:#f0cc86;margin-top:6px}
 @media(max-width:650px){.order-final-success,.order-final-refunded,.order-waiting-admin{width:100%}}
+
+
+.penalty-panel{margin:14px 0;padding:15px;border:1px solid #a16e36;border-radius:11px;background:#2a2012;color:#f3dfb8;display:grid;gap:10px}
+.penalty-panel h3{margin:0;color:#ffe2a7}
+.penalty-panel p{margin:0;color:#dcc69f;font-size:11px;line-height:1.55}
+.penalty-panel .order{background:#1a140d;border-color:#71552e}
+.penalty-panel button{justify-self:start;font-size:11px}
