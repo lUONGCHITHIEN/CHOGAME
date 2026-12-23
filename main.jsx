@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
   Home, PlusCircle, ClipboardList, UserRound, Search,
-  ShieldCheck, Menu, X, Upload, LogIn, LogOut, Bell, MessageCircle, Send, CheckCheck, Headphones,
+  ShieldCheck, Menu, X, Upload, LogIn, LogOut, Bell, MessageCircle, Send, CheckCheck, Headphones, Paperclip, Image as ImageIcon,
   Package, ChevronRight, Info, Filter, Wallet, Store, RefreshCw, Eye, Pencil
 } from "lucide-react";
 import "./style.css";
@@ -102,6 +102,9 @@ function App() {
   const [supportSubject, setSupportSubject] = useState("");
   const [supportNewMessage, setSupportNewMessage] = useState("");
   const [supportReply, setSupportReply] = useState("");
+  const [supportAttachment, setSupportAttachment] = useState(null);
+  const [supportConversationOpen, setSupportConversationOpen] = useState(false);
+  const [supportResolutionSummary, setSupportResolutionSummary] = useState("");
   const [supportLoading, setSupportLoading] = useState(false);
 
   const games = useMemo(
@@ -785,10 +788,15 @@ function App() {
     if (!supabase || !user || !ticketId) return;
     setSupportLoading(true);
     const { data, error } = await supabase.rpc("chogame_support_get_messages", { p_ticket_id: ticketId });
+    if (error) { setSupportLoading(false); setNotice("Không tải được tin nhắn CSKH: " + error.message); return; }
+    const messagesWithFiles = await Promise.all((data || []).map(async message => {
+      if (!message.attachment_path) return message;
+      const { data: signed } = await supabase.storage.from("chogame-support-files").createSignedUrl(message.attachment_path, 3600);
+      return { ...message, attachment_url: signed?.signedUrl || null };
+    }));
     setSupportLoading(false);
-    if (error) { setNotice("Không tải được tin nhắn CSKH: " + error.message); return; }
     setSupportTicketId(ticketId);
-    setSupportMessages(data || []);
+    setSupportMessages(messagesWithFiles);
     await loadNotifications();
     if (profile.role === "admin") {
       const { data: tickets } = await supabase.rpc("chogame_admin_list_support_tickets");
@@ -801,16 +809,39 @@ function App() {
   async function createSupportTicket(e) {
     e.preventDefault();
     if (!supabase || !user) { setNotice("Vui lòng đăng nhập để liên hệ CSKH."); return; }
+    if (!supportSubject.trim() || !supportNewMessage.trim()) { setNotice("Vui lòng nhập tiêu đề và nội dung phản ánh."); return; }
+    let attachmentPath = null;
+    const file = supportAttachment;
+    if (file) {
+      const allowed = ["image/jpeg", "image/png", "image/webp"];
+      if (!allowed.includes(file.type)) { setNotice("Chỉ nhận ảnh JPG, PNG hoặc WEBP."); return; }
+      if (file.size > 5 * 1024 * 1024) { setNotice("Ảnh đính kèm tối đa 5 MB."); return; }
+    }
     setSupportLoading(true);
+    if (file) {
+      const extension = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+      attachmentPath = user.id + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 9) + "." + extension;
+      const { error: uploadError } = await supabase.storage.from("chogame-support-files").upload(attachmentPath, file, { contentType: file.type, upsert: false });
+      if (uploadError) { setSupportLoading(false); setNotice("Không tải được ảnh đính kèm: " + uploadError.message); return; }
+    }
     const { data, error } = await supabase.rpc("chogame_support_create_ticket", {
-      p_subject: supportSubject,
-      p_message: supportNewMessage
+      p_subject: supportSubject.trim(),
+      p_message: supportNewMessage.trim(),
+      p_attachment_path: attachmentPath,
+      p_attachment_name: file?.name || null
     });
+    if (error) {
+      if (attachmentPath) await supabase.storage.from("chogame-support-files").remove([attachmentPath]);
+      setSupportLoading(false);
+      setNotice("Không gửi được yêu cầu CSKH: " + error.message);
+      return;
+    }
     setSupportLoading(false);
-    if (error) { setNotice("Không gửi được yêu cầu CSKH: " + error.message); return; }
     setSupportSubject("");
     setSupportNewMessage("");
-    setNotice("Đã gửi yêu cầu chăm sóc khách hàng. Mã phiếu: " + data);
+    setSupportAttachment(null);
+    setSupportConversationOpen(true);
+    setNotice("Đã lưu phản ánh. Mã phiếu: " + data + ". Bạn có thể theo dõi phản hồi trong thông báo.");
     await loadMySupportTickets();
     await loadSupportMessages(data);
     await loadNotifications();
@@ -830,13 +861,20 @@ function App() {
     setNotice("Đã gửi tin nhắn chăm sóc khách hàng.");
   }
 
-  async function adminCloseSupportTicket(ticket) {
-    if (!window.confirm("Đóng phiếu hỗ trợ " + ticket.ticket_code + "? Thành viên sẽ không thể gửi thêm tin trong phiếu này.")) return;
-    const { error } = await supabase.rpc("chogame_support_close_ticket", { p_ticket_id: ticket.id });
-    if (error) { setNotice(error.message); return; }
-    setNotice("Đã đóng phiếu chăm sóc khách hàng.");
-    const { data } = await supabase.rpc("chogame_admin_list_support_tickets");
-    if (data) setAdminData(current => ({ ...current, support_tickets: data }));
+  async function adminResolveSupportTicket(ticket) {
+    if (!ticket || !supportResolutionSummary.trim()) { setNotice("Nhập nội dung kết quả xử lý trước khi xác nhận."); return; }
+    if (!window.confirm("Xác nhận đã xử lý xong phiếu " + ticket.ticket_code + "? Hệ thống sẽ lưu hồ sơ với mã CG-XULY riêng để tra cứu sau này.")) return;
+    setSupportLoading(true);
+    const { data, error } = await supabase.rpc("chogame_support_resolve_ticket", {
+      p_ticket_id: ticket.id,
+      p_resolution_summary: supportResolutionSummary.trim()
+    });
+    setSupportLoading(false);
+    if (error) { setNotice("Không lưu được kết quả xử lý: " + error.message); return; }
+    setSupportResolutionSummary("");
+    setNotice("Đã lưu hồ sơ xử lý thành công. Mã hồ sơ: " + data);
+    await loadSupportMessages(ticket.id);
+    await loadNotifications();
   }
 
   async function loadAdminData() {
