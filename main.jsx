@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_GOOGLE_LOGIN_V13_20261222";
+const CHOGAME_BUILD_ID = "CHOGAME_MANUAL_DEPOSIT_V14_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -82,6 +82,7 @@ function App() {
   const [withdrawalAmount, setWithdrawalAmount] = useState("");
   const [depositTicket, setDepositTicket] = useState(null);
   const knownWithdrawalIdsRef = useRef({ initialized: false, ids: new Set() });
+  const knownDepositReportIdsRef = useRef({ initialized: false, ids: new Set() });
   const [depositBankCode, setDepositBankCode] = useState("MBBank");
   const [depositBankAccount, setDepositBankAccount] = useState("5881075688888");
   const [depositAccountName, setDepositAccountName] = useState("LUONG CHI THIEN");
@@ -256,7 +257,7 @@ function App() {
 
     // Rebuild the exact same dynamic QR when a member returns to the wallet page.
     const savedTicket = depositRows.find(row => row.id === depositTicket?.id)
-      || depositRows.find(row => row.status === "pending" && row.bank_account && row.bank_code);
+      || depositRows.find(row => ["pending", "reported"].includes(row.status) && row.bank_account && row.bank_code);
     if (savedTicket && savedTicket.bank_account && savedTicket.bank_code && savedTicket.transfer_content) {
       const query = new URLSearchParams({
         acc: savedTicket.bank_account,
@@ -278,8 +279,8 @@ function App() {
     e.preventDefault();
     const amount = Number(depositAmount);
     if (!Number.isSafeInteger(amount) || amount <= 0) { setNotice("Nhập số tiền nạp là số nguyên lớn hơn 0."); return; }
-    if (depositTicket?.status === "pending") {
-      setNotice("Đang có phiếu nạp chờ thanh toán. Thanh toán phiếu đó trước khi tạo phiếu mới.");
+    if (depositTicket && ["pending", "reported"].includes(depositTicket.status)) {
+      setNotice("Đang có phiếu nạp chưa xử lý. Hoàn tất phiếu đó trước khi tạo phiếu mới.");
       return;
     }
     setWalletBusy(true);
@@ -297,7 +298,21 @@ function App() {
       qr_url: "https://vietqr.app/img?" + query.toString()
     });
     setDepositAmount("");
-    setNotice("Đã tạo phiếu nạp " + data.request_code + ". Quét đúng QR và giữ nguyên nội dung chuyển khoản.");
+    setNotice("Đã tạo phiếu nạp " + data.request_code + ". Quét QR đúng số tiền và giữ nguyên mã chuyển khoản.");
+    await loadWallet(user);
+  }
+
+  async function reportWalletDeposit(ticket) {
+    if (!supabase || !user || !ticket?.id) return;
+    if (!window.confirm("Chỉ xác nhận sau khi bạn đã thực hiện chuyển khoản. Admin sẽ kiểm tra tiền thực nhận trước khi cộng ví.")) return;
+    setWalletBusy(true);
+    const { error } = await supabase.rpc("chogame_report_deposit_paid", { p_deposit_id: ticket.id });
+    setWalletBusy(false);
+    if (error) { setNotice(error.message); return; }
+    setDepositTicket(current => current?.id === ticket.id
+      ? { ...current, status: "reported", reported_at: new Date().toISOString() }
+      : current);
+    setNotice("Đã báo chuyển khoản. Phiếu đang chờ Admin đối soát ngân hàng.");
     await loadWallet(user);
   }
 
@@ -733,19 +748,19 @@ function App() {
   }
 
   async function adminConfirmDeposit(row) {
-    const providerRef = window.prompt("Nhập mã giao dịch đã đối soát trên hệ thống ngân hàng/đối tác thanh toán:");
-    if (!providerRef) return;
-    const { error } = await supabase.rpc("chogame_admin_confirm_deposit", { p_deposit_id: row.id, p_provider_reference: providerRef.trim() });
+    if (!window.confirm("Bạn đã kiểm tra tài khoản ngân hàng, mã chuyển khoản và số tiền thực nhận khớp với phiếu này? Hệ thống sẽ cộng đúng " + money(row.amount) + " vào ví thành viên.")) return;
+    const { error } = await supabase.rpc("chogame_admin_confirm_deposit", { p_deposit_id: row.id, p_provider_reference: null });
     if (error) { setNotice(error.message); return; }
-    setNotice("Đã xác nhận khoản nạp sau đối soát."); await loadAdminData();
+    setNotice("Đã xác nhận khoản nạp và cộng đúng số tiền trên phiếu vào ví."); await loadAdminData();
   }
 
   async function adminRejectDeposit(row) {
-    const note = window.prompt("Lý do từ chối yêu cầu nạp:");
-    if (!note) return;
-    const { error } = await supabase.rpc("chogame_admin_reject_deposit", { p_deposit_id: row.id, p_note: note });
+    const note = window.prompt("Nhập lý do từ chối yêu cầu nạp:");
+    if (note === null) return;
+    if (!note.trim()) { setNotice("Cần nhập lý do từ chối."); return; }
+    const { error } = await supabase.rpc("chogame_admin_reject_deposit", { p_deposit_id: row.id, p_note: note.trim() });
     if (error) { setNotice(error.message); return; }
-    setNotice("Đã từ chối yêu cầu nạp."); await loadAdminData();
+    setNotice("Đã từ chối yêu cầu nạp và lưu lý do."); await loadAdminData();
   }
 
   async function adminCompleteWithdrawal(row) {
@@ -806,17 +821,19 @@ function App() {
   const canAccessAdmin = Boolean(user && profileReady && profile.role === "admin");
 
   useEffect(() => {
-    if (!supabase || !user || !depositTicket?.id || depositTicket.status !== "pending") return;
+    if (!supabase || !user || !depositTicket?.id || !["pending", "reported"].includes(depositTicket.status)) return;
     let active = true;
     const checkDeposit = async () => {
       const { data, error } = await supabase.from("deposit_requests")
         .select("*").eq("id", depositTicket.id).maybeSingle();
-      if (!active || error || !data || data.status === "pending") return;
+      if (!active || error || !data || data.status === depositTicket.status) return;
       await loadWallet(user);
       if (active) {
         setNotice(data.status === "confirmed"
           ? "Đã nhận tiền nạp " + money(data.amount) + " · " + (data.request_code || data.transfer_content) + " và cập nhật vào ví."
-          : "Phiếu nạp " + (data.request_code || data.transfer_content) + " đã đổi trạng thái: " + data.status + ".");
+          : data.status === "rejected"
+            ? "Phiếu nạp " + (data.request_code || data.transfer_content) + " bị từ chối: " + (data.admin_note || "Không có lý do.")
+            : "Phiếu nạp " + (data.request_code || data.transfer_content) + " đã được báo chuyển khoản.");
       }
     };
     const timer = window.setInterval(checkDeposit, 5000);
@@ -847,6 +864,32 @@ function App() {
     };
     refreshWithdrawals();
     const timer = window.setInterval(refreshWithdrawals, 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [isAdminRoute, canAccessAdmin, user?.id]);
+
+  // Refresh deposit reports while Admin is on the dashboard so new "Đã chuyển khoản" clicks appear promptly.
+  useEffect(() => {
+    if (!isAdminRoute || !canAccessAdmin || !supabase) return;
+    let active = true;
+    const refreshDeposits = async () => {
+      const { data, error } = await supabase.rpc("chogame_admin_list_deposits");
+      if (!active || error) return;
+      const rows = data || [];
+      const reported = rows.filter(row => row.status === "reported");
+      const known = knownDepositReportIdsRef.current;
+      const newReports = known.initialized
+        ? reported.filter(row => !known.ids.has(row.id))
+        : [];
+      known.ids = new Set(reported.map(row => row.id));
+      known.initialized = true;
+      setAdminData(current => ({ ...current, deposit_requests: rows }));
+      if (newReports.length) {
+        const row = newReports[0];
+        setNotice("Thành viên vừa báo đã chuyển khoản: " + (row.request_code || row.id) + " · " + money(row.amount) + " · " + (row.full_name || row.email || "Thành viên"));
+      }
+    };
+    refreshDeposits();
+    const timer = window.setInterval(refreshDeposits, 10000);
     return () => { active = false; window.clearInterval(timer); };
   }, [isAdminRoute, canAccessAdmin, user?.id]);
 
@@ -1246,7 +1289,7 @@ function App() {
               : adminSection==="products" ? adminErrors.products ? <div className="empty">Không tải được sản phẩm: {adminErrors.products}</div> : adminData.products.length ? <div className="admin-list">{adminData.products.map(row=><article className="order" key={row.id}><div><b>{row.product_code||row.id} · {row.game_name}</b><p>{money(row.price)} · {row.status}</p><small>{row.description}</small></div><div className="admin-actions">{row.status!=="sold"&&<><button onClick={()=>adminUpdate("products",row.id,{status:"approved",rejection_reason:null})}>Duyệt</button><button onClick={()=>{const reason=window.prompt("Lý do từ chối sản phẩm:");if(reason)adminUpdate("products",row.id,{status:"rejected",rejection_reason:reason});}}>Từ chối</button></>}</div></article>)}</div> : <div className="empty">Chưa có tin đăng nào. Tin người bán gửi sẽ xuất hiện tại đây để duyệt.</div>
               : adminSection==="orders" ? adminErrors.orders ? <div className="empty">Không tải được đơn hàng: {adminErrors.orders}</div> : adminData.orders.length ? <div className="admin-list">{adminData.orders.map(order=>{const escrow=adminData.order_escrows.find(x=>x.order_id===order.id);return <article className="order" key={order.id}><div><b>{order.order_code||("Đơn #"+order.id)} · {order.game_name||"Sản phẩm"}</b><p>{money(order.amount)} · {order.status}</p><small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small><small style={{display:"block"}}>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small><small style={{display:"block"}}>Nội dung đơn: {order.transfer_content}</small>{escrow&&<small style={{display:"block"}}>Giữ tiền: {escrow.status} · Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}</div>{escrow&&<div className="admin-actions">{escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}</div>}</article>})}</div> : <div className="empty">Chưa có đơn hàng nào.</div>
               : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : adminData.order_escrows.length ? <div className="admin-list">{adminData.order_escrows.map(row=><article className="order" key={row.order_id}><div><b>Đơn #{row.order_id}</b><p>Giá: {money(row.gross_amount)} · Phí {row.commission_percent}%: {money(row.commission_amount)} · Người bán nhận: {money(row.seller_amount)}</p><small>{row.status} · Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small></div><div className="admin-actions">{row.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(row)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(row.status)&&<button onClick={()=>adminRefundEscrow(row)}>Hoàn người mua</button>}</div></article>)}</div> : <div className="empty">Chưa có khoản tiền nào đang giữ.</div>
-              : adminSection==="deposits" ? adminErrors.deposit_requests ? <div className="empty">Không tải được yêu cầu nạp: {adminErrors.deposit_requests}</div> : adminData.deposit_requests.length ? <div className="admin-list">{adminData.deposit_requests.map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Nội dung QR: {row.transfer_content||"Chưa có mã"} · {row.provider_reference||"Chưa đối soát"}</small><small style={{display:"block"}}>{row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""}</small></div>{row.status==="pending"&&<div className="admin-actions"><button onClick={()=>adminConfirmDeposit(row)}>Đối soát thủ công</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối</button></div>}</article>)}</div> : <div className="empty">Chưa có yêu cầu nạp tiền nào.</div>
+              : adminSection==="deposits" ? adminErrors.deposit_requests ? <div className="empty">Không tải được yêu cầu nạp: {adminErrors.deposit_requests}</div> : adminData.deposit_requests.length ? <div className="admin-list">{adminData.deposit_requests.map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="reported"?"ĐÃ BÁO CHUYỂN KHOẢN":row.status==="confirmed"?"ĐÃ CỘNG VÍ":row.status==="rejected"?"ĐÃ TỪ CHỐI":"CHƯA BÁO CHUYỂN"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Nội dung QR: {row.transfer_content||"Chưa có mã"}</small><small style={{display:"block"}}>Tạo phiếu: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Báo chuyển: {row.reported_at?new Date(row.reported_at).toLocaleString("vi-VN"):"Chưa báo"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã đối soát: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {row.admin_note}</small>}</div>{row.status==="reported"&&<div className="admin-actions"><button className="primary" onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã nhận tiền</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối · Nhập lý do</button></div>}{row.status==="pending"&&<span className="muted">Chờ thành viên bấm “Đã chuyển khoản”</span>}</article>)}</div> : <div className="empty">Chưa có yêu cầu nạp tiền nào.</div>
               : adminSection==="withdrawals" ? adminErrors.withdrawal_requests ? <div className="empty">Không tải được yêu cầu rút: {adminErrors.withdrawal_requests}</div> : adminData.withdrawal_requests.length ? <div className="admin-list">{adminData.withdrawal_requests.map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Ngân hàng: {row.bank_name} · STK: {row.bank_account}</small><small style={{display:"block"}}>Chủ tài khoản: {row.bank_holder} · Zalo: {row.zalo_phone||"Chưa có"}</small><small style={{display:"block"}}>Gửi lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · {row.payout_provider||"Chưa cấu hình đối tác"}</small></div>{row.status==="pending"&&<div className="admin-actions"><button onClick={()=>adminCompleteWithdrawal(row)}>Xác nhận đã chuyển tiền</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối</button></div>}</article>)}</div> : <div className="empty">Chưa có yêu cầu rút tiền nào.</div>
               : adminSection==="wallets" ? adminErrors.wallet_accounts ? <div className="empty">Không tải được số dư ví: {adminErrors.wallet_accounts}</div> : adminData.wallet_accounts.length ? <div className="admin-list">{adminData.wallet_accounts.map(row=><article className="order" key={row.user_id}><div><b>{row.user_id}</b><p>Khả dụng: {money(row.available_balance)} · Đang giữ: {money(row.held_balance)} · Chờ rút: {money(row.withdrawal_pending_balance)}</p></div></article>)}</div> : <div className="empty">Chưa có tài khoản ví phát sinh số dư.</div>
               : adminSection==="payment_settings" ? <div className="wallet-panel admin-bank-settings"><div className="eyebrow">CẤU HÌNH NHẬN TIỀN CHỢGAME</div><h3>Tài khoản nhận QR động</h3><p>Thông tin tài khoản nhận tiền được lấy từ QR mày gửi. Mỗi phiếu nạp sẽ có số tiền và mã chuyển khoản riêng.</p><label>Mã ngân hàng VietQR<input value={depositBankCode} onChange={e=>setDepositBankCode(e.target.value)} placeholder="Ví dụ: MBBank"/></label><label>Số tài khoản nhận<input value={depositBankAccount} onChange={e=>setDepositBankAccount(e.target.value)} placeholder="Số tài khoản"/></label><label>Tên chủ tài khoản<input value={depositAccountName} onChange={e=>setDepositAccountName(e.target.value)} placeholder="Tên chủ tài khoản"/></label><button className="primary" onClick={adminSaveDepositBank}>Lưu thông tin nhận tiền</button><div className="callout"><Info size={18}/> Webhook SePay: https://ifjicfjtvcebvdhgmuku.supabase.co/functions/v1/chogame-sepay-webhook</div><p className="muted">Nạp tự động: {adminData.platform_settings[0]?.deposits_enabled?"Đang bật":"Đang khóa"} · Provider: {adminData.platform_settings[0]?.deposit_provider||"chưa cấu hình"}.</p><p className="muted">Còn phải liên kết tài khoản này với SePay, tạo webhook sự kiện tiền vào bằng xác thực API Key và đặt bí mật SEPAY_WEBHOOK_API_KEY trong Supabase Edge Function Secrets. Chưa bật nạp thật đến khi webhook được kiểm thử.</p></div>
@@ -1298,20 +1341,26 @@ function App() {
                       {depositTicket ? (
                         <div className="deposit-ticket">
                           <h3>Phiếu nạp {depositTicket.request_code || depositTicket.transfer_content}</h3>
-                          {depositTicket.status === "pending" && <img className="deposit-qr" src={depositTicket.qr_url} alt="QR chuyển khoản động CHỢGAME"/>}
+                          {["pending", "reported"].includes(depositTicket.status) && <img className="deposit-qr" src={depositTicket.qr_url} alt="QR chuyển khoản động CHỢGAME"/>}
+                          <p><b>Người nạp:</b> {depositTicket.payer_full_name || profile.full_name || user.user_metadata?.full_name || "Chưa cập nhật"}</p>
+                          <p><b>Gmail:</b> {depositTicket.payer_email || user.email}</p>
+                          <p><b>Số điện thoại:</b> {depositTicket.payer_phone || profile.phone || "Chưa cập nhật"}</p>
                           <p><b>Số tiền:</b> {money(depositTicket.amount)}</p>
                           <p><b>Ngân hàng:</b> {depositTicket.bank_code} · <b>Chủ tài khoản:</b> {depositTicket.account_name}</p>
                           <p><b>Nội dung bắt buộc:</b> <code>{depositTicket.transfer_content}</code></p>
                           {depositTicket.status === "confirmed"
-                            ? <div className="callout">Đã nhận đủ tiền và cộng vào ví CHỢGAME.</div>
-                            : depositTicket.status === "pending"
-                              ? <p className="muted">Đã tạo phiếu nạp. Quét QR và chuyển đúng số tiền cùng mã nội dung. Admin sẽ đối chiếu sao kê ngân hàng rồi xác nhận cộng tiền vào ví; ảnh biên lai không thay thế tiền thực nhận.</p>
-                              : <p className="muted">Trạng thái phiếu: {depositTicket.status}</p>}
+                            ? <div className="callout">Đã nhận đủ tiền và cộng {money(depositTicket.amount)} vào ví CHỢGAME.</div>
+                            : depositTicket.status === "reported"
+                              ? <div className="callout">Bạn đã báo chuyển khoản. Phiếu đang chờ Admin kiểm tra tiền thực nhận.</div>
+                              : depositTicket.status === "rejected"
+                                ? <div className="callout">Phiếu bị từ chối. Lý do: {depositTicket.admin_note || "Admin chưa ghi lý do."}</div>
+                                : <p className="muted">Quét QR, chuyển đúng số tiền và giữ nguyên mã nội dung. Sau khi chuyển xong, bấm “Đã chuyển khoản” để báo Admin kiểm tra. Ảnh biên lai không thay thế tiền thực nhận.</p>}
                           <div className="admin-actions">
                             <button type="button" onClick={()=>navigator.clipboard?.writeText(depositTicket.transfer_content)}>Sao chép nội dung</button>
                             <button type="button" onClick={()=>loadWallet(user)}>Kiểm tra trạng thái</button>
+                            {depositTicket.status === "pending" && <button type="button" className="primary" disabled={walletBusy} onClick={()=>reportWalletDeposit(depositTicket)}>{walletBusy?"Đang gửi...":"Đã chuyển khoản"}</button>}
                           </div>
-                          {depositTicket.status !== "pending" && <button type="button" onClick={()=>setDepositTicket(null)}>Đóng phiếu nạp</button>}
+                          {!["pending", "reported"].includes(depositTicket.status) && <button type="button" onClick={()=>setDepositTicket(null)}>Đóng phiếu nạp</button>}
                         </div>
                       ) : (
                         <>
@@ -1338,7 +1387,7 @@ function App() {
                     </div>
                     <div className="wallet-panel">
                       <div className="eyebrow">YÊU CẦU NẠP / RÚT</div>
-                      {[...depositRequests.map(x=>({...x,kind:"Nạp"})),...withdrawalRequests.map(x=>({...x,kind:"Rút"}))].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).map(item=><article className="order" key={item.kind+item.id}><div><b>{item.kind} · {item.request_code||item.transfer_content||item.id} · {money(item.amount)}</b><p>{item.status} · {new Date(item.created_at).toLocaleString("vi-VN")}</p>{item.transfer_content&&<small>Nội dung chuyển khoản: {item.transfer_content}</small>}{item.bank_name&&<small style={{display:"block"}}>Ngân hàng rút: {item.bank_name} · {item.bank_account} · {item.bank_holder}</small>}</div></article>)}
+                      {[...depositRequests.map(x=>({...x,kind:"Nạp"})),...withdrawalRequests.map(x=>({...x,kind:"Rút"}))].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).map(item=><article className="order" key={item.kind+item.id}><div><b>{item.kind} · {item.request_code||item.transfer_content||item.id} · {money(item.amount)}</b><p>{item.status} · {new Date(item.created_at).toLocaleString("vi-VN")}</p>{item.transfer_content&&<small>Nội dung chuyển khoản: {item.transfer_content}</small>}{item.status==="rejected"&&item.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {item.admin_note}</small>}{item.bank_name&&<small style={{display:"block"}}>Ngân hàng rút: {item.bank_name} · {item.bank_account} · {item.bank_holder}</small>}</div></article>)}
                       {!depositRequests.length&&!withdrawalRequests.length&&<div className="empty">Chưa có yêu cầu nào.</div>}
                     </div>
                     <p className="muted">Tính năng tiền thật đang khóa cho tới khi CHỢGAME cấu hình đối tác thanh toán/chi trả phù hợp. Không chuyển tiền vào QR cá nhân ngoài hệ thống. Hệ thống không cộng số dư từ ảnh biên lai; chỉ ghi có sau khi đối soát giao dịch thực tế.</p>
