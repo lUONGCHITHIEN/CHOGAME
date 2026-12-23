@@ -1355,6 +1355,8 @@ function App() {
                         <div className="deposit-ticket">
                           <h3>Phiếu nạp {depositTicket.request_code || depositTicket.transfer_content}</h3>
                           {["pending", "reported"].includes(depositTicket.status) && <img className="deposit-qr" src={depositTicket.qr_url} alt="QR chuyển khoản động CHỢGAME"/>}
+                          {depositTicket.status === "pending" && <div className="callout"><ShieldCheck size={17}/> QUAN TRỌNG: Sau khi chuyển đúng số tiền và nội dung, bạn bắt buộc bấm “Đã chuyển khoản”. Sau đó chờ quản trị viên kiểm tra tài khoản ngân hàng và xác nhận. Tiền chỉ vào ví khi Admin xác nhận.</div>}
+                          {depositTicket.status === "reported" && <div className="callout"><ShieldCheck size={17}/> Đã báo chuyển khoản thành công. Vui lòng chờ quản trị viên kiểm tra giao dịch thực nhận và xác nhận cộng tiền vào ví.</div>}
                           <p><b>Người nạp:</b> {depositTicket.payer_full_name || profile.full_name || user.user_metadata?.full_name || "Chưa cập nhật"}</p>
                           <p><b>Gmail:</b> {depositTicket.payer_email || user.email}</p>
                           <p><b>Số điện thoại:</b> {depositTicket.payer_phone || profile.phone || "Chưa cập nhật"}</p>
@@ -1363,11 +1365,9 @@ function App() {
                           <p><b>Nội dung bắt buộc:</b> <code>{depositTicket.transfer_content}</code></p>
                           {depositTicket.status === "confirmed"
                             ? <div className="callout">Đã nhận đủ tiền và cộng {money(depositTicket.amount)} vào ví CHỢGAME.</div>
-                            : depositTicket.status === "reported"
-                              ? <div className="callout"><ShieldCheck size={17}/> Đã báo chuyển khoản thành công. Vui lòng chờ quản trị viên kiểm tra giao dịch thực nhận và xác nhận cộng tiền vào ví.</div>
-                              : depositTicket.status === "rejected"
-                                ? <div className="callout">Phiếu bị từ chối. Lý do: {depositTicket.admin_note || "Admin chưa ghi lý do."}</div>
-                                : <div className="callout"><ShieldCheck size={17}/> QUAN TRỌNG: Sau khi chuyển đúng số tiền và nội dung, bạn bắt buộc bấm “Đã chuyển khoản”. Sau đó chờ quản trị viên kiểm tra tài khoản ngân hàng và xác nhận. Tiền chỉ vào ví khi Admin xác nhận.</div>}
+                            : depositTicket.status === "rejected"
+                              ? <div className="callout">Phiếu bị từ chối. Lý do: {depositTicket.admin_note || "Admin chưa ghi lý do."}</div>
+                              : null}
                           <div className="admin-actions">
                             <button type="button" onClick={()=>navigator.clipboard?.writeText(depositTicket.transfer_content)}>Sao chép nội dung</button>
                             <button type="button" onClick={()=>loadWallet(user)}>Kiểm tra trạng thái</button>
