@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_HANDOVER_STATUS_AND_NOTIFICATIONS_V34_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_PRIVATE_ORDER_CHAT_MODERATION_V35_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -129,6 +129,16 @@ function App() {
   const [supportConversationOpen, setSupportConversationOpen] = useState(false);
   const [supportResolutionSummary, setSupportResolutionSummary] = useState("");
   const [supportLoading, setSupportLoading] = useState(false);
+
+  const [activeOrderChatId, setActiveOrderChatId] = useState(null);
+  const [orderChatMessages, setOrderChatMessages] = useState([]);
+  const [orderChatBlocks, setOrderChatBlocks] = useState([]);
+  const [orderChatWarning, setOrderChatWarning] = useState("");
+  const [orderChatDraft, setOrderChatDraft] = useState("");
+  const [orderChatBusy, setOrderChatBusy] = useState(false);
+  const [orderAdminReason, setOrderAdminReason] = useState("");
+  const [timeoutDefaultingParty, setTimeoutDefaultingParty] = useState("seller");
+  const [timeoutAdminReason, setTimeoutAdminReason] = useState("");
 
   const games = useMemo(
     () => [
@@ -388,6 +398,109 @@ function App() {
     setNotice("Đã tạo yêu cầu rút " + data.request_code + " · " + money(data.amount) + ". Số tiền đã được giữ chờ Admin duyệt.");
     await loadWallet(user);
   }
+
+  async function loadOrderChat(orderId, adminMode = profile.role === "admin", initialWarning = "") {
+    if (!supabase || !user || !orderId) return;
+    const [{ data: messageRows, error: messageError }, warningResult] = await Promise.all([
+      supabase.from("chogame_order_messages").select("*")
+        .eq("order_id", orderId).order("created_at", { ascending: true }).limit(300),
+      supabase.from("orders").select("moderation_warning,moderation_warning_at")
+        .eq("id", orderId).maybeSingle()
+    ]);
+    if (messageError) {
+      setNotice("Không tải được chat đơn hàng: " + messageError.message);
+      return;
+    }
+    setActiveOrderChatId(orderId);
+    setOrderChatMessages(messageRows || []);
+    setOrderChatWarning(warningResult.data?.moderation_warning || initialWarning || "");
+    if (adminMode && profile.role === "admin") {
+      const [{ data: blockedRows, error: blockedError }, { data: caseRow }] = await Promise.all([
+        supabase.from("chogame_order_message_blocks").select("*")
+          .eq("order_id", orderId).order("created_at", { ascending: false }).limit(100),
+        supabase.from("chogame_order_moderation_cases").select("*")
+          .eq("order_id", orderId).maybeSingle()
+      ]);
+      if (blockedError) setNotice("Không tải được nhật ký tin nhắn bị chặn: " + blockedError.message);
+      setOrderChatBlocks(blockedRows || []);
+      setTimeoutDefaultingParty(caseRow?.defaulting_party || "seller");
+    } else {
+      setOrderChatBlocks([]);
+    }
+  }
+
+  async function sendOrderChatMessage(order) {
+    if (!supabase || !user || !order?.id || !orderChatDraft.trim()) return;
+    setOrderChatBusy(true);
+    const { data, error } = await supabase.rpc("chogame_send_order_message", {
+      p_order_id: order.id,
+      p_body: orderChatDraft.trim()
+    });
+    setOrderChatBusy(false);
+    if (error) {
+      setNotice("Chưa gửi được tin nhắn: " + error.message);
+      return;
+    }
+    setOrderChatDraft("");
+    setNotice(data?.blocked
+      ? (data.message || "CHỢGAME đã chặn tin nhắn có dấu hiệu chia sẻ liên hệ ngoài sàn.")
+      : "Đã gửi tin nhắn trong chat đơn hàng.");
+    await loadOrderChat(order.id, profile.role === "admin", order.moderation_warning);
+  }
+
+  async function adminWarnOrder(order) {
+    const reason = orderAdminReason.trim();
+    if (!supabase || profile.role !== "admin" || !order?.id) return;
+    if (reason.length < 5) { setNotice("Nội dung cảnh báo cần ít nhất 5 ký tự."); return; }
+    const { error } = await supabase.rpc("chogame_admin_warn_order", {
+      p_order_id: order.id,
+      p_warning: reason
+    });
+    if (error) { setNotice("Không gửi được cảnh báo: " + error.message); return; }
+    setOrderAdminReason("");
+    setNotice("Đã gửi cảnh báo màu vàng cho hai bên và lưu nhật ký Admin.");
+    await Promise.all([loadOrderChat(order.id, true), loadAdminData()]);
+  }
+
+  async function adminTerminateOrderViolation(order) {
+    const reason = orderAdminReason.trim();
+    if (!supabase || profile.role !== "admin" || !order?.id) return;
+    if (reason.length < 5) { setNotice("Lý do kết thúc do vi phạm cần ít nhất 5 ký tự."); return; }
+    if (!window.confirm("Kết thúc đơn vì vi phạm? Người mua được hoàn đủ tiền, tin đăng bị gỡ khỏi sàn và người bán bị ghi khoản phạt 5%.")) return;
+    const { error } = await supabase.rpc("chogame_admin_terminate_order_violation", {
+      p_order_id: order.id,
+      p_reason: reason
+    });
+    if (error) { setNotice("Không thể kết thúc đơn: " + error.message); return; }
+    setOrderAdminReason("");
+    setNotice("Đã kết thúc đơn do vi phạm, hoàn tiền người mua, gỡ sản phẩm và ghi nhận phí phạt 5%.");
+    await Promise.all([loadOrderChat(order.id, true), loadAdminData(), loadProducts(), loadOrders(user), loadWallet(user)]);
+  }
+
+  async function adminResolveOrderTimeout(order) {
+    const reason = timeoutAdminReason.trim();
+    if (!supabase || profile.role !== "admin" || !order?.id) return;
+    if (reason.length < 5) { setNotice("Cần ghi căn cứ xử lý quá hạn ít nhất 5 ký tự."); return; }
+    const partyLabel = timeoutDefaultingParty === "seller" ? "người bán" : "người mua";
+    if (!window.confirm("Xác định " + partyLabel + " là bên không thực hiện đúng hạn và áp dụng phí 4%?")) return;
+    const { error } = await supabase.rpc("chogame_admin_resolve_order_timeout", {
+      p_order_id: order.id,
+      p_defaulting_party: timeoutDefaultingParty,
+      p_note: reason
+    });
+    if (error) { setNotice("Không xử lý được đơn quá hạn: " + error.message); return; }
+    setTimeoutAdminReason("");
+    setNotice("Đã xử lý đơn quá hạn theo kết luận Admin và ghi nhận phí 4% cho bên chịu trách nhiệm.");
+    await Promise.all([loadOrderChat(order.id, true), loadAdminData(), loadOrders(user), loadWallet(user), loadProducts()]);
+  }
+
+  useEffect(() => {
+    if (!activeOrderChatId || !user || !supabase) return;
+    const timer = window.setInterval(() => {
+      loadOrderChat(activeOrderChatId, profile.role === "admin");
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [activeOrderChatId, user?.id, profile.role]);
 
   async function confirmOrderHandover(order) {
     setWalletBusy(true);
@@ -698,7 +811,7 @@ function App() {
     }
     setSelectedPurchaseProduct(null);
     setPurchasePolicyAgreed(false);
-    setNotice("Thanh toán thành công! Người bán đã được thông báo bàn giao. Vào Tài khoản → Đơn hàng để xem số điện thoại/Zalo người bán và theo dõi giao dịch.");
+    setNotice("Thanh toán thành công! Người bán đã được báo. Hai bên trao đổi trong Chat riêng của đơn hàng; thông tin liên hệ cá nhân được ẩn.");
     await Promise.all([loadOrders(user), loadWallet(user)]);
     setTab("orders");
   }
@@ -2036,24 +2149,32 @@ function App() {
                     <p>Đơn đang chờ Admin kiểm tra và quyết toán. Hai bên không cần bấm xác nhận thêm.</p>
                   </div>}
                   {escrow?.status === "held" && alreadyConfirmed && <small className="order-confirmed-waiting">Bạn đã xác nhận. Đang chờ phía còn lại xác nhận bàn giao.</small>}
-                  {escrow && escrow.status !== "refunded" && order.status !== "cancelled" && <div className="order-party-contact">
-                    <div className="eyebrow">{isBuyer ? "THÔNG TIN NGƯỜI BÁN" : "THÔNG TIN NGƯỜI MUA"} · CHỈ DÀNH CHO HAI BÊN</div>
-                    <b>{isBuyer ? (order.seller_name || "Người bán CHỢGAME") : (order.buyer_name || "Người mua CHỢGAME")}</b>
-                    <p>Gmail: {isBuyer ? (order.seller_email || "Chưa cập nhật") : (order.buyer_email || "Chưa cập nhật")}</p>
-                    <p>Số điện thoại: {(isBuyer ? order.seller_phone : order.buyer_phone)
-                      ? <a href={"tel:"+(isBuyer ? order.seller_phone : order.buyer_phone)}>{isBuyer ? order.seller_phone : order.buyer_phone}</a>
-                      : "Chưa cập nhật"}</p>
-                    <p>Zalo: {(isBuyer ? order.seller_zalo_phone : order.buyer_zalo_phone)
-                      ? <a href={"https://zalo.me/"+String(isBuyer ? order.seller_zalo_phone : order.buyer_zalo_phone).replace(/[^0-9]/g,"")} target="_blank" rel="noreferrer">{isBuyer ? order.seller_zalo_phone : order.buyer_zalo_phone} · Mở Zalo</a>
-                      : "Chưa cập nhật"}</p>
+                  {escrow && escrow.status !== "refunded" && order.status !== "cancelled" && <div className="order-chat-intro">
+                    <div className="order-chat-intro-title"><MessageCircle size={17}/> CHAT RIÊNG CỦA ĐƠN HÀNG</div>
+                    <p>Hai bên trao đổi ngay trên CHỢGAME. Số điện thoại, Zalo, Gmail và liên kết ngoài sàn không được phép chia sẻ.</p>
+                    {order.handover_deadline_at && <small>Hạn xử lý: {new Date(order.handover_deadline_at).toLocaleString("vi-VN")}</small>}
+                    <button type="button" className="secondary" onClick={()=>loadOrderChat(order.id, false, order.moderation_warning)}>
+                      <MessageCircle size={15}/>{activeOrderChatId===order.id?"Tải lại hội thoại":"Mở chat của đơn"}
+                    </button>
                   </div>}
-                  {!isBuyer && awaitingConfirm && !escrow?.seller_confirmed && <div className="seller-handover-alert">
-                    <b>ĐƠN ĐÃ THANH TOÁN · VUI LÒNG BÀN GIAO</b>
-                    <p>Người mua đã thanh toán và tiền đang được CHỢGAME giữ. Hãy liên hệ người mua theo thông tin ở trên, bàn giao đúng tài khoản game và chỉ xác nhận sau khi đã gửi đầy đủ thông tin.</p>
+                  {(activeOrderChatId===order.id ? orderChatWarning : order.moderation_warning) && <div className="order-chat-warning"><strong>⚠ CẢNH BÁO TỪ CHỢGAME</strong><span>{activeOrderChatId===order.id ? orderChatWarning : order.moderation_warning}</span></div>}
+                  {activeOrderChatId===order.id && <div className="order-chat-panel">
+                    <div className="order-chat-panel-head"><b>Hội thoại · {order.order_code || order.code}</b><small>Admin có quyền giám sát và lưu nội dung trao đổi.</small></div>
+                    <div className="order-chat-messages">
+                      {orderChatMessages.map(message=><div key={message.id} className={"order-chat-message "+(message.sender_id===user?.id?"mine":"theirs")}>
+                        <small>{message.sender_id===user?.id?"Bạn":(order.buyer_id===user?.id?"Người bán":"Người mua")} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
+                        <p>{message.body}</p>
+                      </div>)}
+                      {!orderChatMessages.length&&<div className="order-chat-empty">Chưa có tin nhắn. Hãy bắt đầu trao đổi về việc bàn giao tài khoản.</div>}
+                    </div>
+                    {["held","awaiting_admin_release","disputed"].includes(escrow?.status) ? <div className="order-chat-composer">
+                      <textarea rows="2" maxLength="1000" value={orderChatDraft} onChange={e=>setOrderChatDraft(e.target.value)} placeholder="Nhập nội dung trao đổi trong sàn..."/>
+                      <button type="button" className="primary" disabled={orderChatBusy||!orderChatDraft.trim()} onClick={()=>sendOrderChatMessage(order)}><Send size={15}/> Gửi</button>
+                    </div> : <small className="muted">Đơn đã kết thúc. Hội thoại được lưu để tra cứu.</small>}
                   </div>}
-                  {isBuyer && awaitingConfirm && !escrow?.buyer_confirmed && <div className="buyer-handover-alert">
-                    <b>ĐANG CHỜ NHẬN TÀI KHOẢN</b>
-                    <p>Liên hệ người bán theo số điện thoại/Zalo ở trên. Kiểm tra đăng nhập thành công, đổi mật khẩu và thông tin khôi phục trước khi xác nhận đã nhận.</p>
+                  {escrow?.status === "held" && !alreadyConfirmed && <div className="buyer-handover-alert">
+                    <b>{isBuyer?"ĐANG CHỜ NHẬN TÀI KHOẢN":"ĐƠN ĐÃ THANH TOÁN · VUI LÒNG BÀN GIAO"}</b>
+                    <p>{isBuyer?"Trao đổi với người bán bằng chat riêng. Kiểm tra đăng nhập thành công và thông tin bàn giao trước khi xác nhận.":"Vào chat riêng của đơn để gửi hướng dẫn và bàn giao đúng tài khoản game. Chỉ xác nhận sau khi đã bàn giao."}</p>
                   </div>}
                   {order.credentials ? <div className="order-game-credentials">
                     <b>Thông tin đăng nhập game</b>
@@ -2206,7 +2327,7 @@ function App() {
               </>
               : adminSection==="orders" ? adminErrors.orders ? <div className="empty">Không tải được đơn hàng: {adminErrors.orders}</div> : <>
                 {renderAdminStatusTabs("orders",adminData.orders)}
-                {filterAdminRows("orders",adminData.orders).length ? <div className="admin-list">{filterAdminRows("orders",adminData.orders).map(order=>{const escrow=adminData.order_escrows.find(x=>x.order_id===order.id);return <article className="order" key={order.id}><div><b>{order.order_code||("Đơn #"+order.id)} · {order.game_name||"Sản phẩm"}</b><p>{money(order.amount)} · {order.status}</p><small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small><small style={{display:"block"}}>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small><small style={{display:"block"}}>Nội dung đơn: {order.transfer_content}</small>{escrow&&<small style={{display:"block"}}>Giữ tiền: {escrow.status} · Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}</div><div className="admin-actions"><button type="button" onClick={()=>setSelectedAdminOrder({...order,escrow})}><Eye size={15}/> Xem chi tiết</button>{escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Ghi có vào ví người bán</button>}{escrow&&["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}</div></article>})}</div> : <div className="empty">Không có đơn hàng trong mục này.</div>}
+                {filterAdminRows("orders",adminData.orders).length ? <div className="admin-list">{filterAdminRows("orders",adminData.orders).map(order=>{const escrow=adminData.order_escrows.find(x=>x.order_id===order.id);return <article className="order" key={order.id}><div><b>{order.order_code||("Đơn #"+order.id)} · {order.game_name||"Sản phẩm"}</b><p>{money(order.amount)} · {order.status}</p><small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small><small style={{display:"block"}}>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small><small style={{display:"block"}}>Nội dung đơn: {order.transfer_content}</small>{escrow&&<small style={{display:"block"}}>Giữ tiền: {escrow.status} · Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}</div><div className="admin-actions"><button type="button" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");loadOrderChat(order.id,true);}}><Eye size={15}/> Xem hồ sơ & chat</button>{escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Ghi có vào ví người bán</button>}{escrow&&["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}</div></article>})}</div> : <div className="empty">Không có đơn hàng trong mục này.</div>}
               </>
               : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : <>
                 {renderAdminStatusTabs("escrows",adminData.order_escrows)}
@@ -2650,7 +2771,7 @@ function App() {
                       <div><small>NGƯỜI BÁN</small><b>{sellerLabel}</b></div>
                       <div><small>ẢNH ĐÃ ĐĂNG</small><b>{gallery.length} ảnh</b></div>
                     </div>
-                    <p className="purchase-privacy-note">Tên đăng nhập và mật khẩu game được lưu riêng, không hiển thị trên gian hàng. Người mua chỉ xem được thông tin bàn giao sau khi đã thanh toán; Admin và người bán có quyền kiểm tra theo quy trình.</p>
+                    <p className="purchase-privacy-note">Thông tin đăng nhập game được lưu riêng. Sau khi thanh toán, hai bên trao đổi qua Chat riêng của đơn; thông tin liên hệ cá nhân không hiển thị cho đối tác.</p>
                     {user ? <p className="purchase-balance">Số dư ví hiện tại: {money(wallet.available_balance)}</p> : <p className="muted">Đăng nhập để kiểm tra số dư và thanh toán.</p>}
                   </div>
                 </div>
@@ -2660,11 +2781,12 @@ function App() {
               <div className="eyebrow">CHÍNH SÁCH GIAO DỊCH CHỢGAME · ĐỌC TRƯỚC KHI THANH TOÁN</div>
               <ul>
                 <li>Tiền được trừ từ ví khả dụng và giữ trong hệ thống; chưa chuyển ngay cho người bán.</li>
-                <li>Sau khi thanh toán, số điện thoại và Zalo người bán sẽ hiện trong mục Đơn hàng để hai bên liên hệ bàn giao.</li>
-                <li>Người bán phải bàn giao đúng tài khoản đã đăng. Người mua cần thử đăng nhập, đổi mật khẩu và cập nhật thông tin khôi phục.</li>
-                <li>Chỉ bấm “Xác nhận đã nhận tài khoản” khi đã đăng nhập thành công và nhận đủ thông tin. Người bán chỉ xác nhận sau khi đã bàn giao.</li>
-                <li>Không chuyển thêm tiền ngoài đơn, không cung cấp OTP/mã khôi phục cho người khác. Có tranh chấp, liên hệ CSKH CHỢGAME trước khi xác nhận.</li>
-                <li>Tiền chỉ được quyết toán cho người bán sau khi hai bên xác nhận và Admin xử lý.</li>
+                <li>Thông tin số điện thoại, Zalo và Gmail của hai bên được ẩn. Trao đổi và bàn giao chỉ thực hiện trong Chat riêng của đơn hàng.</li>
+                <li>Thời hạn xử lý là 24 giờ kể từ lúc thanh toán. Hết hạn, đơn được chuyển Admin xem hội thoại và xác định bên không thực hiện nghĩa vụ.</li>
+                <li>Bên được Admin xác định không hoàn tất nghĩa vụ đúng hạn chịu phí 4% giá trị đơn. Không tự động phạt cả hai bên khi chưa xác định trách nhiệm.</li>
+                <li>Không gửi số điện thoại, Zalo, Gmail, link mạng xã hội, mã QR hoặc yêu cầu giao dịch bên ngoài. Tin nhắn có dấu hiệu chia sẻ liên hệ sẽ bị tự động chặn và lưu để Admin kiểm tra.</li>
+                <li>Nếu Admin xác định có gian lận/vi phạm: đơn có thể bị kết thúc, người mua được hoàn đủ tiền, sản phẩm bị gỡ và bên vi phạm chịu phí 5% giá trị đơn.</li>
+                <li>Chỉ xác nhận đã nhận/bàn giao khi đã kiểm tra đúng tài khoản. Tiền chỉ quyết toán sau khi đủ xác nhận và Admin xử lý.</li>
               </ul>
               <label className="purchase-policy-accept">
                 <input type="checkbox" checked={purchasePolicyAgreed} onChange={e=>setPurchasePolicyAgreed(e.target.checked)}/>
@@ -2861,8 +2983,44 @@ function App() {
               <h3>Thông tin người bán</h3>
               <p><b>Họ tên:</b> {selectedAdminOrder.seller_name || "Chưa cập nhật"}</p>
               <p><b>Gmail:</b> {selectedAdminOrder.seller_email || "—"}</p>
-              <p><b>Điện thoại:</b> {selectedAdminOrder.seller_phone || "—"}</p>
               <p><b>Mã tài khoản:</b> <code>{selectedAdminOrder.seller_id || "—"}</code></p>
+            </div>
+            <div className="admin-order-chat-section">
+              <div className="row-between"><div><div className="eyebrow">GIÁM SÁT CHAT RIÊNG</div><h3>Hội thoại của đơn</h3></div><button type="button" onClick={()=>loadOrderChat(selectedAdminOrder.id,true)}><RefreshCw size={14}/> Tải lại</button></div>
+              {orderChatWarning ? <div className="order-chat-warning admin-warning-banner"><strong>⚠ CẢNH BÁO ĐANG HIỂN THỊ CHO HAI BÊN</strong><span>{orderChatWarning}</span></div> : <div className="order-chat-warning admin-warning-banner"><small>Chưa có cảnh báo nào được gửi cho đơn này.</small></div>}
+              <div className="order-chat-messages admin-order-chat-messages">
+                {orderChatMessages.map(message=><div key={message.id} className={"order-chat-message "+(message.sender_id===selectedAdminOrder.buyer_id?"buyer-message":"seller-message")}>
+                  <small>{message.sender_id===selectedAdminOrder.buyer_id?"NGƯỜI MUA":"NGƯỜI BÁN"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
+                  <p>{message.body}</p>
+                </div>)}
+                {!orderChatMessages.length&&<div className="order-chat-empty">Chưa có tin nhắn trong đơn này.</div>}
+              </div>
+              {orderChatBlocks.length>0 && <div className="blocked-message-log">
+                <b>NHẬT KÝ TIN NHẮN BỊ CHẶN · {orderChatBlocks.length}</b>
+                {orderChatBlocks.map(item=><div key={item.id}><small>{item.block_reason} · {new Date(item.created_at).toLocaleString("vi-VN")}</small><p>{item.attempted_body}</p></div>)}
+              </div>}
+              {selectedAdminOrder.escrow && ["held","awaiting_admin_release","disputed"].includes(selectedAdminOrder.escrow.status) && <>
+                <label className="admin-moderation-field">Nội dung cảnh báo / lý do vi phạm
+                  <textarea rows="3" maxLength="1000" value={orderAdminReason} onChange={e=>setOrderAdminReason(e.target.value)} placeholder="Nhập căn cứ vi phạm hoặc nội dung yêu cầu hai bên chấn chỉnh..."/>
+                </label>
+                <div className="admin-order-moderation-actions">
+                  <button type="button" onClick={()=>adminWarnOrder(selectedAdminOrder)}>Gửi cảnh báo màu vàng</button>
+                  <button type="button" className="danger" onClick={()=>adminTerminateOrderViolation(selectedAdminOrder)}>Kết thúc do vi phạm · Phạt 5%</button>
+                </div>
+              </>}
+              {selectedAdminOrder.escrow?.status==="disputed" && <div className="admin-timeout-panel">
+                <b>ĐƠN QUÁ HẠN 24 GIỜ · XÁC ĐỊNH BÊN CHỊU PHÍ 4%</b>
+                <label>Bên không thực hiện nghĩa vụ
+                  <select value={timeoutDefaultingParty} onChange={e=>setTimeoutDefaultingParty(e.target.value)}>
+                    <option value="seller">Người bán</option>
+                    <option value="buyer">Người mua</option>
+                  </select>
+                </label>
+                <label>Căn cứ xử lý
+                  <textarea rows="3" maxLength="1000" value={timeoutAdminReason} onChange={e=>setTimeoutAdminReason(e.target.value)} placeholder="Ghi căn cứ dựa trên tin nhắn, thời gian bàn giao và xác nhận..."/>
+                </label>
+                <button type="button" className="primary" onClick={()=>adminResolveOrderTimeout(selectedAdminOrder)}>Xác nhận kết luận · Áp dụng phí 4%</button>
+              </div>}
             </div>
             <div className="admin-product-detail-section">
               <h3>Thông tin thanh toán & giữ tiền</h3>
