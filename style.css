@@ -349,3 +349,21 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   .admin-status-tabs button{flex:1 1 calc(50% - 6px);justify-content:center;padding:8px 7px;font-size:10px}
   .my-product-status-tabs button{flex:1 1 calc(50% - 6px);padding:9px 7px}
 }
+
+
+/* Buyer product details and wallet checkout */
+.purchase-detail-modal{width:min(760px,100%)}
+.purchase-detail-main{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:18px;align-items:start;margin:14px 0 18px}
+.purchase-detail-main>img{width:100%;max-height:210px;object-fit:cover;border:1px solid #64452f;border-radius:11px;background:#160f0c}
+.purchase-detail-main h3{margin:0 0 8px;font-size:19px}
+.purchase-detail-main p{color:#c9b6a2;font-size:13px;line-height:1.7;white-space:pre-wrap}
+.purchase-detail-main strong{display:block;color:#edbd68;font-size:23px;margin-top:12px}
+.purchase-balance{padding-top:10px;border-top:1px solid #4e3528;font-weight:700}
+.admin-order-detail-modal .admin-product-detail-section p{margin:7px 0;color:#d7c5b4;font-size:12px;overflow-wrap:anywhere}
+.admin-order-detail-modal .admin-product-detail-section code{font-size:10px;overflow-wrap:anywhere}
+.admin-order-detail-modal .admin-product-review-actions{justify-content:flex-start}
+@media(max-width:650px){
+ .purchase-detail-main{grid-template-columns:1fr}
+ .purchase-detail-main>img{max-height:190px}
+ .purchase-detail-main h3{font-size:17px}
+}
