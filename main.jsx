@@ -1203,7 +1203,7 @@ function App() {
       { section: "orders", label: "Đơn hàng", rows: adminData.orders, fields: ["order_code","game_name","buyer_name","buyer_email","seller_name","seller_email","status","transfer_content"] },
       { section: "deposits", label: "Phiếu nạp", rows: adminData.deposit_requests, fields: ["request_code","transfer_content","full_name","email","phone","status"] },
       { section: "withdrawals", label: "Phiếu rút", rows: adminData.withdrawal_requests, fields: ["request_code","full_name","email","phone","bank_name","bank_account","bank_holder","status"] },
-      { section: "support", label: "CSKH", rows: adminData.support_tickets, fields: ["ticket_code","resolution_code","resolution_summary","subject","email","full_name","phone","last_message","status"] },
+      { section: "support", label: "CSKH", rows: [...adminData.support_tickets,...adminData.support_archives], fields: ["ticket_code","resolution_code","resolution_summary","subject","email","full_name","phone","last_message","status"] },
       { section: "transactions", label: "Giao dịch", rows: adminData.transactions, fields: ["payment_method","status","admin_note","order_id"] },
       { section: "wallet_ledger", label: "Sổ ví", rows: adminData.wallet_ledger, fields: ["entry_type","description","user_id","reference_id"] }
     ];
@@ -1212,7 +1212,7 @@ function App() {
       .map(row => ({
         section: group.section,
         label: group.label,
-        id: row.id || row.user_id || row.order_id || row.reference_id,
+        id: row.ticket_id || row.id || row.user_id || row.order_id || row.reference_id,
         title: row.resolution_code || row.ticket_code || row.request_code || row.product_code || row.order_code || row.full_name || row.game_name || row.entry_type || row.payment_method || group.label,
         detail: [row.full_name,row.email,row.phone,row.game_name,row.subject,row.description,row.resolution_summary,row.status]
           .filter(Boolean).join(" · "),
@@ -1611,7 +1611,12 @@ function App() {
                     setAdminSection(result.section);
                     setAdminSearch("");
                     if(result.section==="profiles") setSelectedMember(result.row);
-                    if(result.section==="support"){setSupportTicketId(result.row.id);loadSupportMessages(result.row.id);}
+                    if(result.section==="support"){
+                      setSupportTicketId(result.row.ticket_id || result.row.id);
+                      if(result.row.ticket_id) setSupportArchiveSelection(result.row);
+                      else setSupportArchiveSelection(null);
+                      loadSupportMessages(result.row.ticket_id || result.row.id);
+                    }
                   }}>
                     <span className="search-result-type">{result.label}</span>
                     <span className="search-result-main"><b>{result.title}</b><small>{result.detail || result.section}</small></span>
