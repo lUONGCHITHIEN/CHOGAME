@@ -52,3 +52,17 @@
 .google-auth-modal .google-g{font-family:Arial,sans-serif;font-size:24px;font-weight:900;color:#4285f4}
 .google-auth-modal>p{line-height:1.65;margin:12px 0}
 .google-auth-modal>small{display:block;line-height:1.6}
+
+
+/* Deposit QR opens in a focused modal; closing the modal does not cancel the bill. */
+.deposit-modal-back{z-index:35}
+.deposit-modal{width:min(680px,100%);padding:26px;max-height:92vh}
+.deposit-modal h2{font-size:20px;padding-right:34px;overflow-wrap:anywhere}
+.deposit-modal-x{font-size:30px;line-height:1;width:36px;height:36px;display:grid;place-items:center;border-radius:8px;cursor:pointer}
+.deposit-modal-x:hover{background:#34231b;color:#fff}
+.deposit-modal .deposit-ticket{width:100%;gap:10px}
+.deposit-modal .deposit-qr{width:min(100%,320px);margin:4px auto 8px}
+.deposit-active{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px;border:1px solid #6d4e2f;border-radius:10px;background:#211711}
+.deposit-active p{margin:6px 0;color:#f1c77b;font-weight:700}
+.deposit-active small{color:#cbb59f}
+@media(max-width:650px){.deposit-modal-back{padding:10px}.deposit-modal{padding:20px 16px;max-height:94vh}.deposit-modal h2{font-size:17px}.deposit-active{align-items:stretch;flex-direction:column}.deposit-active button{width:100%}}
