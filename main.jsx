@@ -1497,6 +1497,7 @@ function App() {
                   <div className="row-between"><h3>Kết quả tìm kiếm</h3><small>{adminSearchResults.length} kết quả · tìm trên toàn bộ dữ liệu Admin</small></div>
                   {adminSearchResults.length ? adminSearchResults.map((result,index)=><button type="button" className="admin-search-result" key={result.section+"-"+result.id+"-"+index} onClick={()=>{
                     setAdminSection(result.section);
+                    setAdminSearch("");
                     if(result.section==="profiles") setSelectedMember(result.row);
                     if(result.section==="support"){setSupportTicketId(result.row.id);loadSupportMessages(result.row.id);}
                   }}>
@@ -1572,7 +1573,6 @@ function App() {
               : adminSection==="transactions" ? adminErrors.transactions ? <div className="empty">Không tải được giao dịch: {adminErrors.transactions}</div> : adminData.transactions.length ? <div className="admin-list">{adminData.transactions.map(row=><article className="order" key={row.id}><div><b>{row.payment_method||"Giao dịch"} · {money(row.amount)}</b><p>Đơn: {row.order_id} · {row.status}</p><small>{row.admin_note||"Không có ghi chú"} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div> : <div className="empty">Chưa có giao dịch thanh toán ngoài hệ thống ví.</div>
               : adminSection==="wallet_ledger" ? adminErrors.wallet_ledger ? <div className="empty">Không tải được sổ ví: {adminErrors.wallet_ledger}</div> : adminData.wallet_ledger.length ? <div className="admin-list">{adminData.wallet_ledger.map(row=><article className="order" key={row.id}><div><b>{row.entry_type} · {money(row.amount)}</b><p>{row.direction} · User: {row.user_id}</p><small>{row.description} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div> : <div className="empty">Sổ ví chưa có phát sinh.</div>
               : null}
-              ) }
               <p className="muted">Danh sách yêu cầu rút tự làm mới mỗi 15 giây khi Admin đang mở. Chỉ đánh dấu đã chuyển sau khi ngân hàng/đối tác xác nhận giao dịch hoàn tất.</p>
             </>}
           </section>
