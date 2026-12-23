@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_PRODUCT_REVIEW_V19_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_PRODUCT_IMAGE_URLS_V20_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -28,6 +28,16 @@ const productImage = p =>
   p.image_url ||
   p.image_urls?.[0] ||
   "";
+
+// Product records store private-looking object paths, not browser-ready URLs.
+// The product-images bucket is public, so resolve each stored path to its public URL.
+const productImageUrl = value => {
+  if (!value) return "";
+  if (/^https?:\\/\\//i.test(value)) return value;
+  if (!supabase) return "";
+  const { data } = supabase.storage.from("product-images").getPublicUrl(value);
+  return data?.publicUrl || "";
+};
 
 function App() {
   const isAdminRoute = window.location.pathname.replace(/\/+$/, "") === "/admin";
@@ -1695,7 +1705,7 @@ function App() {
                </>
               : adminSection==="products" ? adminErrors.products ? <div className="empty">Không tải được sản phẩm: {adminErrors.products}</div> : adminData.products.length ? <div className="admin-list">{adminData.products.map(row=>{
                 const seller=adminData.profiles.find(person=>person.user_id===row.seller_id);
-                const imageList=Array.isArray(row.image_urls)?row.image_urls.filter(Boolean):[];
+                const imageList=Array.isArray(row.image_urls)?row.image_urls.filter(Boolean).map(productImageUrl):[];
                 return <article className="order admin-product-row" key={row.id}>
                   <div className="admin-product-preview">{imageList[0] ? <img src={imageList[0]} alt="Ảnh sản phẩm" /> : <div className="admin-product-no-image"><ImageIcon size={20}/><small>Chưa có ảnh</small></div>}</div>
                   <div className="admin-product-summary">
@@ -2076,7 +2086,7 @@ function App() {
             {(() => {
               const row=selectedAdminProduct;
               const seller=adminData.profiles.find(person=>person.user_id===row.seller_id);
-              const imageList=Array.isArray(row.image_urls)?row.image_urls.filter(Boolean):[];
+              const imageList=Array.isArray(row.image_urls)?row.image_urls.filter(Boolean).map(productImageUrl):[];
               return <>
                 <div className="eyebrow">KIỂM DUYỆT SẢN PHẨM · CHỢGAME</div>
                 <h2 id="admin-product-modal-title">{row.product_code||row.id}</h2>
