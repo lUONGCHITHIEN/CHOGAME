@@ -2511,7 +2511,7 @@ function App() {
                       <div><small>NGƯỜI BÁN</small><b>{sellerLabel}</b></div>
                       <div><small>ẢNH ĐÃ ĐĂNG</small><b>{gallery.length} ảnh</b></div>
                     </div>
-                    <p className="purchase-privacy-note">Thông tin liên hệ và tài khoản riêng của người mua/người bán chỉ được mở theo quy trình giao dịch, không hiển thị công khai trên trang sản phẩm.</p>
+                    <p className="purchase-privacy-note">Tên đăng nhập và mật khẩu game được lưu riêng, không hiển thị trên gian hàng. Người mua chỉ xem được thông tin bàn giao sau khi đã thanh toán; Admin và người bán có quyền kiểm tra theo quy trình.</p>
                     {user ? <p className="purchase-balance">Số dư ví hiện tại: {money(wallet.available_balance)}</p> : <p className="muted">Đăng nhập để kiểm tra số dư và thanh toán.</p>}
                   </div>
                 </div>
