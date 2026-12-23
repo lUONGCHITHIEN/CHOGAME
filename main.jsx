@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_PRODUCT_AND_PAYMENT_STATUS_HISTORY_V24_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_NOTIFICATION_ORDER_DETAIL_WALLET_CHECKOUT_V25_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -641,7 +641,8 @@ function App() {
     });
     setBusy(false);
     if (error) { setNotice(error.message); return; }
-    setNotice("Đã tạo đơn và giữ đủ giá niêm yết " + money(product.price) + ". Tiền đang chờ bàn giao và Admin quyết toán.");
+    setSelectedPurchaseProduct(null);
+    setNotice("Thanh toán thành công bằng ví. Đơn hàng đã tạo và tiền được giữ an toàn chờ bàn giao, xác nhận và Admin quyết toán.");
     await Promise.all([loadOrders(user), loadWallet(user)]);
     setTab("orders");
   }
