@@ -1,0 +1,2 @@
+REVOKE ALL ON FUNCTION public.chogame_check_penalties_before_listing() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.chogame_sync_order_moderation_warning() FROM PUBLIC, anon, authenticated;
