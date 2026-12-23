@@ -413,3 +413,20 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 
 .wallet-topup-cta{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:10px;padding:12px 16px;border:1px solid #8b633d;border-radius:9px;background:#211810;color:#f0c77d;font-weight:800;cursor:pointer}
 .wallet-topup-cta:hover{background:#302016;border-color:#d3a154}
+
+
+/* V28: explicit Google account switch controls */
+.switch-google-account{
+  display:inline-flex!important;align-items:center;justify-content:center;gap:7px;
+  min-height:36px;padding:8px 11px!important;border:1px solid #795638!important;
+  border-radius:9px!important;background:#211710!important;color:#edc47f!important;
+  font-size:11px!important;font-weight:800;white-space:nowrap;cursor:pointer;
+}
+.switch-google-account:hover{background:#342116!important;border-color:#c38d4e!important}
+.switch-google-account:disabled{opacity:.55;cursor:wait}
+.account-switch-google{margin-top:7px;width:max-content;max-width:100%;white-space:normal!important;text-align:left}
+@media(max-width:650px){
+  .top-actions .switch-google-account{width:38px;min-width:38px;height:36px;padding:7px!important}
+  .top-actions .switch-google-account span{display:none}
+  .account-switch-google{width:100%;justify-content:center}
+}
