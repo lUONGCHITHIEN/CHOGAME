@@ -722,7 +722,7 @@ function App() {
 
   async function handleNotificationOpen(item) {
     if (!supabase || !item) return;
-    const notificationChannel = isAdminRoute ? "admin" : "user";
+    const notificationChannel = item.recipient_role === "admin" ? "admin" : "user";
     await supabase.rpc("chogame_mark_notification_read", {
       p_notification_id: item.id,
       p_channel: notificationChannel
@@ -1187,7 +1187,7 @@ function App() {
     refresh();
     const timer = window.setInterval(refresh, 20000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [user?.id, profileReady, profile.role]);
+  }, [user?.id, profileReady, profile.role, isAdminRoute]);
 
   // Keep the Admin CSKH inbox fresh while the Admin page is open.
   useEffect(() => {
