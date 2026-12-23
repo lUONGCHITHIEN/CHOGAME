@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_NOTIFICATION_ORDER_DETAIL_WALLET_CHECKOUT_V25_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_NOTIFICATION_FIX_PRODUCT_FULL_GALLERY_V26_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -108,6 +108,7 @@ function App() {
   const [selectedAdminProduct, setSelectedAdminProduct] = useState(null);
   const [selectedAdminOrder, setSelectedAdminOrder] = useState(null);
   const [selectedPurchaseProduct, setSelectedPurchaseProduct] = useState(null);
+  const [selectedPurchaseImageIndex, setSelectedPurchaseImageIndex] = useState(0);
   const [adminSearch, setAdminSearch] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -627,6 +628,13 @@ function App() {
     }
   }
 
+  async function openPurchaseProduct(product) {
+    if (!product) return;
+    setSelectedPurchaseImageIndex(0);
+    setSelectedPurchaseProduct(product);
+    if (user) await loadWallet(user);
+  }
+
   async function createOrder(product) {
     if (!user) { setNotice("Đăng nhập trước khi đặt mua."); return; }
     if (String(product.id).startsWith("demo-")) { setNotice("Đây là sản phẩm minh họa, chưa thể tạo đơn thật."); return; }
@@ -716,7 +724,7 @@ function App() {
     await Promise.all([loadMyProducts(), loadProducts()]);
   }
 
-  async function loadNotifications(channel = (isAdminRoute ? "admin" : "user")) {
+  async function loadNotifications(channel = (profile.role === "admin" ? "admin" : "user")) {
     if (!supabase || !user) return;
     const { data, error } = await supabase.rpc("chogame_list_notifications", {
       p_limit: 40,
@@ -824,10 +832,20 @@ function App() {
       return;
     }
 
-    // The member inbox must never navigate into the Admin notification flow.
+    // If an Admin opens the storefront bell, preserve the selected notification
+    // and open the matching record after the protected /admin route is ready.
     if (isAdminNotification) {
-      if (adminUser) window.location.assign("/admin");
-      else setNotice("Đây là thông báo quản trị. Tài khoản hiện tại không có quyền xem.");
+      if (adminUser) {
+        const params = new URLSearchParams({
+          openNotification: "1",
+          notificationId: item.id || "",
+          notificationType: type,
+          referenceId: item.reference_id || ""
+        });
+        window.location.assign("/admin?" + params.toString());
+      } else {
+        setNotice("Đây là thông báo quản trị. Tài khoản hiện tại không có quyền xem.");
+      }
       return;
     }
     if (!isMemberNotification) return;
@@ -861,7 +879,7 @@ function App() {
   async function markAllNotificationsRead() {
     if (!supabase || !user) return;
     const { error } = await supabase.rpc("chogame_mark_all_notifications_read", {
-      p_channel: isAdminRoute ? "admin" : "user"
+      p_channel: profile.role === "admin" ? "admin" : "user"
     });
     if (error) { setNotice("Không thể đánh dấu đã đọc: " + error.message); return; }
     setNotifications(rows => rows.map(row => ({ ...row, read_at: row.read_at || new Date().toISOString() })));
@@ -1173,6 +1191,11 @@ function App() {
   useEffect(() => {
     if (!isAdminRoute || !canAccessAdmin || !supabase) return;
     const params = new URLSearchParams(window.location.search);
+    if (params.get("showNotifications") === "1") {
+      window.history.replaceState({}, document.title, "/admin");
+      setAdminSection("notifications");
+      return;
+    }
     if (params.get("openNotification") !== "1") return;
 
     const notification = {
@@ -1233,7 +1256,7 @@ function App() {
     const refresh = async () => {
       const { data, error } = await supabase.rpc("chogame_list_notifications", {
         p_limit: 40,
-        p_channel: isAdminRoute ? "admin" : "user"
+        p_channel: profile.role === "admin" ? "admin" : "user"
       });
       if (active && !error) setNotifications(data || []);
     };
@@ -1413,7 +1436,7 @@ function App() {
         title="Thông báo"
         aria-label="Mở thông báo"
         aria-expanded={notificationsOpen}
-        onClick={() => { setNotificationsOpen(open => !open); loadNotifications(); }}
+        onClick={() => { setNotificationsOpen(open => !open); loadNotifications(profile.role === "admin" ? "admin" : "user"); }}
       >
         <Bell size={20}/>
         {notifications.some(item => !item.read_at) && (
@@ -1436,8 +1459,12 @@ function App() {
           )) : <div className="empty notification-empty">Chưa có thông báo.</div>}
           <button type="button" className="notification-see-all" onClick={() => {
             setNotificationsOpen(false);
-            if (isAdminRoute) { setAdminSection("notifications"); loadNotifications("admin"); }
-            else { setTab("account"); setAccountSection("notifications"); loadNotifications("user"); }
+            if (profile.role === "admin") {
+              if (isAdminRoute) { setAdminSection("notifications"); loadNotifications("admin"); }
+              else window.location.assign("/admin?showNotifications=1");
+            } else {
+              setTab("account"); setAccountSection("notifications"); loadNotifications("user");
+            }
           }}>Xem tất cả thông báo</button>
         </div>
       )}
@@ -1606,8 +1633,18 @@ function App() {
               <div className="product-grid">
                 {visible.map(product => (
                   <article
-                    className="product"
+                    className="product product-clickable"
                     key={product.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={"Xem chi tiết " + (product.game_name || product.game || "sản phẩm")}
+                    onClick={() => openPurchaseProduct(product)}
+                    onKeyDown={event => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        openPurchaseProduct(product);
+                      }
+                    }}
                   >
                     <div className="product-img">
                       <img
@@ -1640,9 +1677,9 @@ function App() {
                       <div className="product-foot">
                         <strong>{money(product.price)}</strong>
                         <button
-                          onClick={() => setSelectedPurchaseProduct(product)}
+                          onClick={event => { event.stopPropagation(); openPurchaseProduct(product); }}
                         >
-                          Chi tiết / Mua
+                          Xem chi tiết
                         </button>
                       </div>
                     </div>
@@ -2289,15 +2326,54 @@ function App() {
             <button type="button" className="modal-x" onClick={()=>setSelectedPurchaseProduct(null)} aria-label="Đóng chi tiết sản phẩm"><X/></button>
             <div className="eyebrow">THÔNG TIN SẢN PHẨM · THANH TOÁN CHỢGAME</div>
             <h2 id="purchase-detail-title">{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</h2>
-            <div className="purchase-detail-main">
-              {productImage(selectedPurchaseProduct) && <img src={productImage(selectedPurchaseProduct)} alt={selectedPurchaseProduct.game_name || "Ảnh sản phẩm"}/>}
-              <div>
-                <h3>{selectedPurchaseProduct.game_name || "Tài khoản game"}</h3>
-                <p>{selectedPurchaseProduct.description || "Chưa có mô tả."}</p>
-                <strong>{money(selectedPurchaseProduct.price)}</strong>
-                {user ? <p className="purchase-balance">Số dư ví hiện tại: {money(wallet.available_balance)}</p> : <p className="muted">Đăng nhập để kiểm tra số dư và thanh toán.</p>}
-              </div>
-            </div>
+            {(() => {
+              const gallery = (Array.isArray(selectedPurchaseProduct.image_urls) ? selectedPurchaseProduct.image_urls : [])
+                .map(productImageUrl).filter(Boolean);
+              if (!gallery.length) {
+                const cover = productImage(selectedPurchaseProduct);
+                if (cover) gallery.push(productImageUrl(cover) || cover);
+              }
+              const activeIndex = Math.min(selectedPurchaseImageIndex, Math.max(0, gallery.length - 1));
+              const sellerLabel = selectedPurchaseProduct.seller_display_name || "Thành viên CHỢGAME";
+              return <>
+                <div className="purchase-detail-main">
+                  <div className="purchase-gallery">
+                    {gallery.length ? (
+                      <>
+                        <div className="purchase-gallery-stage">
+                          <img src={gallery[activeIndex]} alt={"Ảnh sản phẩm " + (activeIndex + 1)} />
+                          <span className="purchase-gallery-counter">{activeIndex + 1} / {gallery.length}</span>
+                          {gallery.length > 1 && <>
+                            <button type="button" className="purchase-gallery-prev" aria-label="Ảnh trước" onClick={()=>setSelectedPurchaseImageIndex(index=>(index-1+gallery.length)%gallery.length)}>‹</button>
+                            <button type="button" className="purchase-gallery-next" aria-label="Ảnh tiếp theo" onClick={()=>setSelectedPurchaseImageIndex(index=>(index+1)%gallery.length)}>›</button>
+                          </>}
+                        </div>
+                        {gallery.length > 1 && <div className="purchase-gallery-thumbs">
+                          {gallery.map((url,index)=><button type="button" key={url+"-"+index} className={index===activeIndex?"active":""} onClick={()=>setSelectedPurchaseImageIndex(index)} aria-label={"Xem ảnh "+(index+1)}>
+                            <img src={url} alt={"Ảnh thu nhỏ "+(index+1)}/>
+                          </button>)}
+                        </div>}
+                      </>
+                    ) : <div className="purchase-gallery-empty">Người bán chưa tải ảnh sản phẩm.</div>}
+                  </div>
+                  <div className="purchase-detail-info">
+                    <div className="product-code">{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</div>
+                    <h3>{selectedPurchaseProduct.game_name || "Tài khoản game"}</h3>
+                    <div className="purchase-price">{money(selectedPurchaseProduct.price)}</div>
+                    <p className="purchase-description">{selectedPurchaseProduct.description || "Người bán chưa nhập mô tả chi tiết."}</p>
+                    <div className="purchase-meta">
+                      <div><small>MÃ SẢN PHẨM</small><b>{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</b></div>
+                      <div><small>TÌNH TRẠNG</small><b>Đã được CHỢGAME duyệt</b></div>
+                      <div><small>NGÀY ĐĂNG</small><b>{selectedPurchaseProduct.created_at ? new Date(selectedPurchaseProduct.created_at).toLocaleString("vi-VN") : "Đang cập nhật"}</b></div>
+                      <div><small>NGƯỜI BÁN</small><b>{sellerLabel}</b></div>
+                      <div><small>ẢNH ĐÃ ĐĂNG</small><b>{gallery.length} ảnh</b></div>
+                    </div>
+                    <p className="purchase-privacy-note">Thông tin liên hệ và tài khoản riêng của người mua/người bán chỉ được mở theo quy trình giao dịch, không hiển thị công khai trên trang sản phẩm.</p>
+                    {user ? <p className="purchase-balance">Số dư ví hiện tại: {money(wallet.available_balance)}</p> : <p className="muted">Đăng nhập để kiểm tra số dư và thanh toán.</p>}
+                  </div>
+                </div>
+              </>;
+            })()}
             <div className="callout"><ShieldCheck size={17}/> Khi thanh toán, tiền được trừ từ ví khả dụng và giữ trong hệ thống. Người bán chỉ nhận tiền sau khi bàn giao được xác nhận và Admin quyết toán.</div>
             {!user ? (
               <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để mua</button>
