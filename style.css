@@ -128,3 +128,26 @@
  .admin-search-result{gap:8px;padding:11px}
  .search-result-type{min-width:70px}
 }
+
+.admin-quick-actions{margin:0 0 12px}
+.admin-support-shortcut{display:flex;align-items:center;gap:12px;width:100%;padding:13px 15px;text-align:left;border:1px solid #8d6338;border-radius:11px;background:linear-gradient(100deg,#302016,#1b130f);color:#f3d7ad;cursor:pointer}
+.admin-support-shortcut:hover{border-color:#d19b53;background:#3a2518}
+.admin-support-shortcut span{display:grid;gap:3px;flex:1}
+.admin-support-shortcut b{font-size:13px}
+.admin-support-shortcut small{font-size:10px;color:#bba58e}
+.admin-support-shortcut em{min-width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#a94134;color:#fff;font-style:normal;font-size:11px;font-weight:800}
+.admin-search-wrap+.filters{flex-wrap:wrap;align-items:center}
+.admin-search-wrap+.filters button{white-space:nowrap}
+.notification-bell{width:auto!important;min-width:42px;justify-content:center;padding:9px 12px!important;gap:8px!important}
+.notification-bell-label{font-size:11px;font-weight:700;white-space:nowrap}
+.notification-count{z-index:1}
+@media(max-width:900px){
+ .admin-search-wrap+.filters{flex-wrap:wrap}
+ .admin-search-wrap+.filters button{padding:9px 11px}
+}
+@media(max-width:650px){
+ .notification-bell{width:38px!important;min-width:38px;padding:8px!important}
+ .notification-bell-label{display:none}
+ .admin-search-wrap+.filters{flex-direction:row;flex-wrap:wrap}
+ .admin-search-wrap+.filters button{flex:1 1 calc(50% - 8px)}
+}
