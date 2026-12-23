@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_NOTIFICATION_FIX_PRODUCT_FULL_GALLERY_V27_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_GOOGLE_ACCOUNT_CHOOSER_V28_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -483,7 +483,7 @@ function App() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: window.location.origin + "/",
+        redirectTo: window.location.origin + (isAdminRoute ? "/admin" : "/"),
         queryParams: { prompt: "select_account" }
       }
     });
@@ -1508,12 +1508,25 @@ function App() {
           {isAdminRoute && renderNotificationBell("notification-admin")}
           {!isAdminRoute && renderNotificationBell("notification-mobile")}
           {user ? (
-            <button
-              className="user-pill"
-              onClick={() => { if (!isAdminRoute) setTab("account"); }}
-            >
-              {user.email}
-            </button>
+            <>
+              <button
+                className="user-pill"
+                title={user.email}
+                onClick={() => { if (!isAdminRoute) setTab("account"); }}
+              >
+                {user.email}
+              </button>
+              <button
+                type="button"
+                className="switch-google-account"
+                title="Đổi sang Gmail khác"
+                aria-label="Đổi Gmail đăng nhập"
+                disabled={busy}
+                onClick={signInWithGoogle}
+              >
+                <RefreshCw size={15}/><span>Đổi Gmail</span>
+              </button>
+            </>
           ) : (
             <button className="login" onClick={signIn}>
               <LogIn size={16} /> Đăng nhập
@@ -2170,7 +2183,10 @@ function App() {
                         "Thành viên CHỢGAME"}
                     </b>
                     <p>{user.email}</p>
-                    <small>Đăng nhập bằng Gmail</small>
+                    <small>Đang đăng nhập bằng Gmail này. Mỗi Gmail có ví, sản phẩm và lịch sử giao dịch riêng.</small>
+                    <button type="button" className="switch-google-account account-switch-google" disabled={busy} onClick={signInWithGoogle}>
+                      <RefreshCw size={15}/> Đổi Gmail / Chọn tài khoản Google khác
+                    </button>
                   </div>
                 </div>
 
