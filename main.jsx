@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_PRIVATE_ORDER_CHAT_MODERATION_V35_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_PRIVATE_ORDER_CHAT_MODERATION_V36_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -2787,7 +2787,7 @@ function App() {
                 if (cover) gallery.push(productImageUrl(cover) || cover);
               }
               const activeIndex = Math.min(selectedPurchaseImageIndex, Math.max(0, gallery.length - 1));
-              const sellerLabel = selectedPurchaseProduct.seller_display_name || "Thành viên CHỢGAME";
+              const sellerLabel = "Ẩn danh · Giao dịch qua CHỢGAME";
               return <>
                 <div className="purchase-detail-main">
                   <div className="purchase-gallery">
@@ -2818,7 +2818,7 @@ function App() {
                       <div><small>MÃ SẢN PHẨM</small><b>{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</b></div>
                       <div><small>TÌNH TRẠNG</small><b>Đã được CHỢGAME duyệt</b></div>
                       <div><small>NGÀY ĐĂNG</small><b>{selectedPurchaseProduct.created_at ? new Date(selectedPurchaseProduct.created_at).toLocaleString("vi-VN") : "Đang cập nhật"}</b></div>
-                      <div><small>NGƯỜI BÁN</small><b>{sellerLabel}</b></div>
+                      <div><small>TRUNG GIAN</small><b>{sellerLabel}</b></div>
                       <div><small>ẢNH ĐÃ ĐĂNG</small><b>{gallery.length} ảnh</b></div>
                     </div>
                     <p className="purchase-privacy-note">Thông tin đăng nhập game được lưu riêng. Sau khi thanh toán, hai bên trao đổi qua Chat riêng của đơn; thông tin liên hệ cá nhân không hiển thị cho đối tác.</p>
