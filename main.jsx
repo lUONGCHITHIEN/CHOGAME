@@ -695,6 +695,139 @@ function App() {
     await Promise.all([loadMyProducts(), loadProducts()]);
   }
 
+  async function loadNotifications() {
+    if (!supabase || !user) return;
+    const { data, error } = await supabase.rpc("chogame_list_notifications", { p_limit: 40 });
+    if (!error) setNotifications(data || []);
+  }
+
+  async function handleNotificationOpen(item) {
+    if (!supabase || !item) return;
+    await supabase.rpc("chogame_mark_notification_read", { p_notification_id: item.id });
+    setNotifications(rows => rows.map(row => row.id === item.id ? { ...row, read_at: row.read_at || new Date().toISOString() } : row));
+    setNotificationsOpen(false);
+
+    const type = item.notification_type || "";
+    if (type.startsWith("support_") && item.reference_id) {
+      if (isAdminRoute && profile.role === "admin") {
+        setAdminSection("support");
+        setSupportTicketId(item.reference_id);
+        const { data } = await supabase.rpc("chogame_admin_list_support_tickets");
+        if (data) setAdminData(current => ({ ...current, support_tickets: data }));
+      } else {
+        setTab("account");
+        setAccountSection("support");
+        const { data } = await supabase.rpc("chogame_support_list_my_tickets");
+        if (data) setSupportTickets(data);
+      }
+      await loadSupportMessages(item.reference_id);
+      return;
+    }
+
+    if (type.startsWith("deposit_") || type.startsWith("withdrawal_")) {
+      if (!isAdminRoute) {
+        setTab("account");
+        setAccountSection("wallet");
+        await loadWallet(user);
+      } else {
+        setAdminSection(type.startsWith("deposit_") ? "deposits" : "withdrawals");
+        await loadAdminData();
+      }
+      return;
+    }
+
+    if (type.startsWith("product_")) {
+      if (!isAdminRoute) {
+        setTab("account");
+        setAccountSection("listings");
+        await loadMyProducts();
+      } else {
+        setAdminSection("products");
+        await loadAdminData();
+      }
+      return;
+    }
+
+    if (type.startsWith("order_")) {
+      if (!isAdminRoute) setTab("orders");
+      else { setAdminSection("orders"); await loadAdminData(); }
+    }
+  }
+
+  async function markAllNotificationsRead() {
+    if (!supabase || !user) return;
+    const { error } = await supabase.rpc("chogame_mark_all_notifications_read");
+    if (error) { setNotice("Không thể đánh dấu đã đọc: " + error.message); return; }
+    setNotifications(rows => rows.map(row => ({ ...row, read_at: row.read_at || new Date().toISOString() })));
+  }
+
+  async function loadMySupportTickets() {
+    if (!supabase || !user || profile.role === "admin") return;
+    setSupportLoading(true);
+    const { data, error } = await supabase.rpc("chogame_support_list_my_tickets");
+    setSupportLoading(false);
+    if (error) { setNotice("Không tải được hội thoại CSKH: " + error.message); return; }
+    setSupportTickets(data || []);
+  }
+
+  async function loadSupportMessages(ticketId) {
+    if (!supabase || !user || !ticketId) return;
+    setSupportLoading(true);
+    const { data, error } = await supabase.rpc("chogame_support_get_messages", { p_ticket_id: ticketId });
+    setSupportLoading(false);
+    if (error) { setNotice("Không tải được tin nhắn CSKH: " + error.message); return; }
+    setSupportTicketId(ticketId);
+    setSupportMessages(data || []);
+    await loadNotifications();
+    if (isAdminRoute && profile.role === "admin") {
+      const { data: tickets } = await supabase.rpc("chogame_admin_list_support_tickets");
+      if (tickets) setAdminData(current => ({ ...current, support_tickets: tickets }));
+    } else {
+      await loadMySupportTickets();
+    }
+  }
+
+  async function createSupportTicket(e) {
+    e.preventDefault();
+    if (!supabase || !user) { setNotice("Vui lòng đăng nhập để liên hệ CSKH."); return; }
+    setSupportLoading(true);
+    const { data, error } = await supabase.rpc("chogame_support_create_ticket", {
+      p_subject: supportSubject,
+      p_message: supportNewMessage
+    });
+    setSupportLoading(false);
+    if (error) { setNotice("Không gửi được yêu cầu CSKH: " + error.message); return; }
+    setSupportSubject("");
+    setSupportNewMessage("");
+    setNotice("Đã gửi yêu cầu chăm sóc khách hàng. Mã phiếu: " + data);
+    await loadMySupportTickets();
+    await loadSupportMessages(data);
+    await loadNotifications();
+  }
+
+  async function sendSupportReply() {
+    if (!supabase || !user || !supportTicketId || !supportReply.trim()) return;
+    setSupportLoading(true);
+    const { error } = await supabase.rpc("chogame_support_send_message", {
+      p_ticket_id: supportTicketId,
+      p_message: supportReply.trim()
+    });
+    setSupportLoading(false);
+    if (error) { setNotice("Không gửi được tin nhắn: " + error.message); return; }
+    setSupportReply("");
+    await loadSupportMessages(supportTicketId);
+    setNotice("Đã gửi tin nhắn chăm sóc khách hàng.");
+  }
+
+  async function adminCloseSupportTicket(ticket) {
+    if (!window.confirm("Đóng phiếu hỗ trợ " + ticket.ticket_code + "? Thành viên sẽ không thể gửi thêm tin trong phiếu này.")) return;
+    const { error } = await supabase.rpc("chogame_support_close_ticket", { p_ticket_id: ticket.id });
+    if (error) { setNotice(error.message); return; }
+    setNotice("Đã đóng phiếu chăm sóc khách hàng.");
+    const { data } = await supabase.rpc("chogame_admin_list_support_tickets");
+    if (data) setAdminData(current => ({ ...current, support_tickets: data }));
+  }
+
   async function loadAdminData() {
     if (!supabase || profile.role !== "admin") { setNotice("Tài khoản này không có quyền quản trị."); return; }
     setAdminLoading(true);
@@ -877,6 +1010,32 @@ function App() {
     return () => { active = false; window.clearInterval(timer); };
   }, [depositTicket?.id, depositTicket?.status, user?.id]);
 
+  // Bell notifications refresh periodically for both members and Admin.
+  useEffect(() => {
+    if (!supabase || !user || !profileReady) return;
+    let active = true;
+    const refresh = async () => {
+      const { data, error } = await supabase.rpc("chogame_list_notifications", { p_limit: 40 });
+      if (active && !error) setNotifications(data || []);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 20000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user?.id, profileReady, profile.role]);
+
+  // Keep the Admin CSKH inbox fresh while the Admin page is open.
+  useEffect(() => {
+    if (!isAdminRoute || !canAccessAdmin || !supabase) return;
+    let active = true;
+    const refresh = async () => {
+      const { data, error } = await supabase.rpc("chogame_admin_list_support_tickets");
+      if (active && !error) setAdminData(current => ({ ...current, support_tickets: data || [] }));
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 20000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [isAdminRoute, canAccessAdmin, user?.id]);
+
   // Admin receives in-app notification and a refreshed list when a new withdrawal arrives.
   useEffect(() => {
     if (!isAdminRoute || !canAccessAdmin || !supabase) return;
@@ -935,6 +1094,33 @@ function App() {
     ["orders", "Đơn hàng", ClipboardList],
     ["account", "Tài khoản", UserRound]
   ];
+
+  const adminSearchResults = useMemo(() => {
+    const q = adminSearch.trim().toLocaleLowerCase("vi");
+    if (!q) return [];
+    const groups = [
+      { section: "profiles", label: "Thành viên", rows: adminData.profiles, fields: ["full_name","email","phone","zalo_phone","user_id"] },
+      { section: "products", label: "Sản phẩm", rows: adminData.products, fields: ["product_code","game_name","description","status","seller_id"] },
+      { section: "orders", label: "Đơn hàng", rows: adminData.orders, fields: ["order_code","game_name","buyer_name","buyer_email","seller_name","seller_email","status","transfer_content"] },
+      { section: "deposits", label: "Phiếu nạp", rows: adminData.deposit_requests, fields: ["request_code","transfer_content","full_name","email","phone","status"] },
+      { section: "withdrawals", label: "Phiếu rút", rows: adminData.withdrawal_requests, fields: ["request_code","full_name","email","phone","bank_name","bank_account","bank_holder","status"] },
+      { section: "support", label: "CSKH", rows: adminData.support_tickets, fields: ["ticket_code","subject","email","full_name","phone","last_message","status"] },
+      { section: "transactions", label: "Giao dịch", rows: adminData.transactions, fields: ["payment_method","status","admin_note","order_id"] },
+      { section: "wallet_ledger", label: "Sổ ví", rows: adminData.wallet_ledger, fields: ["entry_type","description","user_id","reference_id"] }
+    ];
+    return groups.flatMap(group => (group.rows || [])
+      .filter(row => group.fields.some(key => String(row?.[key] ?? "").toLocaleLowerCase("vi").includes(q)))
+      .map(row => ({
+        section: group.section,
+        label: group.label,
+        id: row.id || row.user_id || row.order_id || row.reference_id,
+        title: row.ticket_code || row.request_code || row.product_code || row.order_code || row.full_name || row.game_name || row.entry_type || row.payment_method || group.label,
+        detail: [row.full_name,row.email,row.phone,row.game_name,row.subject,row.description,row.status]
+          .filter(Boolean).join(" · "),
+        row
+      }))
+    ).slice(0,100);
+  }, [adminSearch, adminData]);
 
   const currentTab = isAdminRoute ? "admin" : tab;
 
