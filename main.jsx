@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_PRIVATE_ORDER_CHAT_MODERATION_V36_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_PRIVATE_ORDER_CHAT_MODERATION_V37_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -2169,7 +2169,7 @@ function App() {
                     <p>Đơn đang chờ Admin kiểm tra và quyết toán. Hai bên không cần bấm xác nhận thêm.</p>
                   </div>}
                   {escrow?.status === "held" && alreadyConfirmed && <small className="order-confirmed-waiting">Bạn đã xác nhận. Đang chờ phía còn lại xác nhận bàn giao.</small>}
-                  {escrow && escrow.status !== "refunded" && order.status !== "cancelled" && <div className="order-chat-intro">
+                  {escrow && <div className="order-chat-intro">
                     <div className="order-chat-intro-title"><MessageCircle size={17}/> CHAT RIÊNG CỦA ĐƠN HÀNG</div>
                     <p>Hai bên trao đổi ngay trên CHỢGAME. Số điện thoại, Zalo, Gmail và liên kết ngoài sàn không được phép chia sẻ.</p>
                     {order.handover_deadline_at && <small>Hạn xử lý: {new Date(order.handover_deadline_at).toLocaleString("vi-VN")}</small>}
