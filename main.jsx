@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_NOTIFICATION_CLICK_ROUTING_V21_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_NOTIFICATION_CHANNEL_SEPARATION_V22_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -710,25 +710,39 @@ function App() {
     await Promise.all([loadMyProducts(), loadProducts()]);
   }
 
-  async function loadNotifications() {
+  async function loadNotifications(channel = (isAdminRoute ? "admin" : "user")) {
     if (!supabase || !user) return;
-    const { data, error } = await supabase.rpc("chogame_list_notifications", { p_limit: 40 });
+    const { data, error } = await supabase.rpc("chogame_list_notifications", {
+      p_limit: 40,
+      p_channel: channel
+    });
     if (!error) setNotifications(data || []);
+    else setNotice("Không tải được thông báo: " + error.message);
   }
 
   async function handleNotificationOpen(item) {
     if (!supabase || !item) return;
-    await supabase.rpc("chogame_mark_notification_read", { p_notification_id: item.id });
+    const notificationChannel = isAdminRoute ? "admin" : "user";
+    await supabase.rpc("chogame_mark_notification_read", {
+      p_notification_id: item.id,
+      p_channel: notificationChannel
+    });
     setNotifications(rows => rows.map(row => row.id === item.id ? { ...row, read_at: row.read_at || new Date().toISOString() } : row));
     setNotificationsOpen(false);
 
     const type = item.notification_type || "";
     const isAdminNotification = item.recipient_role === "admin";
-    const adminUser = isAdminNotification && profile.role === "admin";
+    const isMemberNotification = item.recipient_role === "user";
+    const adminUser = isAdminRoute && isAdminNotification && profile.role === "admin";
 
-    // Never route a member-facing notification into the Admin area.
-    if (isAdminNotification && profile.role !== "admin") {
-      setNotice("Thông báo này dành cho quản trị viên.");
+    // A member's bell is always the member inbox; an Admin's bell is only
+    // available inside /admin. Never cross-route between these two channels.
+    if (isAdminRoute && isMemberNotification) {
+      setNotice("Đây là thông báo thành viên. Hãy mở trang CHỢGAME để xem.");
+      return;
+    }
+    if (!isAdminRoute && isAdminNotification) {
+      setNotice("Đây là thông báo quản trị. Hãy mở khu vực Admin để xem.");
       return;
     }
 
@@ -813,7 +827,9 @@ function App() {
 
   async function markAllNotificationsRead() {
     if (!supabase || !user) return;
-    const { error } = await supabase.rpc("chogame_mark_all_notifications_read");
+    const { error } = await supabase.rpc("chogame_mark_all_notifications_read", {
+      p_channel: isAdminRoute ? "admin" : "user"
+    });
     if (error) { setNotice("Không thể đánh dấu đã đọc: " + error.message); return; }
     setNotifications(rows => rows.map(row => ({ ...row, read_at: row.read_at || new Date().toISOString() })));
   }
@@ -1162,7 +1178,10 @@ function App() {
     if (!supabase || !user || !profileReady) return;
     let active = true;
     const refresh = async () => {
-      const { data, error } = await supabase.rpc("chogame_list_notifications", { p_limit: 40 });
+      const { data, error } = await supabase.rpc("chogame_list_notifications", {
+        p_limit: 40,
+        p_channel: isAdminRoute ? "admin" : "user"
+      });
       if (active && !error) setNotifications(data || []);
     };
     refresh();
@@ -1300,8 +1319,8 @@ function App() {
           )) : <div className="empty notification-empty">Chưa có thông báo.</div>}
           <button type="button" className="notification-see-all" onClick={() => {
             setNotificationsOpen(false);
-            if (profile.role === "admin") { setAdminSection("notifications"); loadNotifications(); }
-            else { setTab("account"); setAccountSection("notifications"); loadNotifications(); }
+            if (isAdminRoute) { setAdminSection("notifications"); loadNotifications("admin"); }
+            else { setTab("account"); setAccountSection("notifications"); loadNotifications("user"); }
           }}>Xem tất cả thông báo</button>
         </div>
       )}
