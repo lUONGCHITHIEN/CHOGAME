@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_SUPPORT_NOTIFICATIONS_V15_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_SUPPORT_NOTIFICATIONS_V16_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
