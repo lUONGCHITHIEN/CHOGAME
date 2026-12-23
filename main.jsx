@@ -885,6 +885,7 @@ function App() {
   }
 
   async function openAdminSection(section) {
+    setAdminSearch("");
     setAdminSection(section);
     setSelectedMember(null);
     await loadAdminData();
@@ -1539,6 +1540,7 @@ function App() {
                     ["orders","Đơn hàng",adminData.orders.length],
                     ["deposits","Yêu cầu nạp",adminData.deposit_requests.length],
                     ["withdrawals","Yêu cầu rút",adminData.withdrawal_requests.length],
+                    ["support","Phiếu CSKH đang mở",adminData.support_tickets.filter(row=>row.status!=="closed").length],
                     ["escrows","Đơn đang giữ tiền",adminData.order_escrows.filter(x=>["held","awaiting_admin_release","disputed"].includes(x.status)).length]
                   ].map(([section,label,value])=>(
                     <button type="button" className="product admin-stat" key={label} onClick={()=>openAdminSection(section)}>
