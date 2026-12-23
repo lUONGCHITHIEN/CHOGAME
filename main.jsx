@@ -1305,7 +1305,7 @@ function App() {
                           {depositTicket.status === "confirmed"
                             ? <div className="callout">Đã nhận đủ tiền và cộng vào ví CHỢGAME.</div>
                             : depositTicket.status === "pending"
-                              ? <p className="muted">Đang chờ SePay xác nhận giao dịch. Quét đúng QR, không sửa số tiền và nội dung.</p>
+                              ? <p className="muted">Đã tạo phiếu nạp. Quét QR và chuyển đúng số tiền cùng mã nội dung. Admin sẽ đối chiếu sao kê ngân hàng rồi xác nhận cộng tiền vào ví; ảnh biên lai không thay thế tiền thực nhận.</p>
                               : <p className="muted">Trạng thái phiếu: {depositTicket.status}</p>}
                           <div className="admin-actions">
                             <button type="button" onClick={()=>navigator.clipboard?.writeText(depositTicket.transfer_content)}>Sao chép nội dung</button>
