@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
   Home, PlusCircle, ClipboardList, UserRound, Search,
-  ShieldCheck, Menu, X, Upload, LogIn, LogOut,
+  ShieldCheck, Menu, X, Upload, LogIn, LogOut, Bell, MessageCircle, Send, CheckCheck, Headphones,
   Package, ChevronRight, Info, Filter, Wallet, Store, RefreshCw, Eye, Pencil
 } from "lucide-react";
 import "./style.css";
@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_MANUAL_DEPOSIT_V14_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_SUPPORT_NOTIFICATIONS_V15_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -68,7 +68,7 @@ function App() {
     profiles: [], products: [], orders: [], transactions: [],
     wallet_accounts: [], wallet_ledger: [], deposit_requests: [],
     withdrawal_requests: [], order_escrows: [], platform_fee_ledger: [],
-    platform_settings: []
+    platform_settings: [], support_tickets: []
   });
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminErrors, setAdminErrors] = useState({});
@@ -93,6 +93,16 @@ function App() {
   const [myProducts, setMyProducts] = useState([]);
   const [myProductsLoading, setMyProductsLoading] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [adminSearch, setAdminSearch] = useState("");
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [supportTickets, setSupportTickets] = useState([]);
+  const [supportTicketId, setSupportTicketId] = useState(null);
+  const [supportMessages, setSupportMessages] = useState([]);
+  const [supportSubject, setSupportSubject] = useState("");
+  const [supportNewMessage, setSupportNewMessage] = useState("");
+  const [supportReply, setSupportReply] = useState("");
+  const [supportLoading, setSupportLoading] = useState(false);
 
   const games = useMemo(
     () => [
@@ -688,7 +698,7 @@ function App() {
   async function loadAdminData() {
     if (!supabase || profile.role !== "admin") { setNotice("Tài khoản này không có quyền quản trị."); return; }
     setAdminLoading(true);
-    const names = ["profiles","products","orders","transactions","wallet_accounts","wallet_ledger","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger"];
+    const names = ["profiles","products","orders","transactions","wallet_accounts","wallet_ledger","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger","support_tickets"];
     const queries = [
       supabase.rpc("chogame_admin_list_members"),
       supabase.from("products").select("*").order("created_at",{ascending:false}).limit(500),
@@ -699,7 +709,8 @@ function App() {
       supabase.rpc("chogame_admin_list_deposits"),
       supabase.rpc("chogame_admin_list_withdrawals"),
       supabase.from("order_escrows").select("*").order("created_at",{ascending:false}).limit(500),
-      supabase.from("platform_fee_ledger").select("*").order("created_at",{ascending:false}).limit(500)
+      supabase.from("platform_fee_ledger").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.rpc("chogame_admin_list_support_tickets")
     ];
     const [results, settingsResult] = await Promise.all([
       Promise.all(queries),
