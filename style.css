@@ -234,3 +234,32 @@
  .support-user-ticket>svg:last-child{margin-left:auto}
  .notification-page .row-between{align-items:flex-start;gap:10px}
 }
+
+/* Put the bell directly after the Account item in the main desktop navigation. */
+.notification-desktop{display:flex;align-items:center;margin-left:4px;padding-left:9px;border-left:1px solid #493126}
+.notification-desktop .notification-bell,
+.notification-mobile .notification-bell,
+.notification-admin .notification-bell{
+  display:grid!important;place-items:center!important;
+  width:42px!important;min-width:42px!important;height:42px!important;
+  padding:0!important;border:1px solid #75512f!important;border-radius:10px!important;
+  background:#211711!important;color:#f1d7ad!important;position:relative;
+}
+.notification-desktop .notification-bell:hover,
+.notification-mobile .notification-bell:hover,
+.notification-admin .notification-bell:hover{background:#382519!important;border-color:#bd8b4c!important;color:#fff1d6!important}
+.notification-desktop .notification-count,
+.notification-mobile .notification-count,
+.notification-admin .notification-count{right:-6px;top:-7px}
+.notification-mobile{display:none}
+.notification-admin{display:flex;align-items:center;margin-right:4px}
+.notification-see-all{display:block;width:100%;margin-top:8px;padding:10px;border:1px solid #67462f;border-radius:8px;background:#2b1d15;color:#e9c58b;cursor:pointer;text-align:center}
+.notification-see-all:hover{background:#3b281b}
+@media(max-width:650px){
+  .notification-desktop{display:none!important}
+  .notification-mobile{display:flex;align-items:center}
+  .notification-admin{display:flex;align-items:center}
+  .notification-mobile .notification-popover,
+  .notification-admin .notification-popover{right:-48px;width:min(360px,calc(100vw - 20px))}
+  .top-actions{gap:4px}
+}
