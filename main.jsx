@@ -1586,8 +1586,13 @@ function App() {
               <div className="admin-quick-actions">
                 <button type="button" className="admin-support-shortcut" onClick={()=>openAdminSection("support")}>
                   <Headphones size={19}/>
-                  <span><b>Chăm sóc khách hàng</b><small>Hộp thư hỗ trợ thành viên</small></span>
+                  <span><b>Chăm sóc khách hàng</b><small>Hộp thư và hồ sơ xử lý</small></span>
                   {adminData.support_tickets.reduce((sum,ticket)=>sum+Number(ticket.unread_count||0),0)>0 && <em>{adminData.support_tickets.reduce((sum,ticket)=>sum+Number(ticket.unread_count||0),0)}</em>}
+                  <ChevronRight size={18}/>
+                </button>
+                <button type="button" className="admin-notifications-shortcut" onClick={()=>{setAdminSection("notifications");loadNotifications();}}>
+                  <Bell size={19}/><span><b>Thông báo</b><small>Đơn hàng · nạp/rút · phản ánh</small></span>
+                  {notifications.filter(item=>!item.read_at).length>0 && <em>{notifications.filter(item=>!item.read_at).length}</em>}
                   <ChevronRight size={18}/>
                 </button>
               </div>
@@ -1595,7 +1600,7 @@ function App() {
                 {[
                   ["overview","Tổng quan"],["profiles","Thành viên"],["products","Sản phẩm"],
                   ["orders","Đơn hàng"],["escrows","Tiền đang giữ"],["deposits","Nạp tiền"],["withdrawals","Rút tiền"],
-                  ["support","Chăm sóc KH"],["wallets","Số dư ví"],["transactions","Giao dịch"],["wallet_ledger","Sổ ví"],["fees","Cấu hình phí"],["payment_settings","Cấu hình QR"]
+                  ["support","Chăm sóc KH"],["notifications","Thông báo"],["wallets","Số dư ví"],["transactions","Giao dịch"],["wallet_ledger","Sổ ví"],["fees","Cấu hình phí"],["payment_settings","Cấu hình QR"]
                 ].map(([key,label])=><button key={key} className={adminSection===key?"primary":""} onClick={()=>openAdminSection(key)}>{label}</button>)}
                 <button onClick={loadAdminData}>Tải lại dữ liệu</button>
               </div>
@@ -1652,7 +1657,14 @@ function App() {
               : adminSection==="orders" ? adminErrors.orders ? <div className="empty">Không tải được đơn hàng: {adminErrors.orders}</div> : adminData.orders.length ? <div className="admin-list">{adminData.orders.map(order=>{const escrow=adminData.order_escrows.find(x=>x.order_id===order.id);return <article className="order" key={order.id}><div><b>{order.order_code||("Đơn #"+order.id)} · {order.game_name||"Sản phẩm"}</b><p>{money(order.amount)} · {order.status}</p><small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small><small style={{display:"block"}}>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small><small style={{display:"block"}}>Nội dung đơn: {order.transfer_content}</small>{escrow&&<small style={{display:"block"}}>Giữ tiền: {escrow.status} · Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}</div>{escrow&&<div className="admin-actions">{escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}</div>}</article>})}</div> : <div className="empty">Chưa có đơn hàng nào.</div>
               : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : adminData.order_escrows.length ? <div className="admin-list">{adminData.order_escrows.map(row=><article className="order" key={row.order_id}><div><b>Đơn #{row.order_id}</b><p>Giá: {money(row.gross_amount)} · Phí {row.commission_percent}%: {money(row.commission_amount)} · Người bán nhận: {money(row.seller_amount)}</p><small>{row.status} · Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small></div><div className="admin-actions">{row.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(row)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(row.status)&&<button onClick={()=>adminRefundEscrow(row)}>Hoàn người mua</button>}</div></article>)}</div> : <div className="empty">Chưa có khoản tiền nào đang giữ.</div>
               : adminSection==="deposits" ? adminErrors.deposit_requests ? <div className="empty">Không tải được yêu cầu nạp: {adminErrors.deposit_requests}</div> : adminData.deposit_requests.length ? <div className="admin-list">{adminData.deposit_requests.map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="reported"?"ĐÃ BÁO CHUYỂN KHOẢN":row.status==="confirmed"?"ĐÃ CỘNG VÍ":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="expired"?"ĐÃ ĐÓNG PHIẾU":"CHƯA BÁO CHUYỂN"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Nội dung QR: {row.transfer_content||"Chưa có mã"}</small><small style={{display:"block"}}>Tạo phiếu: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Báo chuyển: {row.reported_at?new Date(row.reported_at).toLocaleString("vi-VN"):"Chưa báo"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã đối soát: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>{row.status==="rejected"?"Lý do từ chối":"Ghi chú"}: {row.admin_note}</small>}</div>{row.status==="reported"&&<div className="admin-actions"><button className="primary" onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã nhận tiền</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối · Nhập lý do</button></div>}{row.status==="pending"&&<span className="muted">Chờ thành viên bấm “Đã chuyển khoản”</span>}</article>)}</div> : <div className="empty">Chưa có yêu cầu nạp tiền nào.</div>
-              : adminSection==="support" ? (
+              : adminSection==="notifications" ? (
+                <div className="wallet-panel notification-page">
+                  <div className="row-between"><div><div className="eyebrow">TRUNG TÂM THÔNG BÁO · ADMIN</div><h3>Thông báo quản trị</h3></div><button type="button" onClick={markAllNotificationsRead}><CheckCheck size={15}/> Đánh dấu tất cả đã đọc</button></div>
+                  {notifications.length ? notifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
+                    <span className="notification-page-icon"><Bell size={17}/></span><span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at).toLocaleString("vi-VN")}</time></span><ChevronRight size={17}/>
+                  </button>) : <div className="empty">Chưa có thông báo cần xử lý.</div>}
+                </div>
+              ) : adminSection==="support" ? (
                 <div className="admin-support-layout">
                   <div className="support-ticket-list">
                     <div className="row-between"><h3>Hộp thư & Hồ sơ xử lý</h3><button type="button" onClick={loadAdminData}><RefreshCw size={15}/> Tải lại</button></div>
@@ -1700,9 +1712,17 @@ function App() {
                   <button className={accountSection === "profile" ? "primary" : ""} onClick={() => setAccountSection("profile")}>Hồ sơ</button>
                   <button className={accountSection === "listings" ? "primary" : ""} onClick={() => { setAccountSection("listings"); loadMyProducts(); }}><Store size={16}/> Sản phẩm của tôi</button>
                   <button className={accountSection === "wallet" ? "primary" : ""} onClick={() => { setAccountSection("wallet"); loadWallet(user); }}><Wallet size={16}/> Ví & nạp/rút</button>
+                  <button className={accountSection === "notifications" ? "primary" : ""} onClick={() => { setAccountSection("notifications"); loadNotifications(); }}><Bell size={16}/> Thông báo{notifications.some(item=>!item.read_at) ? " · "+notifications.filter(item=>!item.read_at).length : ""}</button>
                   <button className={accountSection === "support" ? "primary" : ""} onClick={() => { setAccountSection("support"); loadMySupportTickets(); }}><Headphones size={16}/> Chăm sóc KH</button>
                 </div>
-                {accountSection === "support" ? (
+                {accountSection === "notifications" ? (
+                  <div className="account-panel wallet-panel notification-page">
+                    <div className="row-between"><div><div className="eyebrow">TRUNG TÂM THÔNG BÁO</div><h3>Thông báo của bạn</h3></div><button type="button" onClick={markAllNotificationsRead}><CheckCheck size={15}/> Đánh dấu tất cả đã đọc</button></div>
+                    {notifications.length ? notifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
+                      <span className="notification-page-icon"><Bell size={17}/></span><span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at).toLocaleString("vi-VN")}</time></span><ChevronRight size={17}/>
+                    </button>) : <div className="empty">Chưa có thông báo nào. Khi có cập nhật đơn hàng, nạp/rút hoặc phản ánh CSKH, thông báo sẽ hiển thị tại đây.</div>}
+                  </div>
+                ) : accountSection === "support" ? (
                   <div className="account-panel support-user-layout">
                     <div className="wallet-panel support-submit-panel">
                       <div className="eyebrow">CHĂM SÓC KHÁCH HÀNG · CHỢGAME</div>
