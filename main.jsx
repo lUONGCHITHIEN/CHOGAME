@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_NOTIFICATIONS_BELL_NAV_V18_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_PRODUCT_REVIEW_V19_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -93,6 +93,7 @@ function App() {
   const [myProducts, setMyProducts] = useState([]);
   const [myProductsLoading, setMyProductsLoading] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [selectedAdminProduct, setSelectedAdminProduct] = useState(null);
   const [adminSearch, setAdminSearch] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -1692,7 +1693,24 @@ function App() {
                    : adminData.profiles.filter(row=>row.role!=="admin").length ? <div className="admin-list">{adminData.profiles.filter(row=>row.role!=="admin").map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>setSelectedMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.email||"Không có email"} · {row.phone||"Chưa có SĐT"}</p><small>{row.email_confirmed_at ? "Đã xác nhận Gmail" : "Chờ xác nhận Gmail"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}><button type="button" onClick={()=>setSelectedMember(row)}>Xem hồ sơ</button>{row.user_id===user?.id ? <span className="muted">Tài khoản Admin hiện tại</span> : !row.email_confirmed_at ? <span className="muted">Chờ xác nhận email</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
                    : <div className="empty">Chưa có thành viên nào.</div>}
                </>
-              : adminSection==="products" ? adminErrors.products ? <div className="empty">Không tải được sản phẩm: {adminErrors.products}</div> : adminData.products.length ? <div className="admin-list">{adminData.products.map(row=><article className="order" key={row.id}><div><b>{row.product_code||row.id} · {row.game_name}</b><p>{money(row.price)} · {row.status}</p><small>{row.description}</small></div><div className="admin-actions">{row.status!=="sold"&&<><button onClick={()=>adminUpdate("products",row.id,{status:"approved",rejection_reason:null})}>Duyệt</button><button onClick={()=>{const reason=window.prompt("Lý do từ chối sản phẩm:");if(reason)adminUpdate("products",row.id,{status:"rejected",rejection_reason:reason});}}>Từ chối</button></>}</div></article>)}</div> : <div className="empty">Chưa có tin đăng nào. Tin người bán gửi sẽ xuất hiện tại đây để duyệt.</div>
+              : adminSection==="products" ? adminErrors.products ? <div className="empty">Không tải được sản phẩm: {adminErrors.products}</div> : adminData.products.length ? <div className="admin-list">{adminData.products.map(row=>{
+                const seller=adminData.profiles.find(person=>person.user_id===row.seller_id);
+                const imageList=Array.isArray(row.image_urls)?row.image_urls.filter(Boolean):[];
+                return <article className="order admin-product-row" key={row.id}>
+                  <div className="admin-product-preview">{imageList[0] ? <img src={imageList[0]} alt="Ảnh sản phẩm" /> : <div className="admin-product-no-image"><ImageIcon size={20}/><small>Chưa có ảnh</small></div>}</div>
+                  <div className="admin-product-summary">
+                    <b>{row.product_code||row.id} · {row.game_name||"Chưa có tên game"}</b>
+                    <p>{money(row.price)} · <span className={"support-status "+(row.status==="pending"?"open":row.status==="approved"?"answered":"closed")}>{row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="sold"?"ĐÃ BÁN":row.status}</span></p>
+                    <small>Người đăng: {seller?.full_name||"Chưa cập nhật"} · {seller?.email||row.seller_id}</small>
+                    <small>{imageList.length} ảnh · Đăng lúc {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):"Không rõ"}</small>
+                    <p className="admin-product-description">{row.description||"Chưa có mô tả"}</p>
+                  </div>
+                  <div className="admin-actions">
+                    <button type="button" className="primary" onClick={()=>setSelectedAdminProduct(row)}><Eye size={15}/> Xem chi tiết</button>
+                    {row.status==="pending" ? <span className="muted">Chờ kiểm duyệt</span> : null}
+                  </div>
+                </article>;
+              })}</div> : <div className="empty">Chưa có tin đăng nào. Tin người bán gửi sẽ xuất hiện tại đây để duyệt.</div>
               : adminSection==="orders" ? adminErrors.orders ? <div className="empty">Không tải được đơn hàng: {adminErrors.orders}</div> : adminData.orders.length ? <div className="admin-list">{adminData.orders.map(order=>{const escrow=adminData.order_escrows.find(x=>x.order_id===order.id);return <article className="order" key={order.id}><div><b>{order.order_code||("Đơn #"+order.id)} · {order.game_name||"Sản phẩm"}</b><p>{money(order.amount)} · {order.status}</p><small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small><small style={{display:"block"}}>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small><small style={{display:"block"}}>Nội dung đơn: {order.transfer_content}</small>{escrow&&<small style={{display:"block"}}>Giữ tiền: {escrow.status} · Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}</div>{escrow&&<div className="admin-actions">{escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}</div>}</article>})}</div> : <div className="empty">Chưa có đơn hàng nào.</div>
               : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : adminData.order_escrows.length ? <div className="admin-list">{adminData.order_escrows.map(row=><article className="order" key={row.order_id}><div><b>Đơn #{row.order_id}</b><p>Giá: {money(row.gross_amount)} · Phí {row.commission_percent}%: {money(row.commission_amount)} · Người bán nhận: {money(row.seller_amount)}</p><small>{row.status} · Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small></div><div className="admin-actions">{row.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(row)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(row.status)&&<button onClick={()=>adminRefundEscrow(row)}>Hoàn người mua</button>}</div></article>)}</div> : <div className="empty">Chưa có khoản tiền nào đang giữ.</div>
               : adminSection==="deposits" ? adminErrors.deposit_requests ? <div className="empty">Không tải được yêu cầu nạp: {adminErrors.deposit_requests}</div> : adminData.deposit_requests.length ? <div className="admin-list">{adminData.deposit_requests.map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="reported"?"ĐÃ BÁO CHUYỂN KHOẢN":row.status==="confirmed"?"ĐÃ CỘNG VÍ":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="expired"?"ĐÃ ĐÓNG PHIẾU":"CHƯA BÁO CHUYỂN"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Nội dung QR: {row.transfer_content||"Chưa có mã"}</small><small style={{display:"block"}}>Tạo phiếu: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Báo chuyển: {row.reported_at?new Date(row.reported_at).toLocaleString("vi-VN"):"Chưa báo"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã đối soát: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>{row.status==="rejected"?"Lý do từ chối":"Ghi chú"}: {row.admin_note}</small>}</div>{row.status==="reported"&&<div className="admin-actions"><button className="primary" onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã nhận tiền</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối · Nhập lý do</button></div>}{row.status==="pending"&&<span className="muted">Chờ thành viên bấm “Đã chuyển khoản”</span>}</article>)}</div> : <div className="empty">Chưa có yêu cầu nạp tiền nào.</div>
@@ -2047,6 +2065,66 @@ function App() {
                 <button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi tin nhắn</button>
               </div>
             )}
+          </section>
+        </div>
+      )}
+
+      {selectedAdminProduct && (
+        <div className="modal-back admin-product-modal-back" role="presentation">
+          <section className="modal admin-product-modal" role="dialog" aria-modal="true" aria-labelledby="admin-product-modal-title">
+            <button type="button" className="modal-x" onClick={()=>setSelectedAdminProduct(null)} aria-label="Đóng chi tiết sản phẩm"><X/></button>
+            {(() => {
+              const row=selectedAdminProduct;
+              const seller=adminData.profiles.find(person=>person.user_id===row.seller_id);
+              const imageList=Array.isArray(row.image_urls)?row.image_urls.filter(Boolean):[];
+              return <>
+                <div className="eyebrow">KIỂM DUYỆT SẢN PHẨM · CHỢGAME</div>
+                <h2 id="admin-product-modal-title">{row.product_code||row.id}</h2>
+                <div className="admin-product-detail-grid">
+                  <div><small>TÊN GAME</small><b>{row.game_name||"Chưa cập nhật"}</b></div>
+                  <div><small>GIÁ ĐĂNG BÁN</small><b>{money(row.price)}</b></div>
+                  <div><small>TRẠNG THÁI</small><b>{row.status==="pending"?"Chờ duyệt":row.status==="approved"?"Đã duyệt":row.status==="rejected"?"Đã từ chối":row.status}</b></div>
+                  <div><small>NGÀY ĐĂNG</small><b>{row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):"Không rõ"}</b></div>
+                </div>
+                <div className="admin-product-detail-section">
+                  <h3>Nội dung người bán cung cấp</h3>
+                  <div className="admin-product-full-description">{row.description||"Người bán chưa nhập mô tả."}</div>
+                </div>
+                <div className="admin-product-detail-section">
+                  <h3>Ảnh sản phẩm ({imageList.length})</h3>
+                  {imageList.length ? <div className="admin-product-image-grid">{imageList.map((url,index)=><a key={url+"-"+index} href={url} target="_blank" rel="noreferrer"><img src={url} alt={"Ảnh sản phẩm "+(index+1)}/><small>Ảnh {index+1} · Mở ảnh lớn</small></a>)}</div> : <div className="empty">Tin đăng chưa có ảnh đính kèm.</div>}
+                </div>
+                <div className="admin-product-detail-section">
+                  <h3>Thông tin người đăng</h3>
+                  <div className="admin-product-seller">
+                    <p><b>Họ tên:</b> {seller?.full_name||"Chưa cập nhật"}</p>
+                    <p><b>Gmail:</b> {seller?.email||"Không tìm thấy Gmail"}</p>
+                    <p><b>Số điện thoại:</b> {seller?.phone||"Chưa cập nhật"}</p>
+                    <p><b>Zalo:</b> {seller?.zalo_phone||"Chưa cập nhật"}</p>
+                    <p><b>Mã thành viên:</b> <code>{row.seller_id}</code></p>
+                  </div>
+                </div>
+                {row.rejection_reason && <div className="callout">Lý do từ chối trước đó: {row.rejection_reason}</div>}
+                <div className="admin-product-review-actions">
+                  {row.status==="pending" ? <>
+                    <button type="button" className="primary" onClick={async()=>{
+                      if(!window.confirm("Bạn đã kiểm tra nội dung và ảnh của "+(row.product_code||"tin đăng")+"? Xác nhận duyệt sản phẩm này?"))return;
+                      const {error}=await supabase.from("products").update({status:"approved",rejection_reason:null}).eq("id",row.id);
+                      if(error){setNotice("Duyệt sản phẩm thất bại: "+error.message);return;}
+                      setSelectedAdminProduct(null);setNotice("Đã duyệt sản phẩm "+(row.product_code||"")+" thành công.");await loadAdminData();await loadProducts();
+                    }}><CheckCheck size={16}/> Duyệt sản phẩm</button>
+                    <button type="button" onClick={async()=>{
+                      const reason=window.prompt("Nhập lý do từ chối sản phẩm:");
+                      if(reason===null)return;
+                      if(!reason.trim()){setNotice("Cần nhập lý do từ chối.");return;}
+                      const {error}=await supabase.from("products").update({status:"rejected",rejection_reason:reason.trim()}).eq("id",row.id);
+                      if(error){setNotice("Từ chối sản phẩm thất bại: "+error.message);return;}
+                      setSelectedAdminProduct(null);setNotice("Đã từ chối tin đăng và gửi lý do cho người bán.");await loadAdminData();await loadProducts();
+                    }}><X size={16}/> Từ chối · Nhập lý do</button>
+                  </> : <div className="callout">Tin đăng đã ở trạng thái <b>{row.status}</b>. Chỉ tin đang chờ duyệt mới có thể duyệt hoặc từ chối tại đây.</div>}
+                </div>
+              </>;
+            })()}
           </section>
         </div>
       )}
