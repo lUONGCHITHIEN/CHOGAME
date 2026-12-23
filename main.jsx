@@ -1189,7 +1189,7 @@ function App() {
         <div className="top-actions">
           {user && <div className="notification-area">
             <button type="button" className="notification-bell" aria-label="Thông báo" onClick={()=>{setNotificationsOpen(open=>!open);loadNotifications();}}>
-              <Bell size={19}/>
+              <Bell size={19}/><span className="notification-bell-label">Thông báo</span>
               {notifications.some(item=>!item.read_at) && <span className="notification-count">{notifications.filter(item=>!item.read_at).length>99?"99+":notifications.filter(item=>!item.read_at).length}</span>}
             </button>
             {notificationsOpen && <div className="notification-popover">
@@ -1515,6 +1515,14 @@ function App() {
                 <Search size={19}/>
                 <input value={adminSearch} onChange={e=>setAdminSearch(e.target.value)} placeholder="Tìm thành viên, Gmail, SĐT, mã đơn, mã nạp/rút, mã CSKH..."/>
                 {adminSearch && <button type="button" onClick={()=>setAdminSearch("")}>Xóa</button>}
+              </div>
+              <div className="admin-quick-actions">
+                <button type="button" className="admin-support-shortcut" onClick={()=>openAdminSection("support")}>
+                  <Headphones size={19}/>
+                  <span><b>Chăm sóc khách hàng</b><small>Hộp thư hỗ trợ thành viên</small></span>
+                  {adminData.support_tickets.reduce((sum,ticket)=>sum+Number(ticket.unread_count||0),0)>0 && <em>{adminData.support_tickets.reduce((sum,ticket)=>sum+Number(ticket.unread_count||0),0)}</em>}
+                  <ChevronRight size={18}/>
+                </button>
               </div>
               <div className="filters">
                 {[
