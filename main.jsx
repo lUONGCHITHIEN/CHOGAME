@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_SUPPORT_CHAT_AND_MARKETPLACE_FIX_V32_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_ORDER_HANDOVER_CONTACTS_POLICY_V33_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -113,6 +113,7 @@ function App() {
   const [selectedCompletedProduct, setSelectedCompletedProduct] = useState(null);
   const [selectedPurchaseProduct, setSelectedPurchaseProduct] = useState(null);
   const [selectedPurchaseImageIndex, setSelectedPurchaseImageIndex] = useState(0);
+  const [purchasePolicyAgreed, setPurchasePolicyAgreed] = useState(false);
   const [adminSearch, setAdminSearch] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -666,6 +667,7 @@ function App() {
   async function openPurchaseProduct(product) {
     if (!product) return;
     setSelectedPurchaseImageIndex(0);
+    setPurchasePolicyAgreed(false);
     setSelectedPurchaseProduct(product);
     if (user) await loadWallet(user);
   }
@@ -695,7 +697,8 @@ function App() {
       return;
     }
     setSelectedPurchaseProduct(null);
-    setNotice("Thanh toán thành công bằng ví. Đơn hàng đã tạo và tiền được giữ an toàn chờ bàn giao, xác nhận và Admin quyết toán.");
+    setPurchasePolicyAgreed(false);
+    setNotice("Thanh toán thành công! Người bán đã được thông báo bàn giao. Vào Tài khoản → Đơn hàng để xem số điện thoại/Zalo người bán và theo dõi giao dịch.");
     await Promise.all([loadOrders(user), loadWallet(user)]);
     setTab("orders");
   }
@@ -2007,6 +2010,25 @@ function App() {
                   {order.transfer_content && <small style={{display:"block"}}>Thông tin đơn: {order.transfer_content}</small>}
                   <small>Trạng thái: {order.status}{escrow ? " · Tiền giữ: "+escrow.status : ""}</small>
                   {escrow && <small style={{display:"block"}}>Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}
+                  {escrow && escrow.status !== "refunded" && order.status !== "cancelled" && <div className="order-party-contact">
+                    <div className="eyebrow">{isBuyer ? "THÔNG TIN NGƯỜI BÁN" : "THÔNG TIN NGƯỜI MUA"} · CHỈ DÀNH CHO HAI BÊN</div>
+                    <b>{isBuyer ? (order.seller_name || "Người bán CHỢGAME") : (order.buyer_name || "Người mua CHỢGAME")}</b>
+                    <p>Gmail: {isBuyer ? (order.seller_email || "Chưa cập nhật") : (order.buyer_email || "Chưa cập nhật")}</p>
+                    <p>Số điện thoại: {(isBuyer ? order.seller_phone : order.buyer_phone)
+                      ? <a href={"tel:"+(isBuyer ? order.seller_phone : order.buyer_phone)}>{isBuyer ? order.seller_phone : order.buyer_phone}</a>
+                      : "Chưa cập nhật"}</p>
+                    <p>Zalo: {(isBuyer ? order.seller_zalo_phone : order.buyer_zalo_phone)
+                      ? <a href={"https://zalo.me/"+String(isBuyer ? order.seller_zalo_phone : order.buyer_zalo_phone).replace(/[^0-9]/g,"")} target="_blank" rel="noreferrer">{isBuyer ? order.seller_zalo_phone : order.buyer_zalo_phone} · Mở Zalo</a>
+                      : "Chưa cập nhật"}</p>
+                  </div>}
+                  {!isBuyer && awaitingConfirm && !escrow?.seller_confirmed && <div className="seller-handover-alert">
+                    <b>ĐƠN ĐÃ THANH TOÁN · VUI LÒNG BÀN GIAO</b>
+                    <p>Người mua đã thanh toán và tiền đang được CHỢGAME giữ. Hãy liên hệ người mua theo thông tin ở trên, bàn giao đúng tài khoản game và chỉ xác nhận sau khi đã gửi đầy đủ thông tin.</p>
+                  </div>}
+                  {isBuyer && awaitingConfirm && !escrow?.buyer_confirmed && <div className="buyer-handover-alert">
+                    <b>ĐANG CHỜ NHẬN TÀI KHOẢN</b>
+                    <p>Liên hệ người bán theo số điện thoại/Zalo ở trên. Kiểm tra đăng nhập thành công, đổi mật khẩu và thông tin khôi phục trước khi xác nhận đã nhận.</p>
+                  </div>}
                   {order.credentials ? <div className="order-game-credentials">
                     <b>Thông tin đăng nhập game</b>
                     <p><span>Tên đăng nhập:</span> <strong>{order.credentials.login_name}</strong></p>
@@ -2553,7 +2575,7 @@ function App() {
       {selectedPurchaseProduct && (
         <div className="modal-back admin-product-modal-back" role="presentation">
           <section className="modal admin-product-modal purchase-detail-modal" role="dialog" aria-modal="true" aria-labelledby="purchase-detail-title">
-            <button type="button" className="modal-x" onClick={()=>setSelectedPurchaseProduct(null)} aria-label="Đóng chi tiết sản phẩm"><X/></button>
+            <button type="button" className="modal-x" onClick={()=>{setSelectedPurchaseProduct(null);setPurchasePolicyAgreed(false);}} aria-label="Đóng chi tiết sản phẩm"><X/></button>
             <div className="eyebrow">THÔNG TIN SẢN PHẨM · THANH TOÁN CHỢGAME</div>
             <h2 id="purchase-detail-title">{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</h2>
             {(() => {
@@ -2604,7 +2626,21 @@ function App() {
                 </div>
               </>;
             })()}
-            <div className="callout"><ShieldCheck size={17}/> Khi thanh toán, tiền được trừ từ ví khả dụng và giữ trong hệ thống. Người bán chỉ nhận tiền sau khi bàn giao được xác nhận và Admin quyết toán.</div>
+            <div className="purchase-policy-box">
+              <div className="eyebrow">CHÍNH SÁCH GIAO DỊCH CHỢGAME · ĐỌC TRƯỚC KHI THANH TOÁN</div>
+              <ul>
+                <li>Tiền được trừ từ ví khả dụng và giữ trong hệ thống; chưa chuyển ngay cho người bán.</li>
+                <li>Sau khi thanh toán, số điện thoại và Zalo người bán sẽ hiện trong mục Đơn hàng để hai bên liên hệ bàn giao.</li>
+                <li>Người bán phải bàn giao đúng tài khoản đã đăng. Người mua cần thử đăng nhập, đổi mật khẩu và cập nhật thông tin khôi phục.</li>
+                <li>Chỉ bấm “Xác nhận đã nhận tài khoản” khi đã đăng nhập thành công và nhận đủ thông tin. Người bán chỉ xác nhận sau khi đã bàn giao.</li>
+                <li>Không chuyển thêm tiền ngoài đơn, không cung cấp OTP/mã khôi phục cho người khác. Có tranh chấp, liên hệ CSKH CHỢGAME trước khi xác nhận.</li>
+                <li>Tiền chỉ được quyết toán cho người bán sau khi hai bên xác nhận và Admin xử lý.</li>
+              </ul>
+              <label className="purchase-policy-accept">
+                <input type="checkbox" checked={purchasePolicyAgreed} onChange={e=>setPurchasePolicyAgreed(e.target.checked)}/>
+                <span>Tôi đã đọc và đồng ý chính sách giao dịch, bàn giao và xác nhận của CHỢGAME.</span>
+              </label>
+            </div>
             {!user ? (
               <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để thanh toán</button>
             ) : (
@@ -2617,10 +2653,10 @@ function App() {
                 <button
                   type="button"
                   className="primary full"
-                  disabled={busy || selectedPurchaseProduct.seller_id === user.id || Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)}
+                  disabled={busy || !purchasePolicyAgreed || selectedPurchaseProduct.seller_id === user.id || Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)}
                   onClick={()=>createOrder(selectedPurchaseProduct)}
                 >
-                  {busy ? "Đang thanh toán..." : "Thanh toán bằng ví · " + money(selectedPurchaseProduct.price)}
+                  {busy ? "Đang thanh toán..." : !purchasePolicyAgreed ? "Đọc và đồng ý chính sách để thanh toán" : "Thanh toán bằng ví · " + money(selectedPurchaseProduct.price)}
                 </button>
                 {Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0) &&
                   <button type="button" className="wallet-topup-cta" onClick={async()=>{setSelectedPurchaseProduct(null);setTab("account");setAccountSection("wallet");await loadWallet(user);}}>
