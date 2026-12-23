@@ -33,7 +33,7 @@ const productImage = p =>
 // The product-images bucket is public, so resolve each stored path to its public URL.
 const productImageUrl = value => {
   if (!value) return "";
-  if (/^https?:\\/\\//i.test(value)) return value;
+  if (value.startsWith("http://") || value.startsWith("https://")) return value;
   if (!supabase) return "";
   const { data } = supabase.storage.from("product-images").getPublicUrl(value);
   return data?.publicUrl || "";
