@@ -727,6 +727,7 @@ function App() {
         setAccountSection("support");
         const { data } = await supabase.rpc("chogame_support_list_my_tickets");
         if (data) setSupportTickets(data);
+        setSupportConversationOpen(true);
       }
       await loadSupportMessages(item.reference_id);
       return;
@@ -765,6 +766,11 @@ function App() {
     if (type.startsWith("order_")) {
       if (!isAdminRoute) setTab("orders");
       else { setAdminSection("orders"); await loadAdminData(); }
+      return;
+    }
+    if (type.startsWith("transaction_")) {
+      if (!adminUser) setTab("orders");
+      else { setAdminSection("transactions"); await loadAdminData(); }
     }
   }
 
@@ -1174,7 +1180,7 @@ function App() {
       { section: "orders", label: "Đơn hàng", rows: adminData.orders, fields: ["order_code","game_name","buyer_name","buyer_email","seller_name","seller_email","status","transfer_content"] },
       { section: "deposits", label: "Phiếu nạp", rows: adminData.deposit_requests, fields: ["request_code","transfer_content","full_name","email","phone","status"] },
       { section: "withdrawals", label: "Phiếu rút", rows: adminData.withdrawal_requests, fields: ["request_code","full_name","email","phone","bank_name","bank_account","bank_holder","status"] },
-      { section: "support", label: "CSKH", rows: adminData.support_tickets, fields: ["ticket_code","subject","email","full_name","phone","last_message","status"] },
+      { section: "support", label: "CSKH", rows: adminData.support_tickets, fields: ["ticket_code","resolution_code","resolution_summary","subject","email","full_name","phone","last_message","status"] },
       { section: "transactions", label: "Giao dịch", rows: adminData.transactions, fields: ["payment_method","status","admin_note","order_id"] },
       { section: "wallet_ledger", label: "Sổ ví", rows: adminData.wallet_ledger, fields: ["entry_type","description","user_id","reference_id"] }
     ];
@@ -1184,8 +1190,8 @@ function App() {
         section: group.section,
         label: group.label,
         id: row.id || row.user_id || row.order_id || row.reference_id,
-        title: row.ticket_code || row.request_code || row.product_code || row.order_code || row.full_name || row.game_name || row.entry_type || row.payment_method || group.label,
-        detail: [row.full_name,row.email,row.phone,row.game_name,row.subject,row.description,row.status]
+        title: row.resolution_code || row.ticket_code || row.request_code || row.product_code || row.order_code || row.full_name || row.game_name || row.entry_type || row.payment_method || group.label,
+        detail: [row.full_name,row.email,row.phone,row.game_name,row.subject,row.description,row.resolution_summary,row.status]
           .filter(Boolean).join(" · "),
         row
       }))
@@ -1641,7 +1647,7 @@ function App() {
                     {supportTicketId ? <>
                       <div className="row-between"><div><div className="eyebrow">KIỂM TRA PHẢN ÁNH</div><h3>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.ticket_code || "Phiếu CSKH"}</h3><p>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.subject || ""}</p><small>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.full_name || "Thành viên"} · {adminData.support_tickets.find(t=>t.id===supportTicketId)?.email || ""} · {adminData.support_tickets.find(t=>t.id===supportTicketId)?.phone || ""}</small></div></div>
                       <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")}><small>{message.sender_role==="admin"?"Quản trị viên":"Thành viên"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p>{message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh minh họa phản ánh"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh đính kèm"}</span></a>}{message.attachment_path && !message.attachment_url && <small>Không tải được ảnh đính kèm.</small>}</div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
-                      {adminData.support_tickets.find(t=>t.id===supportTicketId)?.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ ĐÃ XỬ LÝ · ĐÃ LƯU</div><b>adminData.support_tickets.find(t=>t.id===supportTicketId)?.resolution_code}</b><p>adminData.support_tickets.find(t=>t.id===supportTicketId)?.resolution_summary</p><small>Thời gian xác nhận: {adminData.support_tickets.find(t=>t.id===supportTicketId)?.resolved_at ? new Date(adminData.support_tickets.find(t=>t.id===supportTicketId).resolved_at).toLocaleString("vi-VN") : ""}</small></div> : <>
+                      {adminData.support_tickets.find(t=>t.id===supportTicketId)?.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ ĐÃ XỬ LÝ · ĐÃ LƯU</div><b>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.resolution_code}</b><p>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.resolution_summary}</p><small>Thời gian xác nhận: {adminData.support_tickets.find(t=>t.id===supportTicketId)?.resolved_at ? new Date(adminData.support_tickets.find(t=>t.id===supportTicketId).resolved_at).toLocaleString("vi-VN") : ""}</small></div> : <>
                         <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Viết phản hồi trực tiếp cho thành viên..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi phản hồi</button></div>
                         <div className="support-resolve-box"><label>Nội dung kết quả xử lý cuối cùng<textarea rows="3" maxLength="4000" value={supportResolutionSummary} onChange={e=>setSupportResolutionSummary(e.target.value)} placeholder="Ghi rõ đã kiểm tra gì, hướng xử lý và kết quả cuối cùng..."/></label><button type="button" className="primary" disabled={supportLoading||supportResolutionSummary.trim().length<5} onClick={()=>adminResolveSupportTicket(adminData.support_tickets.find(t=>t.id===supportTicketId))}><CheckCheck size={16}/> Xác nhận đã xử lý & lưu hồ sơ</button><small>Sau khi xác nhận, hệ thống cấp mã CG-XULY-… và lưu vĩnh viễn vào danh sách để tra cứu.</small></div>
                       </>}
@@ -1888,6 +1894,38 @@ function App() {
           </section>
         )}
       </main>
+
+      {supportConversationOpen && supportTicketId && !isAdminRoute && (
+        <div className="modal-back support-conversation-back">
+          <section className="modal support-conversation-modal" role="dialog" aria-modal="true" aria-labelledby="support-conversation-title">
+            <button type="button" className="modal-x" onClick={()=>setSupportConversationOpen(false)} aria-label="Đóng hội thoại"><X/></button>
+            <div className="eyebrow">HỘI THOẠI CHĂM SÓC KHÁCH HÀNG</div>
+            <h2 id="support-conversation-title">{supportTickets.find(t=>t.id===supportTicketId)?.ticket_code || "Phiếu hỗ trợ"}</h2>
+            <p>{supportTickets.find(t=>t.id===supportTicketId)?.subject || ""}</p>
+            <div className="support-messages">
+              {supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="user"?"mine":"theirs")}>
+                <small>{message.sender_role==="user"?"Bạn":"Chăm sóc khách hàng"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
+                <p>{message.body}</p>
+                {message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh đính kèm"}/><span><ImageIcon size={14}/> {message.attachment_name || "Xem ảnh"}</span></a>}
+              </div>)}
+              {!supportMessages.length && <div className="empty">Chưa có nội dung trao đổi.</div>}
+            </div>
+            {supportTickets.find(t=>t.id===supportTicketId)?.status==="resolved" ? (
+              <div className="support-resolved-archive">
+                <div className="eyebrow">KẾT QUẢ ĐÃ ĐƯỢC XÁC NHẬN</div>
+                <b>{supportTickets.find(t=>t.id===supportTicketId)?.resolution_code}</b>
+                <p>{supportTickets.find(t=>t.id===supportTicketId)?.resolution_summary}</p>
+                <small>Hồ sơ đã lưu. Mã này có thể dùng để tra cứu lại với CSKH.</small>
+              </div>
+            ) : (
+              <div className="support-reply-box">
+                <textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Nhập thêm thông tin hoặc trả lời CSKH..."/>
+                <button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi tin nhắn</button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {depositModalOpen && depositTicket && (
         <div className="modal-back deposit-modal-back" role="presentation">
