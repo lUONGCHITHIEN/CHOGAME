@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_PRODUCT_AND_PAYMENT_STATUS_HISTORY_V23_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_PRODUCT_AND_PAYMENT_STATUS_HISTORY_V24_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -1924,6 +1924,7 @@ function App() {
                         {archive ? <div className="support-resolved-archive"><div className="eyebrow">{archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{archive.resolution_code}</b><p>{archive.outcome==="rejected"?(archive.rejection_reason||archive.resolution_summary):archive.resolution_summary}</p><small>{archive.outcome==="rejected"?"Từ chối lúc: ":"Xác nhận lúc: "}{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small></div>
                           : ticket?.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ ĐÃ XÁC NHẬN</div><b>{ticket.resolution_code}</b><p>{ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small></div>
                           : ticket?.status==="answered"&&ticket?.resolution_summary ? <div className="support-confirm-box"><div className="eyebrow">ĐANG CHỜ THÀNH VIÊN XÁC NHẬN</div><p>{ticket.resolution_summary}</p><small>Chưa lưu mã CG-XULY. Thành viên sẽ nhận thông báo và tự xác nhận nếu vấn đề đã được giải quyết.</small></div>
+                          : ticket?.status==="rejected" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ TỪ CHỐI</div><b>{ticket.resolution_code}</b><p>{ticket.rejection_reason || ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small></div>
                           : ticket?.status==="closed" ? <div className="callout">Phiếu đã đóng.</div>
                           : <>
                             <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Viết phản hồi trực tiếp cho thành viên..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi phản hồi</button></div>
