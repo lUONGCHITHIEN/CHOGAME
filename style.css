@@ -430,3 +430,11 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   .top-actions .switch-google-account span{display:none}
   .account-switch-google{width:100%;justify-content:center}
 }
+
+
+/* V29: clearly separated archive of fully completed product transactions */
+.completed-product-row{border-color:#6f5730;background:linear-gradient(110deg,#21180f,#18120f)}
+.completed-product-row .admin-product-summary .support-status.answered{background:#173827;color:#9ee1b3;border-color:#386c4a}
+.completed-product-detail-modal{width:min(920px,100%)}
+.completed-product-detail-modal .admin-product-detail-section p{margin:8px 0;color:#e0cebc;font-size:12px;overflow-wrap:anywhere}
+.completed-product-detail-modal .admin-product-detail-section code{font-size:10px;overflow-wrap:anywhere}
