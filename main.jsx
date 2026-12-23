@@ -2544,7 +2544,7 @@ function App() {
                 <small>Hồ sơ đã lưu. Mã này có thể dùng để tra cứu lại với CSKH.</small>
               </div>
             ) : (
-              {supportReplyComposer("Nhập thêm thông tin hoặc trả lời CSKH...", "Gửi tin nhắn")}
+              supportReplyComposer("Nhập thêm thông tin hoặc trả lời CSKH...", "Gửi tin nhắn")
             )}
           </section>
         </div>
