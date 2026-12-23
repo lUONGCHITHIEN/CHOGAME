@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_NOTIFICATION_FIX_PRODUCT_FULL_GALLERY_V26_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_NOTIFICATION_FIX_PRODUCT_FULL_GALLERY_V27_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -2376,14 +2376,24 @@ function App() {
             })()}
             <div className="callout"><ShieldCheck size={17}/> Khi thanh toán, tiền được trừ từ ví khả dụng và giữ trong hệ thống. Người bán chỉ nhận tiền sau khi bàn giao được xác nhận và Admin quyết toán.</div>
             {!user ? (
-              <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để mua</button>
-            ) : Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0) ? (
-              <>
-                <div className="callout">Ví chưa đủ số dư. Hãy nạp tiền bằng QR; Admin sẽ kiểm tra giao dịch thực nhận và xác nhận cộng vào ví trước khi bạn mua hàng.</div>
-                <button type="button" className="primary full" onClick={async()=>{setSelectedPurchaseProduct(null);setTab("account");setAccountSection("wallet");await loadWallet(user);}}>Đi đến Ví & nạp tiền</button>
-              </>
+              <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để thanh toán</button>
             ) : (
-              <button type="button" className="primary full" disabled={busy} onClick={()=>createOrder(selectedPurchaseProduct)}>{busy?"Đang thanh toán...":"Xác nhận thanh toán bằng ví · "+money(selectedPurchaseProduct.price)}</button>
+              <>
+                {Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0) &&
+                  <div className="callout">Số dư ví chưa đủ để thanh toán đơn này. Bạn cần nạp thêm {money(Number(selectedPurchaseProduct.price || 0) - Number(wallet.available_balance || 0))}. Sau khi chuyển khoản, chờ Admin đối soát và cộng tiền vào ví.</div>}
+                <button
+                  type="button"
+                  className="primary full"
+                  disabled={busy || Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)}
+                  onClick={()=>createOrder(selectedPurchaseProduct)}
+                >
+                  {busy ? "Đang thanh toán..." : "Thanh toán bằng ví · " + money(selectedPurchaseProduct.price)}
+                </button>
+                {Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0) &&
+                  <button type="button" className="wallet-topup-cta" onClick={async()=>{setSelectedPurchaseProduct(null);setTab("account");setAccountSection("wallet");await loadWallet(user);}}>
+                    <Wallet size={17}/> Nạp tiền vào ví để mua
+                  </button>}
+              </>
             )}
           </section>
         </div>
