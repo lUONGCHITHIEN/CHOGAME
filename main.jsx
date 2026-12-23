@@ -2445,7 +2445,7 @@ function App() {
                     </article>;
                   })}</div> : <div className="empty">Chưa phát sinh khoản phí phạt nào.</div>}
                 </div>
-              ) : : adminSection==="wallet_ledger" ? adminErrors.wallet_ledger ? <div className="empty">Không tải được sổ ví: {adminErrors.wallet_ledger}</div> : adminData.wallet_ledger.length ? <div className="admin-list">{adminData.wallet_ledger.map(row=><article className="order" key={row.id}><div><b>{row.entry_type} · {money(row.amount)}</b><p>{row.direction} · User: {row.user_id}</p><small>{row.description} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div> : <div className="empty">Sổ ví chưa có phát sinh.</div>
+              ) : adminSection==="wallet_ledger" ? adminErrors.wallet_ledger ? <div className="empty">Không tải được sổ ví: {adminErrors.wallet_ledger}</div> : adminData.wallet_ledger.length ? <div className="admin-list">{adminData.wallet_ledger.map(row=><article className="order" key={row.id}><div><b>{row.entry_type} · {money(row.amount)}</b><p>{row.direction} · User: {row.user_id}</p><small>{row.description} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div> : <div className="empty">Sổ ví chưa có phát sinh.</div>
               : null}
               <p className="muted">Danh sách yêu cầu rút tự làm mới mỗi 15 giây khi Admin đang mở. Chỉ đánh dấu đã chuyển sau khi ngân hàng/đối tác xác nhận giao dịch hoàn tất.</p>
             </>}
