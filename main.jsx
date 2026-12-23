@@ -1626,23 +1626,26 @@ function App() {
               : adminSection==="support" ? (
                 <div className="admin-support-layout">
                   <div className="support-ticket-list">
-                    <div className="row-between"><h3>Hộp thư chăm sóc khách hàng</h3><button type="button" onClick={loadAdminData}><RefreshCw size={15}/> Tải lại</button></div>
+                    <div className="row-between"><h3>Hộp thư & Hồ sơ xử lý</h3><button type="button" onClick={loadAdminData}><RefreshCw size={15}/> Tải lại</button></div>
+                    <p className="muted">Phiếu đang xử lý nằm phía trên; hồ sơ đã xác nhận được lưu bên dưới với mã CG-XULY riêng.</p>
                     {adminData.support_tickets.length ? adminData.support_tickets.map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(supportTicketId===ticket.id?"selected":"")} onClick={()=>loadSupportMessages(ticket.id)}>
-                      <div className="row-between"><b>{ticket.ticket_code}</b><span className={"support-status "+ticket.status}>{ticket.status==="open"?"Đang chờ":ticket.status==="answered"?"Đã phản hồi":"Đã đóng"}</span></div>
+                      <div className="row-between"><b>{ticket.ticket_code}</b><span className={"support-status "+ticket.status}>{ticket.status==="open"?"Mới gửi":ticket.status==="answered"?"Đã phản hồi":ticket.status==="resolved"?"ĐÃ XỬ LÝ":"Đã đóng"}</span></div>
                       <strong>{ticket.subject}</strong>
                       <small>{ticket.full_name || "Thành viên"} · {ticket.email || ticket.phone || ticket.user_id}</small>
                       <p>{ticket.last_message || "Chưa có tin nhắn"}</p>
+                      {ticket.resolution_code && <small className="support-resolution-code">Hồ sơ: {ticket.resolution_code}</small>}
                       {Number(ticket.unread_count)>0 && <span className="support-unread">{ticket.unread_count} tin mới</span>}
-                    </button>) : <div className="empty">Chưa có phiếu hỗ trợ nào.</div>}
+                    </button>) : <div className="empty">Chưa có phản ánh nào.</div>}
                   </div>
                   <div className="support-chat-panel">
                     {supportTicketId ? <>
-                      <div className="row-between"><div><div className="eyebrow">HỘI THOẠI CSKH</div><h3>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.ticket_code || "Phiếu hỗ trợ"}</h3><p>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.subject || ""}</p></div>
-                        <div className="admin-actions">{adminData.support_tickets.find(t=>t.id===supportTicketId)?.status!=="closed" && <button type="button" onClick={()=>adminCloseSupportTicket(adminData.support_tickets.find(t=>t.id===supportTicketId))}>Đóng phiếu</button>}</div>
-                      </div>
-                      <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")}><small>{message.sender_role==="admin"?"Quản trị viên":"Thành viên"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p></div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
-                      {adminData.support_tickets.find(t=>t.id===supportTicketId)?.status!=="closed" ? <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Nhập nội dung phản hồi cho thành viên..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi phản hồi</button></div> : <div className="callout">Phiếu này đã đóng. Không thể gửi thêm tin nhắn.</div>}
-                    </> : <div className="empty"><Headphones size={30}/><h3>Chọn một yêu cầu hỗ trợ</h3><p>Danh sách bên trái hiển thị mã phiếu, người gửi và tin nhắn mới nhất.</p></div>}
+                      <div className="row-between"><div><div className="eyebrow">KIỂM TRA PHẢN ÁNH</div><h3>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.ticket_code || "Phiếu CSKH"}</h3><p>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.subject || ""}</p><small>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.full_name || "Thành viên"} · {adminData.support_tickets.find(t=>t.id===supportTicketId)?.email || ""} · {adminData.support_tickets.find(t=>t.id===supportTicketId)?.phone || ""}</small></div></div>
+                      <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")}><small>{message.sender_role==="admin"?"Quản trị viên":"Thành viên"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p>{message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh minh họa phản ánh"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh đính kèm"}</span></a>}{message.attachment_path && !message.attachment_url && <small>Không tải được ảnh đính kèm.</small>}</div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
+                      {adminData.support_tickets.find(t=>t.id===supportTicketId)?.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ ĐÃ XỬ LÝ · ĐÃ LƯU</div><b>adminData.support_tickets.find(t=>t.id===supportTicketId)?.resolution_code}</b><p>adminData.support_tickets.find(t=>t.id===supportTicketId)?.resolution_summary</p><small>Thời gian xác nhận: {adminData.support_tickets.find(t=>t.id===supportTicketId)?.resolved_at ? new Date(adminData.support_tickets.find(t=>t.id===supportTicketId).resolved_at).toLocaleString("vi-VN") : ""}</small></div> : <>
+                        <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Viết phản hồi trực tiếp cho thành viên..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi phản hồi</button></div>
+                        <div className="support-resolve-box"><label>Nội dung kết quả xử lý cuối cùng<textarea rows="3" maxLength="4000" value={supportResolutionSummary} onChange={e=>setSupportResolutionSummary(e.target.value)} placeholder="Ghi rõ đã kiểm tra gì, hướng xử lý và kết quả cuối cùng..."/></label><button type="button" className="primary" disabled={supportLoading||supportResolutionSummary.trim().length<5} onClick={()=>adminResolveSupportTicket(adminData.support_tickets.find(t=>t.id===supportTicketId))}><CheckCheck size={16}/> Xác nhận đã xử lý & lưu hồ sơ</button><small>Sau khi xác nhận, hệ thống cấp mã CG-XULY-… và lưu vĩnh viễn vào danh sách để tra cứu.</small></div>
+                      </>}
+                    </> : <div className="empty"><Headphones size={30}/><h3>Chọn một phản ánh</h3><p>Xem nội dung, ảnh đính kèm, trao đổi với thành viên và lưu kết quả xử lý.</p></div>}
                   </div>
                 </div>
               ) : adminSection==="withdrawals" ? adminErrors.withdrawal_requests ? <div className="empty">Không tải được yêu cầu rút: {adminErrors.withdrawal_requests}</div> : adminData.withdrawal_requests.length ? <div className="admin-list">{adminData.withdrawal_requests.map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT · CHỜ CHUYỂN":row.status==="paid"?"ĐÃ CHUYỂN TIỀN":"ĐÃ TỪ CHỐI"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Ngân hàng: {row.bank_name} · STK: {row.bank_account}</small><small style={{display:"block"}}>Chủ tài khoản: {row.bank_holder} · Zalo: {row.zalo_phone||"Chưa có"}</small><small style={{display:"block"}}>Gửi lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Duyệt lúc: {row.approved_at?new Date(row.approved_at).toLocaleString("vi-VN"):"Chưa duyệt"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã giao dịch chuyển: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {row.admin_note}</small>}</div>{row.status==="pending"&&<div className="admin-actions"><button className="primary" onClick={()=>adminApproveWithdrawal(row)}>Duyệt yêu cầu</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}{row.status==="approved"&&<div className="admin-actions"><button className="primary" onClick={()=>adminCompleteWithdrawal(row)}>Xác nhận đã chuyển tiền</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}</article>)}</div> : <div className="empty">Chưa có yêu cầu rút tiền nào.</div>
@@ -1672,32 +1675,20 @@ function App() {
                 </div>
                 {accountSection === "support" ? (
                   <div className="account-panel support-user-layout">
-                    <div className="wallet-panel">
+                    <div className="wallet-panel support-submit-panel">
                       <div className="eyebrow">CHĂM SÓC KHÁCH HÀNG · CHỢGAME</div>
-                      <h3>Gửi yêu cầu hỗ trợ</h3>
-                      <p>Gửi thắc mắc về tài khoản, đơn hàng, nạp/rút hoặc giao dịch. Quản trị viên sẽ phản hồi ngay trong hội thoại này.</p>
+                      <h3>Gửi phản ánh / Yêu cầu hỗ trợ</h3>
+                      <p>Nhập rõ vấn đề bạn gặp. Có thể đính kèm ảnh chụp màn hình để Admin kiểm tra nhanh hơn.</p>
                       <form className="listing-form" onSubmit={createSupportTicket}>
-                        <label>Tiêu đề<input maxLength="120" required minLength="4" value={supportSubject} onChange={e=>setSupportSubject(e.target.value)} placeholder="Ví dụ: Tôi cần hỗ trợ đơn hàng CG-MDH..."/></label>
-                        <label>Nội dung<textarea rows="4" maxLength="4000" required value={supportNewMessage} onChange={e=>setSupportNewMessage(e.target.value)} placeholder="Mô tả rõ vấn đề bạn đang gặp..."/></label>
-                        <button className="primary" disabled={supportLoading||!supportSubject.trim()||!supportNewMessage.trim()}><Send size={16}/> {supportLoading?"Đang gửi...":"Gửi yêu cầu CSKH"}</button>
+                        <label>Tiêu đề<input maxLength="120" required minLength="4" value={supportSubject} onChange={e=>setSupportSubject(e.target.value)} placeholder="Ví dụ: Cần hỗ trợ đơn hàng CG-MDH..."/></label>
+                        <label>Nội dung phản ánh<textarea rows="6" maxLength="4000" required value={supportNewMessage} onChange={e=>setSupportNewMessage(e.target.value)} placeholder="Mô tả chi tiết vấn đề, mã đơn hoặc mã giao dịch liên quan..."/></label>
+                        <label className="support-file-label"><span><Paperclip size={16}/> Ảnh minh họa (không bắt buộc)</span><input key={supportAttachment?.name || "no-support-file"} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setSupportAttachment(e.target.files?.[0] || null)}/></label>
+                        {supportAttachment && <div className="support-file-selected"><ImageIcon size={16}/><span>{supportAttachment.name}</span><small>{(supportAttachment.size/1024/1024).toFixed(2)} MB</small><button type="button" onClick={()=>setSupportAttachment(null)}>Bỏ ảnh</button></div>}
+                        <small className="muted">Chỉ nhận ảnh JPG, PNG, WEBP · tối đa 5 MB. Ảnh chỉ người gửi và quản trị viên được xem.</small>
+                        <div className="callout"><ShieldCheck size={17}/> Nội dung và ảnh sẽ được lưu thành phiếu có mã riêng. Quản trị viên xem xét và trả lời trực tiếp. Khi cần kiểm tra phản hồi, mở chuông thông báo ở phía trên.</div>
+                        <button className="primary" disabled={supportLoading||!supportSubject.trim()||!supportNewMessage.trim()}><Send size={16}/> {supportLoading?"Đang lưu phản ánh...":"Gửi và lưu nội dung phản ánh"}</button>
                       </form>
-                    </div>
-                    <div className="support-user-grid">
-                      <div className="support-ticket-list">
-                        <div className="row-between"><h3>Phiếu hỗ trợ của tôi</h3><button type="button" onClick={loadMySupportTickets}><RefreshCw size={15}/> Tải lại</button></div>
-                        {supportLoading ? <div className="empty">Đang tải...</div> : supportTickets.length ? supportTickets.map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(supportTicketId===ticket.id?"selected":"")} onClick={()=>loadSupportMessages(ticket.id)}>
-                          <div className="row-between"><b>{ticket.ticket_code}</b><span className={"support-status "+ticket.status}>{ticket.status==="open"?"Đang chờ":ticket.status==="answered"?"Có phản hồi":"Đã đóng"}</span></div>
-                          <strong>{ticket.subject}</strong><p>{ticket.last_message}</p>
-                          {Number(ticket.unread_count)>0 && <span className="support-unread">{ticket.unread_count} phản hồi mới</span>}
-                        </button>) : <div className="empty">Bạn chưa gửi yêu cầu hỗ trợ nào.</div>}
-                      </div>
-                      <div className="support-chat-panel">
-                        {supportTicketId && supportTickets.some(t=>t.id===supportTicketId) ? <>
-                          <div className="row-between"><div><div className="eyebrow">HỘI THOẠI CỦA BẠN</div><h3>{supportTickets.find(t=>t.id===supportTicketId)?.ticket_code}</h3><p>{supportTickets.find(t=>t.id===supportTicketId)?.subject}</p></div><button type="button" onClick={()=>setSupportTicketId(null)}>Đóng hội thoại</button></div>
-                          <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="user"?"mine":"theirs")}><small>{message.sender_role==="user"?"Bạn":"Chăm sóc khách hàng"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p></div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
-                          {supportTickets.find(t=>t.id===supportTicketId)?.status!=="closed" ? <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Nhập câu trả lời hoặc bổ sung thông tin..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi tin nhắn</button></div> : <div className="callout">Phiếu đã đóng. Muốn trao đổi tiếp, vui lòng tạo phiếu hỗ trợ mới.</div>}
-                        </> : <div className="empty"><MessageCircle size={30}/><h3>Chọn một phiếu hỗ trợ</h3><p>Tin nhắn qua đây chỉ hiển thị giữa bạn và quản trị viên.</p></div>}
-                      </div>
+                      {supportTickets.length>0 && <div className="support-last-ticket"><b>Phản ánh gần nhất:</b> {supportTickets[0].ticket_code} · {supportTickets[0].status==="resolved"?"Đã xử lý":supportTickets[0].status==="answered"?"Đã có phản hồi":"Đang chờ xử lý"} {supportTickets[0].resolution_code && <small>Mã hồ sơ: {supportTickets[0].resolution_code}</small>}</div>}
                     </div>
                   </div>
                 ) : accountSection === "listings" ? (
