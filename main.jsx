@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_NOTIFICATION_CHANNEL_SEPARATION_V22_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_PRODUCT_AND_PAYMENT_STATUS_HISTORY_V23_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -1849,7 +1849,7 @@ function App() {
                   <div className="admin-product-preview">{imageList[0] ? <img src={imageList[0]} alt="Ảnh sản phẩm" /> : <div className="admin-product-no-image"><ImageIcon size={20}/><small>Chưa có ảnh</small></div>}</div>
                   <div className="admin-product-summary">
                     <b>{row.product_code||row.id} · {row.game_name||"Chưa có tên game"}</b>
-                    <p>{money(row.price)} · <span className={"support-status "+(row.status==="pending"?"open":row.status==="approved"?"answered":"closed")}>{row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="sold"?"ĐÃ BÁN":row.status}</span></p>
+                    <p>{money(row.price)} · <span className={"support-status "+(row.status==="pending"?"open":row.status==="approved"?"answered":"closed")}>{row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="sold"?"ĐÃ BÁN":row.status==="removed"?"ĐÃ XÓA":row.status==="hidden"?"ĐÃ ẨN":row.status}</span></p>
                     <small>Người đăng: {seller?.full_name||"Chưa cập nhật"} · {seller?.email||row.seller_id}</small>
                     <small>{imageList.length} ảnh · Đăng lúc {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):"Không rõ"}</small>
                     <p className="admin-product-description">{row.description||"Chưa có mô tả"}</p>
@@ -2290,19 +2290,27 @@ function App() {
                   {row.status==="pending" ? <>
                     <button type="button" className="primary" onClick={async()=>{
                       if(!window.confirm("Bạn đã kiểm tra nội dung và ảnh của "+(row.product_code||"tin đăng")+"? Xác nhận duyệt sản phẩm này?"))return;
-                      const {error}=await supabase.from("products").update({status:"approved",rejection_reason:null}).eq("id",row.id);
+                      const {error}=await supabase.rpc("chogame_admin_moderate_product",{p_product_id:row.id,p_decision:"approved",p_reason:null});
                       if(error){setNotice("Duyệt sản phẩm thất bại: "+error.message);return;}
-                      setSelectedAdminProduct(null);setNotice("Đã duyệt sản phẩm "+(row.product_code||"")+" thành công.");await loadAdminData();await loadProducts();
+                      setSelectedAdminProduct(null);setNotice("Đã duyệt sản phẩm "+(row.product_code||"")+" và lưu lịch sử xác nhận.");await loadAdminData();await loadProducts();
                     }}><CheckCheck size={16}/> Duyệt sản phẩm</button>
                     <button type="button" onClick={async()=>{
                       const reason=window.prompt("Nhập lý do từ chối sản phẩm:");
                       if(reason===null)return;
                       if(!reason.trim()){setNotice("Cần nhập lý do từ chối.");return;}
-                      const {error}=await supabase.from("products").update({status:"rejected",rejection_reason:reason.trim()}).eq("id",row.id);
+                      const {error}=await supabase.rpc("chogame_admin_moderate_product",{p_product_id:row.id,p_decision:"rejected",p_reason:reason.trim()});
                       if(error){setNotice("Từ chối sản phẩm thất bại: "+error.message);return;}
-                      setSelectedAdminProduct(null);setNotice("Đã từ chối tin đăng và gửi lý do cho người bán.");await loadAdminData();await loadProducts();
+                      setSelectedAdminProduct(null);setNotice("Đã lưu tin vào lịch sử từ chối và gửi lý do cho người bán.");await loadAdminData();await loadProducts();
                     }}><X size={16}/> Từ chối · Nhập lý do</button>
-                  </> : <div className="callout">Tin đăng đã ở trạng thái <b>{row.status}</b>. Chỉ tin đang chờ duyệt mới có thể duyệt hoặc từ chối tại đây.</div>}
+                  </> : <div className="callout">Tin đăng đang ở trạng thái <b>{row.status==="approved"?"Đã duyệt":row.status==="rejected"?"Đã từ chối":row.status==="removed"?"Đã xóa":row.status}</b>. Lịch sử vẫn được giữ để tra cứu.</div>}
+                  {row.status!=="sold" && row.status!=="removed" && <button type="button" className="danger" onClick={async()=>{
+                    const reason=window.prompt("Nhập lý do vi phạm và xóa tin khỏi sàn:");
+                    if(reason===null)return;
+                    if(reason.trim().length<5){setNotice("Lý do xóa cần ít nhất 5 ký tự.");return;}
+                    const {error}=await supabase.rpc("chogame_admin_remove_product",{p_product_id:row.id,p_reason:reason.trim()});
+                    if(error){setNotice("Không xóa được tin: "+error.message);return;}
+                    setSelectedAdminProduct(null);setNotice("Đã xóa tin khỏi sàn, gửi lý do cho người bán và lưu nhật ký kiểm duyệt.");await loadAdminData();await loadProducts();
+                  }}><X size={16}/> Xóa vi phạm · Nhập lý do</button>}
                 </div>
               </>;
             })()}
