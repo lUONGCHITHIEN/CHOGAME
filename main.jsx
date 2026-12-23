@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_COMPLETED_PRODUCTS_ARCHIVE_V29_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_SECURE_GAME_CREDENTIALS_ARCHIVE_V30_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -60,6 +60,9 @@ function App() {
     game: "",
     description: "",
     price: "",
+    loginName: "",
+    loginPassword: "",
+    deliveryNote: "",
     images: []
   });
 
@@ -258,11 +261,19 @@ function App() {
     const rows = await Promise.all(orderRows.map(async order => {
       const { data: product } = await supabase.from("products")
         .select("game_name,price,product_code").eq("id", order.product_id).maybeSingle();
+      let credentials = null;
+      if (order.product_id) {
+        const { data: credentialRows, error: credentialError } = await supabase.rpc("chogame_get_product_credentials", {
+          p_product_id: order.product_id
+        });
+        if (!credentialError && credentialRows?.length) credentials = credentialRows[0];
+      }
       return {
         ...order,
         code: order.order_code,
         product: product || { game_name: "Sản phẩm", price: order.amount },
-        escrow: escrowByOrder[order.id] || null
+        escrow: escrowByOrder[order.id] || null,
+        credentials
       };
     }));
     setOrders(rows);
@@ -527,9 +538,11 @@ function App() {
     if (
       !form.game.trim() ||
       !form.description.trim() ||
+      !form.loginName.trim() ||
+      !form.loginPassword ||
       Number(form.price) < 1000
     ) {
-      setNotice("Vui lòng nhập đủ tên game, mô tả và giá hợp lệ.");
+      setNotice("Vui lòng nhập đủ tên game, mô tả, tên đăng nhập game, mật khẩu và giá hợp lệ.");
       return;
     }
 
@@ -601,13 +614,24 @@ function App() {
       const { data: createdProduct, error } = await supabase
         .from("products")
         .insert(payload)
-        .select("product_code")
+        .select("id,product_code")
         .single();
 
       if (error) throw new Error("Gửi sản phẩm lỗi: " + error.message);
 
+      const { error: credentialsError } = await supabase.rpc("chogame_set_product_credentials", {
+        p_product_id: createdProduct.id,
+        p_login_name: form.loginName.trim(),
+        p_login_password: form.loginPassword,
+        p_delivery_note: form.deliveryNote.trim() || null
+      });
+      if (credentialsError) {
+        await supabase.rpc("chogame_seller_delete_product", { p_product_id: createdProduct.id }).catch(() => {});
+        throw new Error("Không lưu được tên đăng nhập/mật khẩu an toàn: " + credentialsError.message);
+      }
+
       setNotice(
-        `Đã gửi ${createdProduct?.product_code || "sản phẩm"}. Sản phẩm đang chờ quản trị viên duyệt.`
+        `Đã gửi ${createdProduct?.product_code || "sản phẩm"} cùng thông tin đăng nhập bảo mật. Sản phẩm đang chờ quản trị viên duyệt.`
       );
 
       setShowPolicy(false);
@@ -615,6 +639,9 @@ function App() {
         game: "",
         description: "",
         price: "",
+        loginName: "",
+        loginPassword: "",
+        deliveryNote: "",
         images: []
       });
       setAgreed(false);
@@ -707,6 +734,45 @@ function App() {
     await Promise.all([loadMyProducts(), loadProducts()]);
   }
 
+  async function openEditProduct(item) {
+    if (!supabase || !item?.id) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc("chogame_get_product_credentials", { p_product_id: item.id });
+    setBusy(false);
+    if (error) {
+      setNotice("Không tải được thông tin đăng nhập của sản phẩm: " + error.message);
+      return;
+    }
+    const credentials = data?.[0] || {};
+    setEditingProduct({
+      ...item,
+      price: String(item.price),
+      login_name: credentials.login_name || "",
+      login_password: credentials.login_password || "",
+      delivery_note: credentials.delivery_note || ""
+    });
+  }
+
+  async function openAdminProduct(item) {
+    if (!supabase || !item?.id) return;
+    setSelectedAdminProduct({ ...item, credentialsLoading: true });
+    const { data, error } = await supabase.rpc("chogame_get_product_credentials", { p_product_id: item.id });
+    setSelectedAdminProduct(current => current?.id === item.id
+      ? { ...current, credentials: data?.[0] || null, credentialsLoading: false }
+      : current);
+    if (error) setNotice("Không tải được thông tin đăng nhập để kiểm duyệt: " + error.message);
+  }
+
+  async function openCompletedProduct(item) {
+    if (!supabase || !item?.product_id) return;
+    setSelectedCompletedProduct({ ...item, credentialsLoading: true });
+    const { data, error } = await supabase.rpc("chogame_get_product_credentials", { p_product_id: item.product_id });
+    setSelectedCompletedProduct(current => current?.order_id === item.order_id
+      ? { ...current, credentials: data?.[0] || null, credentialsLoading: false }
+      : current);
+    if (error) setNotice("Không tải được thông tin đăng nhập trong kho hoàn tất: " + error.message);
+  }
+
   async function saveProductEdit() {
     if (!supabase || !user || !editingProduct) return;
     const price = Number(editingProduct.price);
@@ -719,7 +785,15 @@ function App() {
       p_price: price
     });
     setBusy(false);
-    if (error) { setNotice("Không sửa được sản phẩm: " + error.message); return; }
+    if (error) { setNotice("Không sửa được sản phẩm: " + error.message); setBusy(false); return; }
+    const { error: credentialsError } = await supabase.rpc("chogame_set_product_credentials", {
+      p_product_id: editingProduct.id,
+      p_login_name: (editingProduct.login_name || "").trim(),
+      p_login_password: editingProduct.login_password || "",
+      p_delivery_note: (editingProduct.delivery_note || "").trim() || null
+    });
+    setBusy(false);
+    if (credentialsError) { setNotice("Đã cập nhật mô tả nhưng chưa lưu được thông tin đăng nhập: " + credentialsError.message); return; }
     setEditingProduct(null);
     setNotice("Đã cập nhật. Sản phẩm chuyển về trạng thái chờ duyệt.");
     await Promise.all([loadMyProducts(), loadProducts()]);
@@ -780,7 +854,7 @@ function App() {
         setAdminStatusFilter("pending");
         const refreshed = await loadAdminData();
         const product = (refreshed?.products || []).find(row => row.id === item.reference_id);
-        if (product) setSelectedAdminProduct(product);
+        if (product) await openAdminProduct(product);
         else setNotice("Không tìm thấy tin đăng trong dữ liệu mới tải. Hãy bấm Tải lại trong mục Sản phẩm.");
         return;
       }
@@ -1769,6 +1843,23 @@ function App() {
                 />
               </label>
 
+              <div className="listing-credentials-box">
+                <div className="eyebrow">THÔNG TIN ĐĂNG NHẬP GAME · BẢO MẬT</div>
+                <label>
+                  Tên đăng nhập game *
+                  <input required maxLength="500" value={form.loginName} onChange={e=>update("loginName",e.target.value)} placeholder="Email / Số điện thoại / Tên tài khoản game"/>
+                </label>
+                <label>
+                  Mật khẩu game *
+                  <input required type="password" maxLength="1000" value={form.loginPassword} onChange={e=>update("loginPassword",e.target.value)} placeholder="Nhập mật khẩu đăng nhập game"/>
+                </label>
+                <label>
+                  Ghi chú bàn giao (nếu có)
+                  <textarea maxLength="2000" rows="2" value={form.deliveryNote} onChange={e=>update("deliveryNote",e.target.value)} placeholder="Ví dụ: server, máy chủ, lưu ý khi đăng nhập..."/>
+                </label>
+                <small>Thông tin này được lưu riêng, không xuất hiện trên gian hàng công khai. Chỉ người bán, Admin và người mua sau khi thanh toán mới được xem.</small>
+              </div>
+
               <label>
                 Mô tả sản phẩm *
                 <textarea
@@ -1799,8 +1890,7 @@ function App() {
 
               <div className="callout">
                 <ShieldCheck size={19} />
-                Không đưa mật khẩu, OTP, số điện thoại hoặc Zalo
-                vào ảnh/mô tả công khai.
+                Không ghi mật khẩu, OTP, mã khôi phục hoặc thông tin đăng nhập trong ảnh/mô tả công khai. Mật khẩu bàn giao phải nhập ở ô bảo mật phía trên.
               </div>
 
               <button className="primary full" type="submit">
@@ -1827,6 +1917,13 @@ function App() {
                   {order.transfer_content && <small style={{display:"block"}}>Thông tin đơn: {order.transfer_content}</small>}
                   <small>Trạng thái: {order.status}{escrow ? " · Tiền giữ: "+escrow.status : ""}</small>
                   {escrow && <small style={{display:"block"}}>Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}
+                  {order.credentials ? <div className="order-game-credentials">
+                    <b>Thông tin đăng nhập game</b>
+                    <p><span>Tên đăng nhập:</span> <strong>{order.credentials.login_name}</strong></p>
+                    <p><span>Mật khẩu:</span> <strong>{order.credentials.login_password}</strong></p>
+                    {order.credentials.delivery_note && <p><span>Ghi chú:</span> {order.credentials.delivery_note}</p>}
+                    <small>Thông tin riêng của đơn hàng · Chỉ người mua và người bán trong giao dịch này được xem.</small>
+                  </div> : order.status !== "cancelled" && <small className="muted" style={{display:"block"}}>Người bán chưa bổ sung thông tin đăng nhập game cho sản phẩm này.</small>}
                 </div>
                 {awaitingConfirm ? <button className="primary" disabled={walletBusy || alreadyConfirmed} onClick={()=>confirmOrderHandover(order)}>{alreadyConfirmed?"Đã xác nhận":isBuyer?"Xác nhận đã nhận tài khoản":"Xác nhận đã bàn giao"}</button> : <span className="pending">{escrow?.status || order.status}</span>}
               </article>;
@@ -1945,7 +2042,7 @@ function App() {
                       <small>Người mua: {row.buyer_name||row.buyer_email||"Chưa cập nhật"} · Người bán: {row.seller_name||row.seller_email||"Chưa cập nhật"}</small>
                       <small>{imageList.length} ảnh đã lưu trong hồ sơ giao dịch</small>
                     </div>
-                    <div className="admin-actions"><button type="button" className="primary" onClick={()=>setSelectedCompletedProduct(row)}><Eye size={15}/> Xem hồ sơ hoàn tất</button></div>
+                    <div className="admin-actions"><button type="button" className="primary" onClick={()=>openCompletedProduct(row)}><Eye size={15}/> Xem hồ sơ hoàn tất</button></div>
                   </article>;
 
                   const seller=adminData.profiles.find(person=>person.user_id===row.seller_id);
@@ -1959,7 +2056,7 @@ function App() {
                       <p className="admin-product-description">{row.description||"Chưa có mô tả"}</p>
                     </div>
                     <div className="admin-actions">
-                      <button type="button" className="primary" onClick={()=>setSelectedAdminProduct(row)}><Eye size={15}/> Xem chi tiết</button>
+                      <button type="button" className="primary" onClick={()=>openAdminProduct(row)}><Eye size={15}/> Xem chi tiết</button>
                       {row.status==="pending" ? <span className="muted">Chờ kiểm duyệt</span> : null}
                     </div>
                   </article>;
@@ -2129,6 +2226,13 @@ function App() {
                       <label>Tên game<input required maxLength="100" value={editingProduct.game_name} onChange={e=>setEditingProduct({...editingProduct,game_name:e.target.value})}/></label>
                       <label>Mô tả<textarea required minLength="10" maxLength="5000" value={editingProduct.description} onChange={e=>setEditingProduct({...editingProduct,description:e.target.value})}/></label>
                       <label>Giá (VNĐ)<input required type="number" min="1" step="1" value={editingProduct.price} onChange={e=>setEditingProduct({...editingProduct,price:e.target.value})}/></label>
+                      <div className="listing-credentials-box">
+                        <div className="eyebrow">THÔNG TIN ĐĂNG NHẬP GAME · RIÊNG TƯ</div>
+                        <label>Tên đăng nhập game<input required maxLength="500" value={editingProduct.login_name || ""} onChange={e=>setEditingProduct({...editingProduct,login_name:e.target.value})}/></label>
+                        <label>Mật khẩu game<input required type="password" maxLength="1000" value={editingProduct.login_password || ""} onChange={e=>setEditingProduct({...editingProduct,login_password:e.target.value})}/></label>
+                        <label>Ghi chú bàn giao<textarea rows="2" maxLength="2000" value={editingProduct.delivery_note || ""} onChange={e=>setEditingProduct({...editingProduct,delivery_note:e.target.value})}/></label>
+                        <small>Thông tin này không công khai. Người mua chỉ xem được sau khi đã thanh toán đơn.</small>
+                      </div>
                       <p className="muted">Khi sửa, tin sẽ chuyển về chờ duyệt để quản trị viên kiểm tra lại.</p>
                       <button className="primary" disabled={busy}>{busy?"Đang lưu...":"Lưu thay đổi"}</button>
                     </form>}
@@ -2138,7 +2242,7 @@ function App() {
                       <button type="button" className={myProductsFilter==="sold"?"active":""} onClick={()=>setMyProductsFilter("sold")}>Đã bán · {myProducts.filter(item=>item.status==="sold").length}</button>
                     </div>
                     {myProductsLoading ? <div className="empty">Đang tải sản phẩm...</div> : myProducts.filter(item=>item.status===myProductsFilter).length ? myProducts.filter(item=>item.status===myProductsFilter).map(item => (
-                      <article className="order" key={item.id}><div><b>{item.product_code || item.id} · {item.game_name}</b><p>{money(item.price)} · Trạng thái: {item.status==="approved"?"Đã duyệt":item.status==="pending"?"Chờ duyệt":"Đã bán"}</p></div><div className="admin-actions">{item.status!=="sold"&&<><button type="button" onClick={() => setEditingProduct({...item,price:String(item.price)})}><Pencil size={15}/> Sửa</button><button type="button" onClick={() => deleteMyProduct(item)}><X size={15}/> Xóa tin</button></>}</div></article>
+                      <article className="order" key={item.id}><div><b>{item.product_code || item.id} · {item.game_name}</b><p>{money(item.price)} · Trạng thái: {item.status==="approved"?"Đã duyệt":item.status==="pending"?"Chờ duyệt":"Đã bán"}</p></div><div className="admin-actions">{item.status!=="sold"&&<><button type="button" onClick={() => openEditProduct(item)}><Pencil size={15}/> Sửa</button><button type="button" onClick={() => deleteMyProduct(item)}><X size={15}/> Xóa tin</button></>}</div></article>
                     )) : <div className="empty">{myProductsFilter==="approved"?"Chưa có sản phẩm nào được duyệt.":myProductsFilter==="pending"?"Không có tin nào đang chờ duyệt.":"Chưa có sản phẩm nào đã bán."}</div>}
                   </div>
                 ) : accountSection === "wallet" ? (
@@ -2464,6 +2568,14 @@ function App() {
               </div>
             </div>
             <div className="admin-product-detail-section">
+              <h3>Thông tin đăng nhập game bàn giao</h3>
+              {selectedCompletedProduct.credentialsLoading ? <p>Đang tải thông tin đăng nhập bảo mật...</p> : selectedCompletedProduct.credentials ? <div className="admin-product-seller">
+                <p><b>Tên đăng nhập:</b> {selectedCompletedProduct.credentials.login_name}</p>
+                <p><b>Mật khẩu:</b> {selectedCompletedProduct.credentials.login_password}</p>
+                <p><b>Ghi chú:</b> {selectedCompletedProduct.credentials.delivery_note || "Không có"}</p>
+              </div> : <p>Hồ sơ cũ chưa có dữ liệu đăng nhập được lưu riêng.</p>}
+            </div>
+            <div className="admin-product-detail-section">
               <h3>Thông tin người mua</h3>
               <div className="admin-product-seller">
                 <p><b>Họ tên:</b> {selectedCompletedProduct.buyer_name || "Chưa cập nhật"}</p>
@@ -2515,6 +2627,14 @@ function App() {
                 <div className="admin-product-detail-section">
                   <h3>Nội dung người bán cung cấp</h3>
                   <div className="admin-product-full-description">{row.description||"Người bán chưa nhập mô tả."}</div>
+                </div>
+                <div className="admin-product-detail-section">
+                  <h3>Thông tin đăng nhập game (nội bộ Admin)</h3>
+                  {row.credentialsLoading ? <p>Đang tải thông tin đăng nhập bảo mật...</p> : row.credentials ? <div className="admin-product-seller">
+                    <p><b>Tên đăng nhập:</b> {row.credentials.login_name}</p>
+                    <p><b>Mật khẩu:</b> {row.credentials.login_password}</p>
+                    <p><b>Ghi chú:</b> {row.credentials.delivery_note || "Không có"}</p>
+                  </div> : <p>Chưa có thông tin đăng nhập riêng cho sản phẩm này.</p>}
                 </div>
                 <div className="admin-product-detail-section">
                   <h3>Ảnh sản phẩm ({imageList.length})</h3>
