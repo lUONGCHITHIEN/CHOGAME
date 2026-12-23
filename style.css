@@ -303,3 +303,49 @@
  .admin-product-seller{grid-template-columns:1fr}
  .admin-product-image-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Admin workflow: pending work separated from confirmed and rejected history. */
+.admin-status-tabs{
+  display:flex;gap:8px;flex-wrap:wrap;align-items:center;
+  margin:14px 0 18px;padding:9px;
+  border:1px solid #4b3428;border-radius:12px;background:#17110e;
+}
+.admin-status-tabs button{
+  display:flex;align-items:center;gap:8px;
+  min-height:38px;padding:8px 12px;border:1px solid #59402f;border-radius:9px;
+  background:#211711;color:#d7c3ad;font-size:11px;font-weight:700;cursor:pointer;
+}
+.admin-status-tabs button:hover{border-color:#aa7b45;color:#fff0d6}
+.admin-status-tabs button.active{border-color:#d6a65e;background:#49311d;color:#ffdfab;box-shadow:inset 0 0 0 1px #8f6338}
+.admin-status-tabs button span{
+  display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;
+  border-radius:20px;background:#38291e;color:#e9c68f;font-size:10px;
+}
+.admin-status-tabs button.active span{background:#ad7738;color:#160f0b}
+.my-product-status-tabs{
+  display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px;
+}
+.my-product-status-tabs button{
+  padding:9px 13px;border:1px solid #5a402e;border-radius:9px;
+  background:#1c1410;color:#d9c5ae;font-size:11px;font-weight:700;cursor:pointer;
+}
+.my-product-status-tabs button.active{
+  background:#4b321e;color:#ffe0ae;border-color:#c08b4c;
+}
+.my-product-status-tabs button:hover{border-color:#be8c50}
+.admin-product-review-actions .danger,
+button.danger{
+  display:inline-flex;align-items:center;gap:7px;
+  border:1px solid #9a463d;border-radius:9px;background:#54231f;
+  color:#ffe1dc;padding:10px 13px;cursor:pointer;
+}
+.admin-product-review-actions .danger:hover,
+button.danger:hover{background:#71302a;border-color:#d16b60}
+.admin-product-summary small{display:block;margin-top:5px;color:#c3a88f;font-size:10px;overflow-wrap:anywhere}
+.admin-product-row .admin-actions{flex-wrap:wrap}
+.admin-product-review-actions{align-items:center}
+@media(max-width:700px){
+  .admin-status-tabs{gap:6px;padding:7px}
+  .admin-status-tabs button{flex:1 1 calc(50% - 6px);justify-content:center;padding:8px 7px;font-size:10px}
+  .my-product-status-tabs button{flex:1 1 calc(50% - 6px);padding:9px 7px}
+}
