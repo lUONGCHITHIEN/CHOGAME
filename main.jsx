@@ -1311,7 +1311,7 @@ function App() {
   }, [adminSearch, adminData]);
 
   const getAdminStatusBucket = (section, row) => {
-    if (section === "products") return row.status || "pending";
+    if (section === "products") return row.status === "hidden" ? "removed" : (row.status || "pending");
     if (section === "deposits") {
       if (row.status === "confirmed") return "confirmed";
       if (["rejected","expired"].includes(row.status)) return "rejected";
@@ -1344,7 +1344,7 @@ function App() {
       {value:"approved",label:"Đã duyệt"},
       {value:"rejected",label:"Từ chối"},
       {value:"sold",label:"Đã bán"},
-      {value:"removed",label:"Đã xóa"},
+      {value:"removed",label:"Đã gỡ / xóa"},
       {value:"all",label:"Tất cả"}
     ]
     : [
