@@ -99,9 +99,11 @@ function App() {
   const [depositAccountName, setDepositAccountName] = useState("LUONG CHI THIEN");
   const [walletBusy, setWalletBusy] = useState(false);
   const [adminSection, setAdminSection] = useState("overview");
+  const [adminStatusFilter, setAdminStatusFilter] = useState("pending");
   const [accountSection, setAccountSection] = useState("profile");
   const [myProducts, setMyProducts] = useState([]);
   const [myProductsLoading, setMyProductsLoading] = useState(false);
+  const [myProductsFilter, setMyProductsFilter] = useState("approved");
   const [editingProduct, setEditingProduct] = useState(null);
   const [selectedAdminProduct, setSelectedAdminProduct] = useState(null);
   const [adminSearch, setAdminSearch] = useState("");
@@ -677,18 +679,19 @@ function App() {
     if (!supabase || !user) return;
     setMyProductsLoading(true);
     const { data, error } = await supabase.from("products")
-      .select("id,product_code,game_name,description,price,status,rejection_reason,created_at")
+      .select("id,product_code,game_name,description,price,status,rejection_reason,created_at,deleted_at,deletion_reason")
       .eq("seller_id", user.id).order("created_at", { ascending: false });
     if (error) setNotice("Không tải được sản phẩm của bạn: " + error.message);
-    else setMyProducts(data || []);
+    else setMyProducts((data || []).filter(item => ["approved","pending","sold"].includes(item.status)));
     setMyProductsLoading(false);
   }
 
-  async function hideMyProduct(id, hide = true) {
-    if (!supabase || !user) return;
-    const { error } = await supabase.rpc("chogame_hide_product", { p_product_id: id, p_hide: hide });
-    if (error) { setNotice("Không thể cập nhật sản phẩm: " + error.message); return; }
-    setNotice(hide ? "Đã ẩn sản phẩm." : "Đã gửi lại sản phẩm để quản trị viên duyệt.");
+  async function deleteMyProduct(item) {
+    if (!supabase || !user || !item?.id) return;
+    if (!window.confirm("Xóa tin " + (item.product_code || item.game_name) + " khỏi gian hàng? Tin sẽ không còn hiển thị trên sàn.")) return;
+    const { error } = await supabase.rpc("chogame_seller_delete_product", { p_product_id: item.id });
+    if (error) { setNotice("Không thể xóa tin: " + error.message); return; }
+    setNotice("Đã xóa tin khỏi gian hàng.");
     await Promise.all([loadMyProducts(), loadProducts()]);
   }
 
@@ -1007,6 +1010,7 @@ function App() {
 
   async function openAdminSection(section) {
     setAdminSearch("");
+    setAdminStatusFilter("pending");
     setAdminSection(section);
     setSelectedMember(null);
     await loadAdminData();
@@ -1287,6 +1291,70 @@ function App() {
       }))
     ).slice(0,100);
   }, [adminSearch, adminData]);
+
+  const getAdminStatusBucket = (section, row) => {
+    if (section === "products") return row.status || "pending";
+    if (section === "deposits") {
+      if (row.status === "confirmed") return "confirmed";
+      if (["rejected","expired"].includes(row.status)) return "rejected";
+      return "pending";
+    }
+    if (section === "withdrawals") {
+      if (row.status === "paid") return "confirmed";
+      if (row.status === "rejected") return "rejected";
+      return "pending";
+    }
+    if (section === "support") {
+      if (row.outcome === "rejected" || ["rejected","closed"].includes(row.status)) return "rejected";
+      if (row.outcome === "confirmed" || row.status === "resolved") return "confirmed";
+      return "pending";
+    }
+    if (section === "escrows") {
+      if (["released","completed","paid"].includes(row.status)) return "confirmed";
+      if (["refunded","rejected","cancelled","canceled"].includes(row.status)) return "rejected";
+      return "pending";
+    }
+    const status = String(row.status || "").toLowerCase();
+    if (["success","succeeded","paid","completed","complete","confirmed","settled","delivered","released"].includes(status)) return "confirmed";
+    if (["failed","rejected","cancelled","canceled","refunded","error","void"].includes(status)) return "rejected";
+    return "pending";
+  };
+
+  const adminStatusOptions = section => section === "products"
+    ? [
+      {value:"pending",label:"Chờ duyệt"},
+      {value:"approved",label:"Đã duyệt"},
+      {value:"rejected",label:"Từ chối"},
+      {value:"sold",label:"Đã bán"},
+      {value:"removed",label:"Đã xóa"},
+      {value:"all",label:"Tất cả"}
+    ]
+    : [
+      {value:"pending",label:"Chờ xử lý"},
+      {value:"confirmed",label:"Lịch sử xác nhận"},
+      {value:"rejected",label:"Lịch sử từ chối"},
+      {value:"all",label:"Tất cả"}
+    ];
+
+  const filterAdminRows = (section, rows) => (rows || []).filter(row => {
+    if (adminStatusFilter === "all") return true;
+    return getAdminStatusBucket(section,row) === adminStatusFilter;
+  });
+
+  const renderAdminStatusTabs = (section, rows) => (
+    <div className="admin-status-tabs">
+      {adminStatusOptions(section).map(option => {
+        const count = option.value === "all"
+          ? (rows || []).length
+          : (rows || []).filter(row => getAdminStatusBucket(section,row) === option.value).length;
+        return <button type="button" key={option.value}
+          className={adminStatusFilter === option.value ? "active" : ""}
+          onClick={() => setAdminStatusFilter(option.value)}>
+          {option.label}<span>{count}</span>
+        </button>;
+      })}
+    </div>
+  );
 
   const renderNotificationBell = (placement) => user ? (
     <div className={"notification-area " + placement}>
