@@ -741,6 +741,12 @@ function App() {
       return;
     }
 
+    if (type.startsWith("profile_") && adminUser) {
+      setAdminSection("profiles");
+      await loadAdminData();
+      return;
+    }
+
     if (type.startsWith("product_")) {
       if (!adminUser) {
         setTab("account");
