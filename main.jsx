@@ -18,7 +18,7 @@ const supabase =
     ? createClient(supabaseUrl, supabaseKey)
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_SUPPORT_NOTIFICATIONS_V16_20261223";
+const CHOGAME_BUILD_ID = "CHOGAME_NOTIFICATIONS_BELL_NAV_V17_20261223";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -769,8 +769,13 @@ function App() {
     }
 
     if (type.startsWith("order_")) {
-      if (!isAdminRoute) setTab("orders");
+      if (!adminUser) setTab("orders");
       else { setAdminSection("orders"); await loadAdminData(); }
+      return;
+    }
+    if (type.startsWith("escrow_")) {
+      if (!adminUser) setTab("orders");
+      else { setAdminSection("escrows"); await loadAdminData(); }
       return;
     }
     if (type.startsWith("transaction_")) {
@@ -1221,6 +1226,45 @@ function App() {
     ).slice(0,100);
   }, [adminSearch, adminData]);
 
+  const renderNotificationBell = (placement) => user ? (
+    <div className={"notification-area " + placement}>
+      <button
+        type="button"
+        className="notification-bell"
+        title="Thông báo"
+        aria-label="Mở thông báo"
+        aria-expanded={notificationsOpen}
+        onClick={() => { setNotificationsOpen(open => !open); loadNotifications(); }}
+      >
+        <Bell size={20}/>
+        {notifications.some(item => !item.read_at) && (
+          <span className="notification-count">
+            {notifications.filter(item => !item.read_at).length > 99 ? "99+" : notifications.filter(item => !item.read_at).length}
+          </span>
+        )}
+      </button>
+      {notificationsOpen && (
+        <div className="notification-popover">
+          <div className="notification-head">
+            <b>Thông báo</b>
+            <button type="button" onClick={markAllNotificationsRead}>Đánh dấu đã đọc</button>
+          </div>
+          {notifications.length ? notifications.slice(0,20).map(item => (
+            <button type="button" key={item.id} className={"notification-item " + (!item.read_at ? "unread" : "")} onClick={() => handleNotificationOpen(item)}>
+              <span className="notification-dot">{!item.read_at ? "●" : "○"}</span>
+              <span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at).toLocaleString("vi-VN")}</time></span>
+            </button>
+          )) : <div className="empty notification-empty">Chưa có thông báo.</div>}
+          <button type="button" className="notification-see-all" onClick={() => {
+            setNotificationsOpen(false);
+            if (profile.role === "admin") { setAdminSection("notifications"); loadNotifications(); }
+            else { setTab("account"); setAccountSection("notifications"); loadNotifications(); }
+          }}>Xem tất cả thông báo</button>
+        </div>
+      )}
+    </div>
+  ) : null;
+
   const currentTab = isAdminRoute ? "admin" : tab;
 
   return (
@@ -1248,25 +1292,15 @@ function App() {
               {label}
             </button>
           ))}
+          {renderNotificationBell("notification-desktop")}
         </div>}
         {isAdminRoute && <button className="login" onClick={() => { window.location.href = "/"; }}>Về trang chủ</button>}
 
         {isAdminRoute && canAccessAdmin && <span className="admin-route-label"><ShieldCheck size={17}/> KHU VỰC ADMIN</span>}
 
         <div className="top-actions">
-          {user && <div className="notification-area">
-            <button type="button" className="notification-bell" aria-label="Thông báo" onClick={()=>{setNotificationsOpen(open=>!open);loadNotifications();}}>
-              <Bell size={19}/><span className="notification-bell-label">Thông báo</span>
-              {notifications.some(item=>!item.read_at) && <span className="notification-count">{notifications.filter(item=>!item.read_at).length>99?"99+":notifications.filter(item=>!item.read_at).length}</span>}
-            </button>
-            {notificationsOpen && <div className="notification-popover">
-              <div className="notification-head"><b>Thông báo</b><button type="button" onClick={markAllNotificationsRead}>Đánh dấu đã đọc</button></div>
-              {notifications.length ? notifications.slice(0,20).map(item=><button type="button" key={item.id} className={"notification-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
-                <span className="notification-dot">{!item.read_at?"●":"○"}</span>
-                <span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at).toLocaleString("vi-VN")}</time></span>
-              </button>) : <div className="empty notification-empty">Chưa có thông báo.</div>}
-            </div>}
-          </div>}
+          {isAdminRoute && renderNotificationBell("notification-admin")}
+          {!isAdminRoute && renderNotificationBell("notification-mobile")}
           {user ? (
             <button
               className="user-pill"
