@@ -943,6 +943,24 @@ function App() {
     await loadNotifications();
   }
 
+  async function adminRejectSupportTicket(ticket) {
+    if (!ticket || !supabase) return;
+    const reason = window.prompt("Nhập lý do từ chối phiếu CSKH (bắt buộc):");
+    if (reason === null) return;
+    if (reason.trim().length < 5) { setNotice("Lý do từ chối cần ít nhất 5 ký tự."); return; }
+    setSupportLoading(true);
+    const { data, error } = await supabase.rpc("chogame_admin_reject_support_ticket", {
+      p_ticket_id: ticket.id,
+      p_reason: reason.trim()
+    });
+    setSupportLoading(false);
+    if (error) { setNotice("Không từ chối được phản ánh: " + error.message); return; }
+    setNotice("Đã lưu lịch sử từ chối CSKH. Mã hồ sơ: " + data);
+    setSupportArchiveSelection(null);
+    await loadSupportMessages(ticket.id);
+    await loadNotifications();
+  }
+
   async function confirmSupportResolution(ticket) {
     if (!ticket || !ticket.id) return;
     if (!window.confirm("Bạn xác nhận vấn đề trong phiếu " + ticket.ticket_code + " đã được giải quyết xong? Sau khi xác nhận, CHỢGAME sẽ lưu hồ sơ và cấp mã tra cứu riêng.")) return;
@@ -1866,39 +1884,50 @@ function App() {
                 <div className="admin-support-layout">
                   <div className="support-ticket-list">
                     <div className="row-between"><h3>Hộp thư CSKH</h3><button type="button" onClick={loadAdminData}><RefreshCw size={15}/> Tải lại</button></div>
-                    <p className="muted">Các phiếu mới và đang chờ xác nhận nằm phía trên.</p>
-                    {adminData.support_tickets.filter(ticket=>ticket.status!=="resolved"&&ticket.status!=="closed").length ? adminData.support_tickets.filter(ticket=>ticket.status!=="resolved"&&ticket.status!=="closed").map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(supportTicketId===ticket.id&&!supportArchiveSelection?"selected":"")} onClick={()=>{setSupportArchiveSelection(null);setSupportTicketId(ticket.id);loadSupportMessages(ticket.id);}}>
+                    <p className="muted">Tách riêng phiếu chờ xử lý, lịch sử xác nhận và lịch sử từ chối.</p>
+                    {renderAdminStatusTabs("support",[...adminData.support_tickets.filter(ticket=>["open","answered"].includes(ticket.status)),...adminData.support_archives])}
+                    {filterAdminRows("support",adminData.support_tickets).filter(ticket=>["open","answered"].includes(ticket.status)).length ? filterAdminRows("support",adminData.support_tickets).filter(ticket=>["open","answered"].includes(ticket.status)).map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(supportTicketId===ticket.id&&!supportArchiveSelection?"selected":"")} onClick={()=>{setSupportArchiveSelection(null);setSupportTicketId(ticket.id);loadSupportMessages(ticket.id);}}>
                       <div className="row-between"><b>{ticket.ticket_code}</b><span className={"support-status "+ticket.status}>{ticket.status==="open"?"Mới gửi":ticket.status==="answered"&&ticket.resolution_summary?"Chờ thành viên xác nhận":"Đã phản hồi"}</span></div>
                       <strong>{ticket.subject}</strong>
                       <small>{ticket.full_name || "Thành viên"} · {ticket.email || ticket.phone || ticket.user_id}</small>
                       <p>{ticket.last_message || "Chưa có tin nhắn"}</p>
                       {Number(ticket.unread_count)>0 && <span className="support-unread">{ticket.unread_count} tin mới</span>}
                     </button>) : <div className="empty">Không có phản ánh nào đang chờ xử lý.</div>}
-                    <div className="support-archive-list">
-                      <div className="eyebrow">HỒ SƠ ĐÃ XÁC NHẬN</div>
-                      {adminData.support_archives.length ? adminData.support_archives.map(archive=><button type="button" key={archive.id} className={"support-ticket-card archived "+(supportArchiveSelection?.id===archive.id?"selected":"")} onClick={()=>{setSupportArchiveSelection(archive);setSupportTicketId(archive.ticket_id);loadSupportMessages(archive.ticket_id);}}>
+                    {["confirmed","all"].includes(adminStatusFilter) && <div className="support-archive-list">
+                      <div className="eyebrow">LỊCH SỬ ĐÃ XÁC NHẬN</div>
+                      {adminData.support_archives.filter(archive=>archive.outcome!=="rejected").length ? adminData.support_archives.filter(archive=>archive.outcome!=="rejected").map(archive=><button type="button" key={archive.id} className={"support-ticket-card archived "+(supportArchiveSelection?.id===archive.id?"selected":"")} onClick={()=>{setSupportArchiveSelection(archive);setSupportTicketId(archive.ticket_id);loadSupportMessages(archive.ticket_id);}}>
                         <div className="row-between"><b>{archive.resolution_code}</b><span className="support-status resolved">Đã lưu</span></div>
                         <strong>{archive.ticket_code} · {archive.subject}</strong>
                         <small>{archive.full_name || "Thành viên"} · {archive.email || archive.phone || archive.user_id}</small>
                         <p>{archive.resolution_summary}</p>
                         <small>{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small>
-                      </button>) : <div className="empty">Chưa có hồ sơ xử lý nào được thành viên xác nhận.</div>}
-                    </div>
+                      </button>) : <div className="empty">Chưa có hồ sơ xác nhận.</div>}
+                    </div>}
+                    {["rejected","all"].includes(adminStatusFilter) && <div className="support-archive-list">
+                      <div className="eyebrow">LỊCH SỬ TỪ CHỐI</div>
+                      {adminData.support_archives.filter(archive=>archive.outcome==="rejected").length ? adminData.support_archives.filter(archive=>archive.outcome==="rejected").map(archive=><button type="button" key={archive.id} className={"support-ticket-card archived "+(supportArchiveSelection?.id===archive.id?"selected":"")} onClick={()=>{setSupportArchiveSelection(archive);setSupportTicketId(archive.ticket_id);loadSupportMessages(archive.ticket_id);}}>
+                        <div className="row-between"><b>{archive.resolution_code}</b><span className="support-status closed">Đã từ chối</span></div>
+                        <strong>{archive.ticket_code} · {archive.subject}</strong>
+                        <small>{archive.full_name || "Thành viên"} · {archive.email || archive.phone || archive.user_id}</small>
+                        <p>{archive.rejection_reason || archive.resolution_summary}</p>
+                        <small>{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small>
+                      </button>) : <div className="empty">Chưa có phiếu bị từ chối.</div>}
+                    </div>}
                   </div>
                   <div className="support-chat-panel">
                     {supportTicketId ? (() => {
                       const ticket = adminData.support_tickets.find(t=>t.id===supportTicketId);
                       const archive = supportArchiveSelection || (ticket?.status==="resolved" ? adminData.support_archives.find(row=>row.ticket_id===supportTicketId) : null);
                       return <>
-                        <div className="row-between"><div><div className="eyebrow">{archive?"HỒ SƠ TRA CỨU":"KIỂM TRA PHẢN ÁNH"}</div><h3>{archive?.ticket_code || ticket?.ticket_code || "Phiếu CSKH"}</h3><p>{archive?.subject || ticket?.subject || ""}</p><small>{archive?.full_name || ticket?.full_name || "Thành viên"} · {archive?.email || ticket?.email || ""} · {archive?.phone || ticket?.phone || ""}</small></div></div>
+                        <div className="row-between"><div><div className="eyebrow">{archive?(archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":"HỒ SƠ ĐÃ XÁC NHẬN"):"KIỂM TRA PHẢN ÁNH"}</div><h3>{archive?.ticket_code || ticket?.ticket_code || "Phiếu CSKH"}</h3><p>{archive?.subject || ticket?.subject || ""}</p><small>{archive?.full_name || ticket?.full_name || "Thành viên"} · {archive?.email || ticket?.email || ""} · {archive?.phone || ticket?.phone || ""}</small></div></div>
                         <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")}><small>{message.sender_role==="admin"?"Quản trị viên":"Thành viên"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p>{message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh minh họa phản ánh"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh đính kèm"}</span></a>}{message.attachment_path && !message.attachment_url && <small>Không tải được ảnh đính kèm.</small>}</div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
-                        {archive ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ ĐÃ LƯU · THÀNH VIÊN XÁC NHẬN</div><b>{archive.resolution_code}</b><p>{archive.resolution_summary}</p><small>Xác nhận lúc: {new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small></div>
+                        {archive ? <div className="support-resolved-archive"><div className="eyebrow">{archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{archive.resolution_code}</b><p>{archive.outcome==="rejected"?(archive.rejection_reason||archive.resolution_summary):archive.resolution_summary}</p><small>{archive.outcome==="rejected"?"Từ chối lúc: ":"Xác nhận lúc: "}{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small></div>
                           : ticket?.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ ĐÃ XÁC NHẬN</div><b>{ticket.resolution_code}</b><p>{ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small></div>
                           : ticket?.status==="answered"&&ticket?.resolution_summary ? <div className="support-confirm-box"><div className="eyebrow">ĐANG CHỜ THÀNH VIÊN XÁC NHẬN</div><p>{ticket.resolution_summary}</p><small>Chưa lưu mã CG-XULY. Thành viên sẽ nhận thông báo và tự xác nhận nếu vấn đề đã được giải quyết.</small></div>
                           : ticket?.status==="closed" ? <div className="callout">Phiếu đã đóng.</div>
                           : <>
                             <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Viết phản hồi trực tiếp cho thành viên..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi phản hồi</button></div>
-                            <div className="support-resolve-box"><label>Kết quả xử lý gửi thành viên xác nhận<textarea rows="3" maxLength="4000" value={supportResolutionSummary} onChange={e=>setSupportResolutionSummary(e.target.value)} placeholder="Ghi rõ đã kiểm tra gì, hướng xử lý và kết quả..."/></label><button type="button" className="primary" disabled={supportLoading||supportResolutionSummary.trim().length<5} onClick={()=>adminResolveSupportTicket(ticket)}><Send size={16}/> Gửi kết quả xử lý · Chờ thành viên xác nhận</button><small>Hồ sơ chỉ được cấp mã CG-XULY và lưu vào kho sau khi thành viên xác nhận.</small></div>
+                            <div className="support-resolve-box"><label>Kết quả xử lý gửi thành viên xác nhận<textarea rows="3" maxLength="4000" value={supportResolutionSummary} onChange={e=>setSupportResolutionSummary(e.target.value)} placeholder="Ghi rõ đã kiểm tra gì, hướng xử lý và kết quả..."/></label><div className="admin-actions"><button type="button" className="primary" disabled={supportLoading||supportResolutionSummary.trim().length<5} onClick={()=>adminResolveSupportTicket(ticket)}><Send size={16}/> Gửi kết quả · Chờ xác nhận</button><button type="button" disabled={supportLoading} onClick={()=>adminRejectSupportTicket(ticket)}><X size={16}/> Từ chối · Nhập lý do</button></div><small>Hồ sơ xác nhận và hồ sơ từ chối được lưu riêng bằng mã tra cứu riêng.</small></div>
                           </>}
                       </>;
                     })() : <div className="empty"><Headphones size={30}/><h3>Chọn một phản ánh</h3><p>Xem nội dung, ảnh đính kèm, trả lời và chờ thành viên xác nhận kết quả xử lý.</p></div>}
