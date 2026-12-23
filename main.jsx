@@ -1155,6 +1155,19 @@ function App() {
         {isAdminRoute && canAccessAdmin && <span className="admin-route-label"><ShieldCheck size={17}/> KHU VỰC ADMIN</span>}
 
         <div className="top-actions">
+          {user && <div className="notification-area">
+            <button type="button" className="notification-bell" aria-label="Thông báo" onClick={()=>{setNotificationsOpen(open=>!open);loadNotifications();}}>
+              <Bell size={19}/>
+              {notifications.some(item=>!item.read_at) && <span className="notification-count">{notifications.filter(item=>!item.read_at).length>99?"99+":notifications.filter(item=>!item.read_at).length}</span>}
+            </button>
+            {notificationsOpen && <div className="notification-popover">
+              <div className="notification-head"><b>Thông báo</b><button type="button" onClick={markAllNotificationsRead}>Đánh dấu đã đọc</button></div>
+              {notifications.length ? notifications.slice(0,20).map(item=><button type="button" key={item.id} className={"notification-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
+                <span className="notification-dot">{!item.read_at?"●":"○"}</span>
+                <span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at).toLocaleString("vi-VN")}</time></span>
+              </button>) : <div className="empty notification-empty">Chưa có thông báo.</div>}
+            </div>}
+          </div>}
           {user ? (
             <button
               className="user-pill"
@@ -1466,15 +1479,33 @@ function App() {
             {!user ? (
               <div className="empty"><ShieldCheck size={32}/><h3>Đăng nhập tài khoản quản trị</h3><p>Đăng nhập bằng Gmail đã được cấp role admin trong Supabase.</p><button className="primary" onClick={signIn}>Đăng nhập</button></div>
             ) : profile.role !== "admin" ? <div className="empty">Tài khoản này không có quyền quản trị.</div> : <>
+              <div className="admin-search-wrap">
+                <Search size={19}/>
+                <input value={adminSearch} onChange={e=>setAdminSearch(e.target.value)} placeholder="Tìm thành viên, Gmail, SĐT, mã đơn, mã nạp/rút, mã CSKH..."/>
+                {adminSearch && <button type="button" onClick={()=>setAdminSearch("")}>Xóa</button>}
+              </div>
               <div className="filters">
                 {[
                   ["overview","Tổng quan"],["profiles","Thành viên"],["products","Sản phẩm"],
                   ["orders","Đơn hàng"],["escrows","Tiền đang giữ"],["deposits","Nạp tiền"],["withdrawals","Rút tiền"],
-                  ["wallets","Số dư ví"],["transactions","Giao dịch"],["wallet_ledger","Sổ ví"],["fees","Cấu hình phí"],["payment_settings","Cấu hình QR"]
+                  ["support","Chăm sóc KH"],["wallets","Số dư ví"],["transactions","Giao dịch"],["wallet_ledger","Sổ ví"],["fees","Cấu hình phí"],["payment_settings","Cấu hình QR"]
                 ].map(([key,label])=><button key={key} className={adminSection===key?"primary":""} onClick={()=>openAdminSection(key)}>{label}</button>)}
                 <button onClick={loadAdminData}>Tải lại dữ liệu</button>
               </div>
-              {adminLoading ? <div className="empty">Đang tải dữ liệu...</div> : adminSection==="overview" ? (
+              {adminSearch.trim() ? (
+                <div className="admin-search-results">
+                  <div className="row-between"><h3>Kết quả tìm kiếm</h3><small>{adminSearchResults.length} kết quả · tìm trên toàn bộ dữ liệu Admin</small></div>
+                  {adminSearchResults.length ? adminSearchResults.map((result,index)=><button type="button" className="admin-search-result" key={result.section+"-"+result.id+"-"+index} onClick={()=>{
+                    setAdminSection(result.section);
+                    if(result.section==="profiles") setSelectedMember(result.row);
+                    if(result.section==="support"){setSupportTicketId(result.row.id);loadSupportMessages(result.row.id);}
+                  }}>
+                    <span className="search-result-type">{result.label}</span>
+                    <span className="search-result-main"><b>{result.title}</b><small>{result.detail || result.section}</small></span>
+                    <ChevronRight size={17}/>
+                  </button>) : <div className="empty">Không tìm thấy dữ liệu phù hợp. Thử mã phiếu, mã đơn, tên, Gmail hoặc số điện thoại khác.</div>}
+                </div>
+              ) : adminLoading ? <div className="empty">Đang tải dữ liệu...</div> : adminSection==="overview" ? (
                 <div className="product-grid">
                   {[
                     ["profiles","Thành viên",adminData.profiles.filter(row=>row.role!=="admin").length],
@@ -1512,13 +1543,36 @@ function App() {
               : adminSection==="orders" ? adminErrors.orders ? <div className="empty">Không tải được đơn hàng: {adminErrors.orders}</div> : adminData.orders.length ? <div className="admin-list">{adminData.orders.map(order=>{const escrow=adminData.order_escrows.find(x=>x.order_id===order.id);return <article className="order" key={order.id}><div><b>{order.order_code||("Đơn #"+order.id)} · {order.game_name||"Sản phẩm"}</b><p>{money(order.amount)} · {order.status}</p><small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small><small style={{display:"block"}}>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small><small style={{display:"block"}}>Nội dung đơn: {order.transfer_content}</small>{escrow&&<small style={{display:"block"}}>Giữ tiền: {escrow.status} · Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}</div>{escrow&&<div className="admin-actions">{escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}</div>}</article>})}</div> : <div className="empty">Chưa có đơn hàng nào.</div>
               : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : adminData.order_escrows.length ? <div className="admin-list">{adminData.order_escrows.map(row=><article className="order" key={row.order_id}><div><b>Đơn #{row.order_id}</b><p>Giá: {money(row.gross_amount)} · Phí {row.commission_percent}%: {money(row.commission_amount)} · Người bán nhận: {money(row.seller_amount)}</p><small>{row.status} · Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small></div><div className="admin-actions">{row.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(row)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(row.status)&&<button onClick={()=>adminRefundEscrow(row)}>Hoàn người mua</button>}</div></article>)}</div> : <div className="empty">Chưa có khoản tiền nào đang giữ.</div>
               : adminSection==="deposits" ? adminErrors.deposit_requests ? <div className="empty">Không tải được yêu cầu nạp: {adminErrors.deposit_requests}</div> : adminData.deposit_requests.length ? <div className="admin-list">{adminData.deposit_requests.map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="reported"?"ĐÃ BÁO CHUYỂN KHOẢN":row.status==="confirmed"?"ĐÃ CỘNG VÍ":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="expired"?"ĐÃ ĐÓNG PHIẾU":"CHƯA BÁO CHUYỂN"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Nội dung QR: {row.transfer_content||"Chưa có mã"}</small><small style={{display:"block"}}>Tạo phiếu: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Báo chuyển: {row.reported_at?new Date(row.reported_at).toLocaleString("vi-VN"):"Chưa báo"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã đối soát: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>{row.status==="rejected"?"Lý do từ chối":"Ghi chú"}: {row.admin_note}</small>}</div>{row.status==="reported"&&<div className="admin-actions"><button className="primary" onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã nhận tiền</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối · Nhập lý do</button></div>}{row.status==="pending"&&<span className="muted">Chờ thành viên bấm “Đã chuyển khoản”</span>}</article>)}</div> : <div className="empty">Chưa có yêu cầu nạp tiền nào.</div>
-              : adminSection==="withdrawals" ? adminErrors.withdrawal_requests ? <div className="empty">Không tải được yêu cầu rút: {adminErrors.withdrawal_requests}</div> : adminData.withdrawal_requests.length ? <div className="admin-list">{adminData.withdrawal_requests.map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT · CHỜ CHUYỂN":row.status==="paid"?"ĐÃ CHUYỂN TIỀN":"ĐÃ TỪ CHỐI"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Ngân hàng: {row.bank_name} · STK: {row.bank_account}</small><small style={{display:"block"}}>Chủ tài khoản: {row.bank_holder} · Zalo: {row.zalo_phone||"Chưa có"}</small><small style={{display:"block"}}>Gửi lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Duyệt lúc: {row.approved_at?new Date(row.approved_at).toLocaleString("vi-VN"):"Chưa duyệt"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã giao dịch chuyển: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {row.admin_note}</small>}</div>{row.status==="pending"&&<div className="admin-actions"><button className="primary" onClick={()=>adminApproveWithdrawal(row)}>Duyệt yêu cầu</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}{row.status==="approved"&&<div className="admin-actions"><button className="primary" onClick={()=>adminCompleteWithdrawal(row)}>Xác nhận đã chuyển tiền</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}</article>)}</div> : <div className="empty">Chưa có yêu cầu rút tiền nào.</div>
+              : adminSection==="support" ? (
+                <div className="admin-support-layout">
+                  <div className="support-ticket-list">
+                    <div className="row-between"><h3>Hộp thư chăm sóc khách hàng</h3><button type="button" onClick={loadAdminData}><RefreshCw size={15}/> Tải lại</button></div>
+                    {adminData.support_tickets.length ? adminData.support_tickets.map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(supportTicketId===ticket.id?"selected":"")} onClick={()=>loadSupportMessages(ticket.id)}>
+                      <div className="row-between"><b>{ticket.ticket_code}</b><span className={"support-status "+ticket.status}>{ticket.status==="open"?"Đang chờ":ticket.status==="answered"?"Đã phản hồi":"Đã đóng"}</span></div>
+                      <strong>{ticket.subject}</strong>
+                      <small>{ticket.full_name || "Thành viên"} · {ticket.email || ticket.phone || ticket.user_id}</small>
+                      <p>{ticket.last_message || "Chưa có tin nhắn"}</p>
+                      {Number(ticket.unread_count)>0 && <span className="support-unread">{ticket.unread_count} tin mới</span>}
+                    </button>) : <div className="empty">Chưa có phiếu hỗ trợ nào.</div>}
+                  </div>
+                  <div className="support-chat-panel">
+                    {supportTicketId ? <>
+                      <div className="row-between"><div><div className="eyebrow">HỘI THOẠI CSKH</div><h3>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.ticket_code || "Phiếu hỗ trợ"}</h3><p>{adminData.support_tickets.find(t=>t.id===supportTicketId)?.subject || ""}</p></div>
+                        <div className="admin-actions">{adminData.support_tickets.find(t=>t.id===supportTicketId)?.status!=="closed" && <button type="button" onClick={()=>adminCloseSupportTicket(adminData.support_tickets.find(t=>t.id===supportTicketId))}>Đóng phiếu</button>}</div>
+                      </div>
+                      <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")}><small>{message.sender_role==="admin"?"Quản trị viên":"Thành viên"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p></div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
+                      {adminData.support_tickets.find(t=>t.id===supportTicketId)?.status!=="closed" ? <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Nhập nội dung phản hồi cho thành viên..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi phản hồi</button></div> : <div className="callout">Phiếu này đã đóng. Không thể gửi thêm tin nhắn.</div>}
+                    </> : <div className="empty"><Headphones size={30}/><h3>Chọn một yêu cầu hỗ trợ</h3><p>Danh sách bên trái hiển thị mã phiếu, người gửi và tin nhắn mới nhất.</p></div>}
+                  </div>
+                </div>
+              ) : adminSection==="withdrawals" ? adminErrors.withdrawal_requests ? <div className="empty">Không tải được yêu cầu rút: {adminErrors.withdrawal_requests}</div> : adminData.withdrawal_requests.length ? <div className="admin-list">{adminData.withdrawal_requests.map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT · CHỜ CHUYỂN":row.status==="paid"?"ĐÃ CHUYỂN TIỀN":"ĐÃ TỪ CHỐI"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Ngân hàng: {row.bank_name} · STK: {row.bank_account}</small><small style={{display:"block"}}>Chủ tài khoản: {row.bank_holder} · Zalo: {row.zalo_phone||"Chưa có"}</small><small style={{display:"block"}}>Gửi lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Duyệt lúc: {row.approved_at?new Date(row.approved_at).toLocaleString("vi-VN"):"Chưa duyệt"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã giao dịch chuyển: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {row.admin_note}</small>}</div>{row.status==="pending"&&<div className="admin-actions"><button className="primary" onClick={()=>adminApproveWithdrawal(row)}>Duyệt yêu cầu</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}{row.status==="approved"&&<div className="admin-actions"><button className="primary" onClick={()=>adminCompleteWithdrawal(row)}>Xác nhận đã chuyển tiền</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}</article>)}</div> : <div className="empty">Chưa có yêu cầu rút tiền nào.</div>
               : adminSection==="wallets" ? adminErrors.wallet_accounts ? <div className="empty">Không tải được số dư ví: {adminErrors.wallet_accounts}</div> : adminData.wallet_accounts.length ? <div className="admin-list">{adminData.wallet_accounts.map(row=><article className="order" key={row.user_id}><div><b>{row.user_id}</b><p>Khả dụng: {money(row.available_balance)} · Đang giữ: {money(row.held_balance)} · Chờ rút: {money(row.withdrawal_pending_balance)}</p></div></article>)}</div> : <div className="empty">Chưa có tài khoản ví phát sinh số dư.</div>
               : adminSection==="payment_settings" ? <div className="wallet-panel admin-bank-settings"><div className="eyebrow">CẤU HÌNH NHẬN TIỀN CHỢGAME</div><h3>Tài khoản nhận QR động</h3><p>Thông tin tài khoản nhận tiền được lấy từ QR mày gửi. Mỗi phiếu nạp sẽ có số tiền và mã chuyển khoản riêng.</p><label>Mã ngân hàng VietQR<input value={depositBankCode} onChange={e=>setDepositBankCode(e.target.value)} placeholder="Ví dụ: MBBank"/></label><label>Số tài khoản nhận<input value={depositBankAccount} onChange={e=>setDepositBankAccount(e.target.value)} placeholder="Số tài khoản"/></label><label>Tên chủ tài khoản<input value={depositAccountName} onChange={e=>setDepositAccountName(e.target.value)} placeholder="Tên chủ tài khoản"/></label><button className="primary" onClick={adminSaveDepositBank}>Lưu thông tin nhận tiền</button><div className="callout"><Info size={18}/> Webhook SePay: https://ifjicfjtvcebvdhgmuku.supabase.co/functions/v1/chogame-sepay-webhook</div><p className="muted">Nạp tự động: {adminData.platform_settings[0]?.deposits_enabled?"Đang bật":"Đang khóa"} · Provider: {adminData.platform_settings[0]?.deposit_provider||"chưa cấu hình"}.</p><p className="muted">Còn phải liên kết tài khoản này với SePay, tạo webhook sự kiện tiền vào bằng xác thực API Key và đặt bí mật SEPAY_WEBHOOK_API_KEY trong Supabase Edge Function Secrets. Chưa bật nạp thật đến khi webhook được kiểm thử.</p></div>
               : adminSection==="fees" ? <div className="wallet-panel"><div className="eyebrow">CẤU HÌNH PHÍ SÀN</div><h3>Phí nền tảng cho đơn mới</h3><label>Tỷ lệ hoa hồng (%)<input type="number" min="0" max="100" step="0.01" value={feePercent} onChange={e=>setFeePercent(e.target.value)}/></label><p>Phí được khóa tại thời điểm người mua thanh toán. Đổi tỷ lệ không làm thay đổi đơn cũ.</p><button className="primary" onClick={adminSaveCommission}>Lưu tỷ lệ phí</button><p className="muted">Thanh toán mua hàng bằng ví: {adminData.platform_settings[0]?.wallet_enabled?"Đã bật":"Đang khóa"} · Nạp tự động: {adminData.platform_settings[0]?.deposits_enabled?"Đã bật":"Đang khóa"} · Rút tự động qua đối tác: {adminData.platform_settings[0]?.withdrawals_enabled?"Đã bật":"Đang khóa"}. Yêu cầu nạp/rút thủ công vẫn được Admin đối soát và xử lý theo quy trình riêng.</p><p className="muted">Không tự bật các công tắc thanh toán tự động nếu chưa kết nối và kiểm thử đối tác.</p></div>
               : adminSection==="transactions" ? adminErrors.transactions ? <div className="empty">Không tải được giao dịch: {adminErrors.transactions}</div> : adminData.transactions.length ? <div className="admin-list">{adminData.transactions.map(row=><article className="order" key={row.id}><div><b>{row.payment_method||"Giao dịch"} · {money(row.amount)}</b><p>Đơn: {row.order_id} · {row.status}</p><small>{row.admin_note||"Không có ghi chú"} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div> : <div className="empty">Chưa có giao dịch thanh toán ngoài hệ thống ví.</div>
               : adminSection==="wallet_ledger" ? adminErrors.wallet_ledger ? <div className="empty">Không tải được sổ ví: {adminErrors.wallet_ledger}</div> : adminData.wallet_ledger.length ? <div className="admin-list">{adminData.wallet_ledger.map(row=><article className="order" key={row.id}><div><b>{row.entry_type} · {money(row.amount)}</b><p>{row.direction} · User: {row.user_id}</p><small>{row.description} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div> : <div className="empty">Sổ ví chưa có phát sinh.</div>
               : null}
+              ) }
               <p className="muted">Danh sách yêu cầu rút tự làm mới mỗi 15 giây khi Admin đang mở. Chỉ đánh dấu đã chuyển sau khi ngân hàng/đối tác xác nhận giao dịch hoàn tất.</p>
             </>}
           </section>
@@ -1535,8 +1589,39 @@ function App() {
                   <button className={accountSection === "profile" ? "primary" : ""} onClick={() => setAccountSection("profile")}>Hồ sơ</button>
                   <button className={accountSection === "listings" ? "primary" : ""} onClick={() => { setAccountSection("listings"); loadMyProducts(); }}><Store size={16}/> Sản phẩm của tôi</button>
                   <button className={accountSection === "wallet" ? "primary" : ""} onClick={() => { setAccountSection("wallet"); loadWallet(user); }}><Wallet size={16}/> Ví & nạp/rút</button>
+                  <button className={accountSection === "support" ? "primary" : ""} onClick={() => { setAccountSection("support"); loadMySupportTickets(); }}><Headphones size={16}/> Chăm sóc KH</button>
                 </div>
-                {accountSection === "listings" ? (
+                {accountSection === "support" ? (
+                  <div className="account-panel support-user-layout">
+                    <div className="wallet-panel">
+                      <div className="eyebrow">CHĂM SÓC KHÁCH HÀNG · CHỢGAME</div>
+                      <h3>Gửi yêu cầu hỗ trợ</h3>
+                      <p>Gửi thắc mắc về tài khoản, đơn hàng, nạp/rút hoặc giao dịch. Quản trị viên sẽ phản hồi ngay trong hội thoại này.</p>
+                      <form className="listing-form" onSubmit={createSupportTicket}>
+                        <label>Tiêu đề<input maxLength="120" required minLength="4" value={supportSubject} onChange={e=>setSupportSubject(e.target.value)} placeholder="Ví dụ: Tôi cần hỗ trợ đơn hàng CG-MDH..."/></label>
+                        <label>Nội dung<textarea rows="4" maxLength="4000" required value={supportNewMessage} onChange={e=>setSupportNewMessage(e.target.value)} placeholder="Mô tả rõ vấn đề bạn đang gặp..."/></label>
+                        <button className="primary" disabled={supportLoading||!supportSubject.trim()||!supportNewMessage.trim()}><Send size={16}/> {supportLoading?"Đang gửi...":"Gửi yêu cầu CSKH"}</button>
+                      </form>
+                    </div>
+                    <div className="support-user-grid">
+                      <div className="support-ticket-list">
+                        <div className="row-between"><h3>Phiếu hỗ trợ của tôi</h3><button type="button" onClick={loadMySupportTickets}><RefreshCw size={15}/> Tải lại</button></div>
+                        {supportLoading ? <div className="empty">Đang tải...</div> : supportTickets.length ? supportTickets.map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(supportTicketId===ticket.id?"selected":"")} onClick={()=>loadSupportMessages(ticket.id)}>
+                          <div className="row-between"><b>{ticket.ticket_code}</b><span className={"support-status "+ticket.status}>{ticket.status==="open"?"Đang chờ":ticket.status==="answered"?"Có phản hồi":"Đã đóng"}</span></div>
+                          <strong>{ticket.subject}</strong><p>{ticket.last_message}</p>
+                          {Number(ticket.unread_count)>0 && <span className="support-unread">{ticket.unread_count} phản hồi mới</span>}
+                        </button>) : <div className="empty">Bạn chưa gửi yêu cầu hỗ trợ nào.</div>}
+                      </div>
+                      <div className="support-chat-panel">
+                        {supportTicketId && supportTickets.some(t=>t.id===supportTicketId) ? <>
+                          <div className="row-between"><div><div className="eyebrow">HỘI THOẠI CỦA BẠN</div><h3>{supportTickets.find(t=>t.id===supportTicketId)?.ticket_code}</h3><p>{supportTickets.find(t=>t.id===supportTicketId)?.subject}</p></div><button type="button" onClick={()=>setSupportTicketId(null)}>Đóng hội thoại</button></div>
+                          <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="user"?"mine":"theirs")}><small>{message.sender_role==="user"?"Bạn":"Chăm sóc khách hàng"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p></div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
+                          {supportTickets.find(t=>t.id===supportTicketId)?.status!=="closed" ? <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Nhập câu trả lời hoặc bổ sung thông tin..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi tin nhắn</button></div> : <div className="callout">Phiếu đã đóng. Muốn trao đổi tiếp, vui lòng tạo phiếu hỗ trợ mới.</div>}
+                        </> : <div className="empty"><MessageCircle size={30}/><h3>Chọn một phiếu hỗ trợ</h3><p>Tin nhắn qua đây chỉ hiển thị giữa bạn và quản trị viên.</p></div>}
+                      </div>
+                    </div>
+                  </div>
+                ) : accountSection === "listings" ? (
                   <div className="account-panel">
                     <div className="row-between"><h3>Sản phẩm đã đăng</h3><button onClick={loadMyProducts}><RefreshCw size={15}/> Tải lại</button></div>
                     {editingProduct && <form className="wallet-panel listing-form" onSubmit={e=>{e.preventDefault();saveProductEdit();}}>
