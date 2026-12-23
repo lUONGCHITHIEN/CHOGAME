@@ -1727,17 +1727,42 @@ function App() {
                     <div className="wallet-panel support-submit-panel">
                       <div className="eyebrow">CHĂM SÓC KHÁCH HÀNG · CHỢGAME</div>
                       <h3>Gửi phản ánh / Yêu cầu hỗ trợ</h3>
-                      <p>Nhập rõ vấn đề bạn gặp. Có thể đính kèm ảnh chụp màn hình để Admin kiểm tra nhanh hơn.</p>
+                      <p>Nhập rõ vấn đề bạn gặp. Có thể đính kèm ảnh chụp màn hình để Admin kiểm tra nhanh hơn. Mỗi phản ánh sẽ có một mã phiếu riêng.</p>
                       <form className="listing-form" onSubmit={createSupportTicket}>
                         <label>Tiêu đề<input maxLength="120" required minLength="4" value={supportSubject} onChange={e=>setSupportSubject(e.target.value)} placeholder="Ví dụ: Cần hỗ trợ đơn hàng CG-MDH..."/></label>
-                        <label>Nội dung phản ánh<textarea rows="6" maxLength="4000" required value={supportNewMessage} onChange={e=>setSupportNewMessage(e.target.value)} placeholder="Mô tả chi tiết vấn đề, mã đơn hoặc mã giao dịch liên quan..."/></label>
+                        <label>Nội dung phản ánh<textarea rows="5" maxLength="4000" required value={supportNewMessage} onChange={e=>setSupportNewMessage(e.target.value)} placeholder="Mô tả chi tiết vấn đề, mã đơn hoặc giao dịch liên quan..."/></label>
                         <label className="support-file-label"><span><Paperclip size={16}/> Ảnh minh họa (không bắt buộc)</span><input key={supportAttachment?.name || "no-support-file"} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setSupportAttachment(e.target.files?.[0] || null)}/></label>
                         {supportAttachment && <div className="support-file-selected"><ImageIcon size={16}/><span>{supportAttachment.name}</span><small>{(supportAttachment.size/1024/1024).toFixed(2)} MB</small><button type="button" onClick={()=>setSupportAttachment(null)}>Bỏ ảnh</button></div>}
-                        <small className="muted">Chỉ nhận ảnh JPG, PNG, WEBP · tối đa 5 MB. Ảnh chỉ người gửi và quản trị viên được xem.</small>
-                        <div className="callout"><ShieldCheck size={17}/> Nội dung và ảnh sẽ được lưu thành phiếu có mã riêng. Quản trị viên xem xét và trả lời trực tiếp. Khi cần kiểm tra phản hồi, mở chuông thông báo ở phía trên.</div>
+                        <small className="muted">Chỉ nhận ảnh JPG, PNG hoặc WEBP · tối đa 5 MB. Ảnh chỉ người gửi và quản trị viên được xem.</small>
+                        <div className="callout"><ShieldCheck size={17}/> Nội dung và ảnh được lưu để Admin kiểm tra, trả lời. Khi Admin gửi kết quả xử lý, bạn mở phiếu và bấm “Xác nhận đã xử lý” nếu vấn đề đã được giải quyết.</div>
                         <button className="primary" disabled={supportLoading||!supportSubject.trim()||!supportNewMessage.trim()}><Send size={16}/> {supportLoading?"Đang lưu phản ánh...":"Gửi và lưu nội dung phản ánh"}</button>
                       </form>
-                      {supportTickets.length>0 && <div className="support-last-ticket"><b>Phản ánh gần nhất:</b> {supportTickets[0].ticket_code} · {supportTickets[0].status==="resolved"?"Đã xử lý":supportTickets[0].status==="answered"?"Đã có phản hồi":"Đang chờ xử lý"} {supportTickets[0].resolution_code && <small>Mã hồ sơ: {supportTickets[0].resolution_code}</small>}</div>}
+
+                      <div className="support-user-history">
+                        <div className="row-between"><div><div className="eyebrow">THEO DÕI PHẢN ÁNH</div><h3>Phiếu CSKH của tôi</h3></div><button type="button" onClick={loadMySupportTickets}><RefreshCw size={15}/> Tải lại</button></div>
+                        {supportLoading && !supportTickets.length ? <div className="empty">Đang tải phiếu hỗ trợ...</div> : supportTickets.length ? supportTickets.map(ticket=><button type="button" key={ticket.id} className={"support-user-ticket "+(supportTicketId===ticket.id&&supportConversationOpen?"selected":"")} onClick={()=>{setSupportArchiveSelection(null);setSupportTicketId(ticket.id);setSupportConversationOpen(true);loadSupportMessages(ticket.id);}}>
+                          <span className="support-user-ticket-main"><b>{ticket.ticket_code}</b><strong>{ticket.subject}</strong><small>{new Date(ticket.last_message_at || ticket.created_at).toLocaleString("vi-VN")}</small>{ticket.resolution_code&&<small className="support-resolution-code">Mã hồ sơ: {ticket.resolution_code}</small>}</span>
+                          <span className={"support-status "+ticket.status}>{ticket.status==="open"?"Đang xử lý":ticket.status==="answered"?"Chờ bạn xác nhận":ticket.status==="resolved"?"Đã hoàn tất":"Đã đóng"}</span>
+                          <ChevronRight size={17}/>
+                        </button>) : <div className="empty">Bạn chưa gửi phản ánh nào.</div>}
+                      </div>
+
+                      {supportConversationOpen && supportTicketId && supportTickets.some(ticket=>ticket.id===supportTicketId) && (() => {
+                        const ticket = supportTickets.find(item=>item.id===supportTicketId);
+                        return <div className="support-user-conversation">
+                          <div className="row-between"><div><div className="eyebrow">NỘI DUNG TRAO ĐỔI</div><h3>{ticket.ticket_code}</h3><p>{ticket.subject}</p></div><button type="button" onClick={()=>setSupportConversationOpen(false)}>Ẩn hội thoại</button></div>
+                          <div className="support-messages">
+                            {supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="user"?"mine":"theirs")}><small>{message.sender_role==="user"?"Bạn":"Chăm sóc khách hàng"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p>{message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh đính kèm"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh đính kèm"}</span></a>}{message.attachment_path&&!message.attachment_url&&<small>Không tải được ảnh đính kèm.</small>}</div>)}
+                            {!supportMessages.length&&<div className="empty">Chưa có tin nhắn trong phiếu này.</div>}
+                          </div>
+                          {ticket.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ ĐÃ XÁC NHẬN HOÀN TẤT</div><b>{ticket.resolution_code}</b><p>{ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small><div className="callout">Hồ sơ đã lưu. Hãy giữ mã này để tra cứu khi cần.</div></div>
+                            : ticket.status==="closed" ? <div className="callout">Phiếu đã được đóng. Nếu cần hỗ trợ thêm, hãy gửi phản ánh mới.</div>
+                            : <>
+                              {ticket.status==="answered"&&ticket.resolution_summary&&<div className="support-confirm-box"><div className="eyebrow">KẾT QUẢ ADMIN GỬI</div><p>{ticket.resolution_summary}</p><button type="button" className="primary" disabled={supportLoading} onClick={()=>confirmSupportResolution(ticket)}><CheckCheck size={16}/> Xác nhận đã xử lý xong</button><small>Chỉ bấm khi bạn đã kiểm tra và vấn đề thực sự được giải quyết. Sau khi xác nhận, hệ thống cấp mã hồ sơ CG-XULY riêng.</small></div>}
+                              <div className="support-reply-box"><textarea rows="3" value={supportReply} onChange={e=>setSupportReply(e.target.value)} placeholder="Nhập phản hồi hoặc bổ sung thông tin cho quản trị viên..."/><button type="button" className="primary" disabled={supportLoading||!supportReply.trim()} onClick={sendSupportReply}><Send size={16}/> Gửi phản hồi</button></div>
+                            </>}
+                        </div>;
+                      })()}
                     </div>
                   </div>
                 ) : accountSection === "listings" ? (
