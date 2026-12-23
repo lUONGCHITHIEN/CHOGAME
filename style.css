@@ -468,3 +468,17 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .order-game-credentials p span{color:#bda58b}
 .order-game-credentials p strong{color:#fff0d6;overflow-wrap:anywhere;word-break:break-word}
 .order-game-credentials>small{font-size:10px;line-height:1.5;color:#c6a983}
+
+.order-party-contact{margin:12px 0;padding:13px 14px;border:1px solid #70512f;background:linear-gradient(135deg,#241a12,#19120f);border-radius:10px;color:#f0dfca}
+.order-party-contact>b{display:block;margin:6px 0 7px;color:#fff;font-size:14px}
+.order-party-contact p{margin:4px 0;color:#d3c0ad;font-size:12px;overflow-wrap:anywhere}
+.order-party-contact a{color:#efbd69;text-decoration:underline;text-underline-offset:2px}
+.seller-handover-alert,.buyer-handover-alert{margin:10px 0;padding:12px 14px;border-radius:9px;font-size:12px;line-height:1.6}
+.seller-handover-alert{background:#2b1a12;border:1px solid #c07b3c;color:#ffd59d}
+.buyer-handover-alert{background:#17231b;border:1px solid #427b53;color:#c5edce}
+.seller-handover-alert p,.buyer-handover-alert p{margin:5px 0 0}
+.purchase-policy-box{margin:18px 0;padding:15px 16px;background:#211810;border:1px solid #94663b;border-radius:11px;color:#e9d8c5}
+.purchase-policy-box ul{margin:10px 0 12px;padding-left:19px;display:grid;gap:7px;font-size:12px;line-height:1.55;color:#d7c2ad}
+.purchase-policy-accept{display:flex;align-items:flex-start;gap:10px;padding:11px;border-radius:8px;background:#322116;border:1px solid #a87641;color:#ffdfad;font-size:12px;font-weight:700;cursor:pointer}
+.purchase-policy-accept input{width:18px;height:18px;flex:0 0 18px;accent-color:#d7a34c;margin:0}
+@media(max-width:650px){.order-party-contact{width:100%}.purchase-policy-box{padding:12px}.purchase-policy-box ul{font-size:11px}}
