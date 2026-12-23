@@ -80,7 +80,7 @@ function App() {
   const [adminData, setAdminData] = useState({
     profiles: [], products: [], orders: [], transactions: [],
     wallet_accounts: [], wallet_ledger: [], deposit_requests: [],
-    withdrawal_requests: [], order_escrows: [], platform_fee_ledger: [],
+    withdrawal_requests: [], order_escrows: [], platform_fee_ledger: [], account_penalties: [],
     platform_settings: [], support_tickets: [], support_archives: [], completed_products: []
   });
   const [adminLoading, setAdminLoading] = useState(false);
@@ -89,6 +89,7 @@ function App() {
   const [feePercent, setFeePercent] = useState("5");
   const [wallet, setWallet] = useState({ available_balance: 0, held_balance: 0, withdrawal_pending_balance: 0 });
   const [walletLedger, setWalletLedger] = useState([]);
+  const [accountPenalties, setAccountPenalties] = useState([]);
   const [depositRequests, setDepositRequests] = useState([]);
   const [withdrawalRequests, setWithdrawalRequests] = useState([]);
   const [depositAmount, setDepositAmount] = useState("");
@@ -293,19 +294,21 @@ function App() {
 
   async function loadWallet(currentUser = user) {
     if (!supabase || !currentUser) return;
-    const [accountResult, ledgerResult, depositsResult, withdrawalsResult] = await Promise.all([
+    const [accountResult, ledgerResult, depositsResult, withdrawalsResult, penaltiesResult] = await Promise.all([
       supabase.from("wallet_accounts").select("*").eq("user_id", currentUser.id).maybeSingle(),
       supabase.from("wallet_ledger").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(100),
       supabase.from("deposit_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(50),
-      supabase.from("withdrawal_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(50)
+      supabase.from("withdrawal_requests").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(50),
+      supabase.from("chogame_account_penalties").select("*").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(100)
     ]);
-    const failed = [accountResult, ledgerResult, depositsResult, withdrawalsResult].find(x => x.error);
+    const failed = [accountResult, ledgerResult, depositsResult, withdrawalsResult, penaltiesResult].find(x => x.error);
     if (failed) {
       setNotice("Chưa đọc được ví. Cần chạy migration ví trong Supabase trước: " + failed.error.message);
       return;
     }
     setWallet(accountResult.data || { available_balance: 0, held_balance: 0, withdrawal_pending_balance: 0 });
     setWalletLedger(ledgerResult.data || []);
+    setAccountPenalties(penaltiesResult.data || []);
     const depositRows = depositsResult.data || [];
     setDepositRequests(depositRows);
     setWithdrawalRequests(withdrawalsResult.data || []);
@@ -390,12 +393,28 @@ function App() {
     e.preventDefault();
     const amount = Number(withdrawalAmount);
     if (!Number.isSafeInteger(amount) || amount <= 0) { setNotice("Nhập số tiền rút là số nguyên lớn hơn 0."); return; }
+    if (accountPenalties.some(item => Number(item.outstanding_amount || 0) > 0)) { setNotice("Tài khoản còn phí giao dịch CHỢGAME chưa thanh toán. Vào ví để xử lý trước khi rút tiền."); return; }
     setWalletBusy(true);
     const { data, error } = await supabase.rpc("chogame_request_withdrawal", { p_amount: amount });
     setWalletBusy(false);
     if (error) { setNotice(error.message); return; }
     setWithdrawalAmount("");
     setNotice("Đã tạo yêu cầu rút " + data.request_code + " · " + money(data.amount) + ". Số tiền đã được giữ chờ Admin duyệt.");
+    await loadWallet(user);
+  }
+
+  async function payAccountPenalties() {
+    if (!supabase || !user) return;
+    if (!accountPenalties.some(item => Number(item.outstanding_amount || 0) > 0)) {
+      setNotice("Tài khoản không còn khoản phí phạt cần thanh toán.");
+      return;
+    }
+    if (!window.confirm("Dùng số dư khả dụng trong ví để thanh toán các khoản phí giao dịch còn thiếu?")) return;
+    setWalletBusy(true);
+    const { data, error } = await supabase.rpc("chogame_pay_account_penalties");
+    setWalletBusy(false);
+    if (error) { setNotice("Không thanh toán được phí: " + error.message); return; }
+    setNotice("Đã thanh toán " + money(data || 0) + " phí giao dịch từ ví.");
     await loadWallet(user);
   }
 
@@ -1297,7 +1316,7 @@ function App() {
   async function loadAdminData() {
     if (!supabase || profile.role !== "admin") { setNotice("Tài khoản này không có quyền quản trị."); return; }
     setAdminLoading(true);
-    const names = ["profiles","products","completed_products","orders","transactions","wallet_accounts","wallet_ledger","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger","support_tickets","support_archives"];
+    const names = ["profiles","products","completed_products","orders","transactions","wallet_accounts","wallet_ledger","account_penalties","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger","support_tickets","support_archives"];
     const queries = [
       supabase.rpc("chogame_admin_list_members"),
       supabase.from("products").select("*").order("created_at",{ascending:false}).limit(500),
@@ -1306,6 +1325,7 @@ function App() {
       supabase.from("transactions").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("wallet_accounts").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("wallet_ledger").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("chogame_account_penalties").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.rpc("chogame_admin_list_deposits"),
       supabase.rpc("chogame_admin_list_withdrawals"),
       supabase.from("order_escrows").select("*").order("created_at",{ascending:false}).limit(500),
@@ -2234,7 +2254,7 @@ function App() {
                 {[
                   ["overview","Tổng quan"],["profiles","Thành viên"],["products","Sản phẩm"],
                   ["orders","Đơn hàng"],["escrows","Tiền đang giữ"],["deposits","Nạp tiền"],["withdrawals","Rút tiền"],
-                  ["support","Chăm sóc KH"],["notifications","Thông báo"],["wallets","Số dư ví"],["transactions","Giao dịch"],["wallet_ledger","Sổ ví"],["fees","Cấu hình phí"],["payment_settings","Cấu hình QR"]
+                  ["support","Chăm sóc KH"],["notifications","Thông báo"],["wallets","Số dư ví"],["transactions","Giao dịch"],["wallet_ledger","Sổ ví"],["penalties","Phí phạt"],["fees","Cấu hình phí"],["payment_settings","Cấu hình QR"]
                 ].map(([key,label])=><button key={key} className={adminSection===key?"primary":""} onClick={()=>openAdminSection(key)}>{label}</button>)}
                 <button onClick={loadAdminData}>Tải lại dữ liệu</button>
               </div>
@@ -2409,7 +2429,23 @@ function App() {
                 {renderAdminStatusTabs("transactions",adminData.transactions)}
                 {filterAdminRows("transactions",adminData.transactions).length ? <div className="admin-list">{filterAdminRows("transactions",adminData.transactions).map(row=><article className="order" key={row.id}><div><b>{row.payment_method||"Giao dịch"} · {money(row.amount)}</b><p>Đơn: {row.order_id} · {row.status}</p><small>{row.admin_note||"Không có ghi chú"} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div> : <div className="empty">Không có giao dịch trong mục này.</div>}
               </>
-              : adminSection==="wallet_ledger" ? adminErrors.wallet_ledger ? <div className="empty">Không tải được sổ ví: {adminErrors.wallet_ledger}</div> : adminData.wallet_ledger.length ? <div className="admin-list">{adminData.wallet_ledger.map(row=><article className="order" key={row.id}><div><b>{row.entry_type} · {money(row.amount)}</b><p>{row.direction} · User: {row.user_id}</p><small>{row.description} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div> : <div className="empty">Sổ ví chưa có phát sinh.</div>
+              : adminSection==="penalties" ? (
+                <div className="wallet-panel">
+                  <div className="eyebrow">THEO DÕI VÀ THU PHÍ VI PHẠM</div>
+                  <h3>Khoản phạt thành viên</h3>
+                  {adminData.account_penalties.length ? <div className="admin-list">{adminData.account_penalties.map(row=>{
+                    const member=adminData.profiles.find(person=>person.user_id===row.user_id);
+                    return <article className="order" key={row.id}>
+                      <div><b>{member?.full_name || member?.email || row.user_id} · {row.penalty_type==="order_violation"?"Vi phạm 5%":"Không hoàn tất 4%"}</b>
+                        <p>Đơn: {row.order_id} · Cơ sở tính: {money(row.base_amount)}</p>
+                        <small>Phí: {money(row.penalty_amount)} · Đã thu: {money(row.collected_amount)} · Còn thiếu: {money(row.outstanding_amount)}</small>
+                        <small style={{display:"block"}}>Trạng thái: {row.status} · {new Date(row.created_at).toLocaleString("vi-VN")}</small>
+                        <small style={{display:"block"}}>{row.reason}</small>
+                      </div>
+                    </article>;
+                  })}</div> : <div className="empty">Chưa phát sinh khoản phí phạt nào.</div>}
+                </div>
+              ) : : adminSection==="wallet_ledger" ? adminErrors.wallet_ledger ? <div className="empty">Không tải được sổ ví: {adminErrors.wallet_ledger}</div> : adminData.wallet_ledger.length ? <div className="admin-list">{adminData.wallet_ledger.map(row=><article className="order" key={row.id}><div><b>{row.entry_type} · {money(row.amount)}</b><p>{row.direction} · User: {row.user_id}</p><small>{row.description} · {new Date(row.created_at).toLocaleString("vi-VN")}</small></div></article>)}</div> : <div className="empty">Sổ ví chưa có phát sinh.</div>
               : null}
               <p className="muted">Danh sách yêu cầu rút tự làm mới mỗi 15 giây khi Admin đang mở. Chỉ đánh dấu đã chuyển sau khi ngân hàng/đối tác xác nhận giao dịch hoàn tất.</p>
             </>}
@@ -2510,7 +2546,21 @@ function App() {
                   </div>
                 ) : accountSection === "wallet" ? (
                   <div className="account-panel">
-                    <div className="product-grid wallet-summary">
+                    {accountPenalties.some(item=>Number(item.outstanding_amount||0)>0) && <div className="wallet-panel penalty-panel">
+                       <div className="eyebrow">KHOẢN PHÍ CHƯA THANH TOÁN</div>
+                       <h3>{money(accountPenalties.reduce((sum,item)=>sum+Number(item.outstanding_amount||0),0))}</h3>
+                       <p>Khoản phí đã được ghi nhận theo đơn. Tài khoản sẽ tạm khóa đăng bán, mua hàng và rút tiền cho đến khi thanh toán hết số còn thiếu.</p>
+                       {accountPenalties.filter(item=>Number(item.outstanding_amount||0)>0).map(item=><article className="order" key={item.id}>
+                         <div><b>{item.penalty_type==="order_violation"?"Phí vi phạm 5%":"Phí giao dịch không hoàn tất 4%"}</b>
+                           <p>Đơn: {item.order_id}</p><small>Đã thu: {money(item.collected_amount)} · Còn thiếu: {money(item.outstanding_amount)}</small>
+                           <small style={{display:"block"}}>{item.reason}</small>
+                         </div>
+                       </article>)}
+                       <button type="button" className="primary" disabled={walletBusy||Number(wallet.available_balance||0)<=0} onClick={payAccountPenalties}>
+                         {walletBusy?"Đang thanh toán...":"Thanh toán phí từ số dư ví"}
+                       </button>
+                     </div>}
+                     <div className="product-grid wallet-summary">
                       <article className="product"><div className="product-body"><div className="eyebrow">SỐ DƯ KHẢ DỤNG</div><h2>{money(wallet.available_balance)}</h2></div></article>
                       <article className="product"><div className="product-body"><div className="eyebrow">ĐANG GIỮ CHO ĐƠN</div><h2>{money(wallet.held_balance)}</h2></div></article>
                       <article className="product"><div className="product-body"><div className="eyebrow">CHỜ RÚT</div><h2>{money(wallet.withdrawal_pending_balance)}</h2></div></article>
