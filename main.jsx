@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_FINANCIAL_ACTIONS_V56_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_VIOLATION_TERMINATION_PANEL_V57_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -3668,15 +3668,22 @@ function App() {
                 <b>NHẬT KÝ TIN NHẮN BỊ CHẶN · {orderChatBlocks.length}</b>
                 {orderChatBlocks.map(item=><div key={item.id}><small>{item.block_reason} · {new Date(item.created_at).toLocaleString("vi-VN")}</small><p>{item.attempted_body}</p></div>)}
               </div>}
-              {selectedAdminOrder.escrow && ["held","disputed"].includes(selectedAdminOrder.escrow.status) && <>
-                <label className="admin-moderation-field">Nội dung cảnh báo / lý do vi phạm
-                  <textarea rows="3" maxLength="1000" value={orderAdminReason} onChange={e=>setOrderAdminReason(e.target.value)} placeholder="Nhập căn cứ vi phạm hoặc nội dung yêu cầu hai bên chấn chỉnh..."/>
-                </label>
-                <div className="admin-order-moderation-actions">
-                  <button type="button" onClick={()=>adminWarnOrder(selectedAdminOrder)}>Gửi cảnh báo màu vàng</button>
-                  {selectedAdminOrder.escrow.status==="held" && <button type="button" className="danger" disabled={violationBusy} onClick={()=>adminTerminateOrderViolation(selectedAdminOrder)}>
-                    {violationBusy ? "Đang xử lý..." : "Kết thúc do vi phạm · Phạt 5%"}
-                  </button>}
+              {selectedAdminOrder.escrow && ["held","awaiting_admin_release","disputed"].includes(selectedAdminOrder.escrow.status) && <>
+                <div className="admin-violation-panel">
+                  <div className="admin-violation-panel-heading">
+                    <b>HỦY ĐƠN DO VI PHẠM</b>
+                    <small>Chỉ sử dụng khi đã kiểm tra hội thoại và có căn cứ vi phạm rõ ràng.</small>
+                  </div>
+                  <label className="admin-moderation-field">Nội dung cảnh báo / căn cứ vi phạm
+                    <textarea rows="3" maxLength="1000" value={orderAdminReason} onChange={e=>setOrderAdminReason(e.target.value)} placeholder="Nhập nội dung cảnh báo hoặc căn cứ vi phạm của đơn..."/>
+                  </label>
+                  <div className="admin-order-moderation-actions">
+                    <button type="button" onClick={()=>adminWarnOrder(selectedAdminOrder)}>Gửi cảnh báo màu vàng</button>
+                    <button type="button" className="danger" disabled={violationBusy} onClick={()=>adminTerminateOrderViolation(selectedAdminOrder)}>
+                      {violationBusy ? "Đang xử lý..." : "Kết thúc do vi phạm · Phạt 5%"}
+                    </button>
+                  </div>
+                  <small className="admin-violation-panel-note">Khi kết thúc do vi phạm: người mua được hoàn đủ 100% tiền đang giữ, tin đăng bị gỡ khỏi sàn và người bán bị ghi nhận khoản phạt 5% giá trị đơn.</small>
                 </div>
               </>}
               {selectedAdminOrder.escrow?.status==="disputed" && <div className="admin-timeout-panel">
