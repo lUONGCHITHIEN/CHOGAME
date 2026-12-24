@@ -122,8 +122,6 @@ function App() {
   const [payoutBankCode, setPayoutBankCode] = useState("");
   const [payoutBankAccount, setPayoutBankAccount] = useState("");
   const [payoutAccountName, setPayoutAccountName] = useState("");
-  const [platformPayoutAmount, setPlatformPayoutAmount] = useState("");
-  const [platformPayoutNote, setPlatformPayoutNote] = useState("");
   const [platformPayoutBusy, setPlatformPayoutBusy] = useState(false);
   const [walletBusy, setWalletBusy] = useState(false);
   const [adminSection, setAdminSection] = useState("overview");
@@ -1632,41 +1630,6 @@ function App() {
     }
   }
 
-  async function adminCreatePlatformPayout() {
-    if (!supabase || profile.role !== "admin") return false;
-    const amount = Math.floor(Number(platformPayoutAmount));
-    if (!Number.isSafeInteger(amount) || amount <= 0) {
-      setNotice("Nhập số tiền muốn rút là số nguyên lớn hơn 0.");
-      return false;
-    }
-    if (platformPayoutNote.trim().length < 5) {
-      setNotice("Ghi nội dung rút tiền ít nhất 5 ký tự.");
-      return false;
-    }
-    const bankLabel = [payoutBankCode, payoutBankAccount, payoutAccountName].filter(Boolean).join(" · ");
-    if (!window.confirm("Tạo yêu cầu rút doanh thu sàn " + money(amount) + " về tài khoản:\n" + bankLabel + "\n\nSau khi tạo, bạn tự chuyển khoản ngân hàng và nhập mã giao dịch để xác nhận hoàn tất.")) return false;
-
-    setPlatformPayoutBusy(true);
-    try {
-      const { data, error } = await supabase.rpc("chogame_admin_create_platform_payout", {
-        p_amount: amount,
-        p_note: platformPayoutNote.trim()
-      });
-      if (error) throw error;
-      const result = Array.isArray(data) ? data[0] : data;
-      setPlatformPayoutAmount("");
-      setPlatformPayoutNote("");
-      setNotice("Đã tạo yêu cầu " + (result?.request_code || "rút doanh thu") + ". Hãy thực hiện chuyển khoản thật rồi xác nhận bằng mã ngân hàng.");
-      await loadAdminData();
-      return true;
-    } catch (error) {
-      setNotice("Không tạo được yêu cầu rút doanh thu: " + (error?.message || "Lỗi không xác định."));
-      return false;
-    } finally {
-      setPlatformPayoutBusy(false);
-    }
-  }
-
   async function adminCompletePlatformPayout(row) {
     if (!supabase || profile.role !== "admin" || !row?.id || row.status !== "pending") return false;
     const providerReference = window.prompt(
@@ -2900,15 +2863,6 @@ function App() {
                       <label>Số tài khoản<input value={payoutBankAccount} onChange={e=>setPayoutBankAccount(e.target.value)} placeholder="Số tài khoản nhận doanh thu"/></label>
                       <label>Tên chủ tài khoản<input value={payoutAccountName} onChange={e=>setPayoutAccountName(e.target.value)} placeholder="Tên chủ tài khoản"/></label>
                       <button type="button" className="primary" disabled={platformPayoutBusy} onClick={adminSavePayoutBank}>{platformPayoutBusy?"Đang lưu...":"Lưu tài khoản nhận"}</button>
-                    </section>
-                    <section className="wallet-panel admin-payout-create">
-                      <div className="eyebrow">RÚT DOANH THU</div>
-                      <h3>Tạo yêu cầu rút tiền sàn</h3>
-                      <div className="admin-payout-available">Có thể rút: <b>{money(adminData.revenue_summary?.available_platform_payout || 0)}</b></div>
-                      <label>Số tiền muốn rút<input type="number" min="1" step="1" value={platformPayoutAmount} onChange={e=>setPlatformPayoutAmount(e.target.value)} placeholder="Nhập số tiền VND"/></label>
-                      <label>Nội dung / ghi chú<input value={platformPayoutNote} onChange={e=>setPlatformPayoutNote(e.target.value)} maxLength={500} placeholder="VD: Rút doanh thu sàn tháng 12"/></label>
-                      <button type="button" className="primary" disabled={platformPayoutBusy || !platformPayoutAmount || !platformPayoutNote.trim() || !payoutBankAccount.trim()} onClick={adminCreatePlatformPayout}>{platformPayoutBusy?"Đang tạo...":"Tạo yêu cầu rút doanh thu"}</button>
-                      <div className="callout">Sau khi tạo yêu cầu, Admin tự chuyển khoản thực tế trong ứng dụng ngân hàng. Chỉ bấm “Đã chuyển” sau khi ngân hàng báo thành công và có mã tham chiếu.</div>
                     </section>
                   </div>
                   <section className="wallet-panel admin-payout-history">
