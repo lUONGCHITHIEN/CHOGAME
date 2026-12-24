@@ -532,3 +532,163 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .penalty-panel p{margin:0;color:#dcc69f;font-size:11px;line-height:1.55}
 .penalty-panel .order{background:#1a140d;border-color:#71552e}
 .penalty-panel button{justify-self:start;font-size:11px}
+
+
+/* =========================================================
+   CHOGAME V44 — Member marketplace workspace
+   Dark espresso / antique gold / red action layout
+   ========================================================= */
+.member-app{padding-bottom:0;background:#0d0908}
+.member-app .topbar{height:88px;padding:0 34px;background:rgba(13,9,8,.97);border-bottom:1px solid #5c3b22;z-index:25}
+.member-app .desktop-nav{display:none!important}
+.member-app .top-actions{margin-left:auto;display:flex;align-items:center;gap:12px}
+.member-app .top-actions .user-pill{max-width:240px;color:#e8d2b6;border-color:#4d321f;background:#1b120e}
+.member-app .top-actions .switch-google-account{border:1px solid #76501f;background:#20150e;color:#efc36b}
+.member-app .top-actions .switch-google-account:hover{background:#352314;border-color:#c58e3d}
+.member-app .top-actions .notification-bell{width:44px;height:44px;border-radius:50%;background:#17100d;border-color:#644321}
+.member-app .top-actions .hamb{display:none!important}
+
+.member-sidebar{position:fixed;z-index:20;left:0;top:88px;bottom:0;width:280px;padding:22px 16px 24px;background:linear-gradient(180deg,#120c0a 0%,#160d0a 100%);border-right:1px solid #4c301d;display:flex;flex-direction:column;overflow-y:auto}
+.member-sidebar-profile{display:flex;align-items:center;gap:13px;padding:6px 10px 22px;border-bottom:1px solid #4b301d;margin-bottom:22px}
+.member-sidebar-avatar{width:52px;height:52px;flex:0 0 52px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#815321,#38200f);border:1px solid #aa7a36;color:#ffe0a0;font-size:22px;font-weight:900}
+.member-sidebar-identity{min-width:0;display:grid;gap:5px}
+.member-sidebar-identity strong{color:#f7ead6;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.member-sidebar-identity span{justify-self:start;border-radius:20px;background:#52340f;border:1px solid #986a2c;color:#f0c36e;padding:3px 10px;font-size:10px;font-weight:800}
+.member-sidebar-caption{padding:0 12px 12px;color:#a17b4a;font-size:9px;font-weight:900;letter-spacing:1.8px}
+.member-side-nav{display:grid;gap:7px}
+.member-side-nav button{width:100%;min-height:48px;padding:0 14px;display:flex;align-items:center;gap:13px;text-align:left;background:transparent;border:1px solid transparent;border-radius:11px;color:#c7b6a3;font-size:13px;font-weight:600;transition:background .16s,border-color .16s,color .16s}
+.member-side-nav button svg{color:#d6b77f;flex:0 0 auto}
+.member-side-nav button:hover{background:#28180f;border-color:#5f3d20;color:#fff0d5}
+.member-side-nav button.active{background:linear-gradient(105deg,#9d2618,#65190f);border-color:#c34a2d;color:#fff7ec;box-shadow:0 7px 20px #0005}
+.member-side-nav button.active svg{color:#ffe1a5}
+.member-side-nav button em{font-style:normal;margin-left:auto;min-width:22px;height:22px;padding:0 6px;display:grid;place-items:center;background:#bc3c29;color:#fff;border-radius:20px;font-size:10px;font-weight:900}
+.member-sidebar-wallet{margin-top:auto;padding:16px 15px;border:1px solid #755023;border-radius:13px;background:linear-gradient(145deg,#2a1b0e,#17100b);display:grid;gap:8px}
+.member-sidebar-wallet>span{font-size:9px;letter-spacing:1.5px;font-weight:900;color:#c49a55}
+.member-sidebar-wallet strong{font-size:21px;color:#ffc85e;font-variant-numeric:tabular-nums}
+.member-sidebar-wallet button{display:flex;align-items:center;justify-content:space-between;margin-top:3px;padding:9px 10px;border:1px solid #76501f;border-radius:8px;background:#28190e;color:#efc77d;font-size:11px;font-weight:800}
+.member-sidebar-logout{display:flex;align-items:center;gap:10px;width:100%;margin-top:15px;padding:12px 14px;border:0;border-top:1px solid #4b301d;border-radius:0;background:transparent;color:#c8a99a;text-align:left;font-size:12px}
+.member-sidebar-logout:hover{color:#ffb5a6}
+
+.member-app main{width:calc(100% - 280px);max-width:none;margin:0 0 0 280px;padding:30px 34px 55px;min-height:calc(100vh - 88px)}
+.member-app main>.hero,.member-app main>.market,.member-app main>.form-wrap{width:100%;max-width:1500px;margin-left:auto;margin-right:auto}
+.member-app main>.hero{margin-top:0;margin-bottom:27px;padding:36px 42px;min-height:260px;border-radius:17px}
+.member-app main>.market,.member-app main>.form-wrap{padding:0 0 35px}
+.member-app main>.hero h1{font-size:clamp(32px,3.6vw,49px)}
+.member-app main>.hero p{max-width:580px}
+.member-app main>.form-wrap{max-width:1500px}
+.member-app .section-head{margin-bottom:20px}
+.member-app .section-head h2,.member-app .form-wrap h2{font-size:27px;letter-spacing:-.45px}
+.member-app .product-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.member-app .product{border-radius:15px;background:linear-gradient(150deg,#21140f,#120d0b);border-color:#55351e}
+.member-app .product:hover{border-color:#bb833d;box-shadow:0 12px 28px #0006}
+.member-app .product-img{height:188px}
+.member-app .product-body{padding:17px}
+.member-app .product h3{font-size:16px}
+.member-app .product .desc{font-size:12px}
+.member-app .form-wrap>.eyebrow{margin-bottom:7px}
+.member-app .listing-form{max-width:980px}
+.member-app .profile,.member-app .wallet-panel,.member-app .account-panel .order{border-color:#654425;background:linear-gradient(145deg,#21150f,#15100d)}
+.member-app .filters{gap:12px}
+.member-app .search,.member-app .filter-select{border-color:#684323;background:#1b120e}
+.member-app footer{margin-left:280px;background:#100a08;border-top-color:#4a2d1a;padding-bottom:35px}
+.member-app .footer-brand{color:#f3e1c5}
+.member-app .bottom-nav{display:none!important}
+
+/* Order workspace: conversation on the left, progress/action on the right. */
+.member-app .order{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:20px;align-items:start;margin:15px 0 20px;padding:20px;border:1px solid #6b4624;border-radius:16px;background:linear-gradient(145deg,#1d120d,#120d0b);box-shadow:0 10px 32px #0003}
+.member-app .order>svg:first-child{display:none}
+.member-app .order>div:first-of-type{grid-column:1;grid-row:1;min-width:0}
+.member-app .order>div:first-of-type>b{display:block;color:#ffdfaa;font-size:19px;letter-spacing:.2px}
+.member-app .order>div:first-of-type>p{font-size:14px;color:#e0c8a7;margin:7px 0 9px}
+.member-app .order>div:first-of-type>small{display:inline-block;margin:3px 12px 3px 0;color:#c9a778;font-size:11px}
+.member-app .order-chat-intro{margin:16px 0 10px;padding:17px;border-color:#795027;background:linear-gradient(145deg,#21160f,#17100c);border-radius:13px;gap:9px}
+.member-app .order-chat-intro-title{font-size:14px;color:#ffcf79;letter-spacing:.7px}
+.member-app .order-chat-intro p{font-size:12px;color:#e0d1bb;line-height:1.65}
+.member-app .order-chat-intro small{font-size:11px;color:#c7a16a}
+.member-app .order-chat-intro button{padding:9px 13px;border:1px solid #8b612d;background:#2c1d11;color:#f4ce86;border-radius:8px;font-size:11px}
+.member-app .order-chat-warning{width:100%;margin:11px 0;padding:13px 15px;border-radius:11px;font-size:12px}
+.member-app .order-chat-panel{margin:11px 0;padding:16px;border-color:#694621;border-radius:13px;background:#130d0a;gap:13px}
+.member-app .order-chat-panel-head b{font-size:15px;color:#ffdda4}
+.member-app .order-chat-panel-head small{font-size:11px}
+.member-app .order-chat-messages{min-height:210px;max-height:440px;padding:14px;background:#0d0907;border:1px solid #302016;gap:12px;scroll-behavior:smooth}
+.member-app .order-chat-message{max-width:min(82%,560px);padding:11px 14px;border-radius:12px;font-size:13px;line-height:1.6}
+.member-app .order-chat-message.mine{background:#3a2818;border:1px solid #815832;color:#fff0d9;border-bottom-right-radius:4px}
+.member-app .order-chat-message.theirs{background:#202b32;border:1px solid #334d5d;color:#edf4fa;border-bottom-left-radius:4px}
+.member-app .order-chat-message small{font-size:10px;color:#e4bd7c}
+.member-app .order-chat-message p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.member-app .order-chat-empty{padding:28px 16px;font-size:12px}
+.member-app .order-chat-composer{grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.member-app .order-chat-composer textarea{min-height:60px;padding:14px;border:1px solid #6a492b;border-radius:10px;background:#0e0a08;color:#fff0dd;font-size:13px}
+.member-app .order-chat-composer button{min-height:48px;padding:0 18px;border-radius:10px}
+.member-app .order-game-credentials{margin:13px 0;padding:16px;border:1px solid #79532c;border-radius:12px;background:#1d150d}
+.member-app .order-game-credentials>b{color:#ffda9b;font-size:13px}
+.member-app .order-game-credentials p{font-size:12px;line-height:1.65}
+.member-app .order-game-credentials>small{font-size:10px;line-height:1.55}
+.member-app .order-action-panel{grid-column:2;grid-row:1;display:grid;align-content:start;gap:13px;min-width:0}
+.order-progress-card{padding:17px 16px;border:1px solid #76502b;border-radius:13px;background:linear-gradient(150deg,#20150e,#150f0b);display:grid;gap:13px}
+.order-progress-card h4{margin:0 0 3px;color:#f8dfb6;font-size:14px}
+.order-progress-step{display:flex;align-items:center;gap:11px;min-height:25px;color:#bca88f;font-size:12px}
+.order-progress-step i{width:24px;height:24px;flex:0 0 24px;display:grid;place-items:center;border:2px solid #76512d;border-radius:50%;font-style:normal;font-size:10px;font-weight:900;color:#c9a56d}
+.order-progress-step.is-current{color:#ffd078;font-weight:800}
+.order-progress-step.is-current i{background:#d89d36;border-color:#f5c66c;color:#261608;box-shadow:0 0 0 4px #a36a2425}
+.order-progress-step.is-done{color:#e3d0b5}
+.order-progress-step.is-done i{border-color:#579365;background:#275337;color:#cbf4d1}
+.order-confirm-note{padding:14px;border:1px solid #856022;border-radius:11px;background:#33230f;color:#ffe2a2}
+.order-confirm-note b{font-size:12px}
+.order-confirm-note p{margin:6px 0 0;font-size:11px;line-height:1.55;color:#e1c58d}
+.member-app .order .order-confirm-action{grid-column:auto;grid-row:auto;width:100%;min-height:56px;padding:12px 15px;background:linear-gradient(135deg,#c82e1d,#912215);border:1px solid #f05b35;border-radius:12px;font-size:14px;box-shadow:0 8px 22px #8d261b55}
+.order-confirmed-panel{display:flex;align-items:center;gap:10px;padding:14px;border:1px solid #53835b;border-radius:11px;background:#173020;color:#c8efce;font-size:12px;line-height:1.5}
+.order-confirmed-panel svg{flex:0 0 auto}
+.member-app .order-action-panel>.pending,.member-app .order-action-panel>.order-status-success,.member-app .order-action-panel>.order-status-refunded{display:block;margin:0;padding:14px;border-radius:10px;background:#21170e;border:1px solid #654726;font-size:12px}
+
+/* General panels/forms to match the new marketplace visual language. */
+.member-app .empty{border-color:#694524;background:#19110c;color:#c7ad8f}
+.member-app .callout{border-color:#76562d;background:#2b2112;color:#efdbb8;border-radius:11px}
+.member-app .listing-form label{font-size:13px;color:#edd8b9}
+.member-app .listing-form input,.member-app .listing-form textarea{background:#100b09;border-color:#604125;border-radius:10px;padding:14px}
+.member-app .listing-form input:focus,.member-app .listing-form textarea:focus{border-color:#d49b43;box-shadow:0 0 0 3px #d49b431c}
+.member-app .primary{background:linear-gradient(135deg,#c83421,#8d2116);border-color:#e35b39;border-radius:10px}
+.member-app .primary:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-1px)}
+.member-app .notice{z-index:70}
+
+@media(max-width:1100px){
+  .member-sidebar{width:235px;padding-left:12px;padding-right:12px}
+  .member-app main{width:calc(100% - 235px);margin-left:235px;padding:24px 24px 42px}
+  .member-app footer{margin-left:235px}
+  .member-app .order{grid-template-columns:minmax(0,1fr) 270px;gap:14px}
+  .member-app .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .member-app{padding-bottom:78px}
+  .member-app .topbar{height:66px;padding:0 13px}
+  .member-app .topbar .brand{font-size:18px}
+  .member-app .topbar .horse{font-size:30px}
+  .member-app .member-sidebar{display:none}
+  .member-app main{width:100%;margin:0;padding:16px 14px 35px}
+  .member-app main>.hero{margin:0 0 20px;padding:25px 22px;min-height:230px}
+  .member-app main>.market,.member-app main>.form-wrap{padding:0 0 26px}
+  .member-app .product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+  .member-app .product-img{height:132px}
+  .member-app .product-body{padding:11px}
+  .member-app .order{grid-template-columns:minmax(0,1fr);gap:13px;padding:14px}
+  .member-app .order>div:first-of-type{grid-column:1;grid-row:1}
+  .member-app .order-action-panel{grid-column:1;grid-row:2}
+  .member-app .order-chat-messages{min-height:170px;max-height:340px}
+  .member-app .order-chat-message{max-width:92%}
+  .member-app .order-chat-composer{grid-template-columns:minmax(0,1fr) auto}
+  .member-app .order-chat-composer button{padding:0 12px}
+  .member-app footer{margin-left:0;padding-bottom:95px}
+  .member-app .bottom-nav{display:flex!important}
+  .member-app .top-actions .user-pill{display:none}
+  .member-app .top-actions .switch-google-account{padding:8px;border-radius:8px}
+  .member-app .top-actions .switch-google-account span{display:none}
+  .member-app .top-actions .notification-bell{width:38px;height:38px}
+}
+@media(max-width:430px){
+  .member-app .product-grid{grid-template-columns:1fr}
+  .member-app .product-img{height:180px}
+  .member-app .section-head h2,.member-app .form-wrap h2{font-size:23px}
+  .member-app .order-chat-composer{grid-template-columns:1fr}
+  .member-app .order-chat-composer button{width:100%}
+  .member-app .order-confirm-action{font-size:13px!important}
+}
