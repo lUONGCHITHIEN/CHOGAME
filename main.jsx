@@ -32,7 +32,8 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_REVENUE_PENALTY_TOTALS_V59_20261224";
+const MIN_LISTING_PRICE = 50000;
+const CHOGAME_BUILD_ID = "CHOGAME_MIN_LISTING_PRICE_50000_V60_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -845,14 +846,19 @@ function App() {
       return;
     }
 
+    const listingPrice = Number(form.price);
+    if (!Number.isSafeInteger(listingPrice) || listingPrice < MIN_LISTING_PRICE) {
+      setNotice("Giá đăng bán tối thiểu là 50.000 VNĐ.");
+      return;
+    }
+
     if (
       !form.game.trim() ||
       !form.description.trim() ||
       !form.loginName.trim() ||
-      !form.loginPassword ||
-      Number(form.price) < 1000
+      !form.loginPassword
     ) {
-      setNotice("Vui lòng nhập đủ tên game, mô tả, tên đăng nhập game, mật khẩu và giá hợp lệ.");
+      setNotice("Vui lòng nhập đủ tên game, mô tả, tên đăng nhập game và mật khẩu.");
       return;
     }
 
@@ -1095,6 +1101,7 @@ function App() {
     setEditingProduct({
       ...item,
       price: String(item.price),
+      original_price: Number(item.price),
       login_name: credentials.login_name || "",
       login_password: credentials.login_password || "",
       delivery_note: credentials.delivery_note || ""
@@ -1124,7 +1131,14 @@ function App() {
   async function saveProductEdit() {
     if (!supabase || !user || !editingProduct) return;
     const price = Number(editingProduct.price);
-    if (!Number.isSafeInteger(price) || price <= 0) { setNotice("Giá phải là số nguyên lớn hơn 0."); return; }
+    if (!Number.isSafeInteger(price) || price <= 0) {
+      setNotice("Giá phải là số nguyên lớn hơn 0.");
+      return;
+    }
+    if (price < MIN_LISTING_PRICE && price !== Number(editingProduct.original_price)) {
+      setNotice("Giá đăng bán mới tối thiểu là 50.000 VNĐ. Tin cũ dưới mức này chỉ được giữ nguyên giá hiện tại.");
+      return;
+    }
     setBusy(true);
     const { error } = await supabase.rpc("chogame_update_product", {
       p_product_id: editingProduct.id,
@@ -2473,12 +2487,13 @@ function App() {
                 <input
                   required
                   type="number"
-                  min="1000"
+                  min={MIN_LISTING_PRICE}
                   step="1"
                   value={form.price}
                   onChange={e => update("price", e.target.value)}
-                  placeholder="Nhập giá"
+                  placeholder="Tối thiểu 50.000"
                 />
+                <small className="muted">Giá đăng bán tối thiểu: 50.000 VNĐ.</small>
               </label>
 
               <div className="listing-credentials-box">
@@ -3080,7 +3095,7 @@ function App() {
                       <div className="row-between"><h3>Chỉnh sửa sản phẩm</h3><button type="button" onClick={()=>setEditingProduct(null)}>Đóng</button></div>
                       <label>Tên game<input required maxLength="100" value={editingProduct.game_name} onChange={e=>setEditingProduct({...editingProduct,game_name:e.target.value})}/></label>
                       <label>Mô tả<textarea required minLength="10" maxLength="5000" value={editingProduct.description} onChange={e=>setEditingProduct({...editingProduct,description:e.target.value})}/></label>
-                      <label>Giá (VNĐ)<input required type="number" min="1" step="1" value={editingProduct.price} onChange={e=>setEditingProduct({...editingProduct,price:e.target.value})}/></label>
+                      <label>Giá (VNĐ)<input required type="number" min={Number(editingProduct.original_price) < MIN_LISTING_PRICE ? editingProduct.original_price : MIN_LISTING_PRICE} step="1" value={editingProduct.price} onChange={e=>setEditingProduct({...editingProduct,price:e.target.value})}/><small className="muted">Giá mới tối thiểu: 50.000 VNĐ. Tin cũ dưới mức này có thể giữ nguyên giá hiện tại.</small></label>
                       <div className="listing-credentials-box">
                         <div className="eyebrow">THÔNG TIN ĐĂNG NHẬP GAME · RIÊNG TƯ</div>
                         <label>Tên đăng nhập game<input required maxLength="500" value={editingProduct.login_name || ""} onChange={e=>setEditingProduct({...editingProduct,login_name:e.target.value})}/></label>
