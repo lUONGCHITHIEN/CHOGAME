@@ -1058,7 +1058,7 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .admin-violation-panel-note{padding:9px 10px;border:1px solid #71402b;border-radius:8px;background:#1b100c;color:#d8b19a;font-size:10px;line-height:1.55}
 
 
-/* V58 — Admin platform revenue and withdrawal workspace */
+/* V59 — Admin revenue and total penalty summary */
 .admin-revenue-overview{width:100%;margin:0 0 18px;padding:22px 24px;border:1px solid #9b7135;border-radius:16px;background:radial-gradient(circle at 85% 12%,#594019 0,#2a1b0e 33%,#17100c 76%);color:#fff1d8;display:flex;align-items:center;justify-content:space-between;gap:20px;text-align:left;box-shadow:0 10px 30px #0005}
 .admin-revenue-overview:hover{border-color:#e6b457;box-shadow:0 13px 32px #0007;transform:translateY(-1px)}
 .admin-revenue-overview>div:first-child{display:grid;gap:7px}
@@ -1068,47 +1068,20 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .admin-revenue-overview-side{display:grid;gap:9px;justify-items:end;color:#d1b893;font-size:11px}
 .admin-revenue-overview-side b{color:#ffdfa1}
 .admin-revenue-overview-side svg{color:#f3c56a}
-
 .admin-revenue-page{display:grid;gap:18px}
-.admin-revenue-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.admin-revenue-cards article{min-width:0;padding:17px;border:1px solid #6c4b26;border-radius:13px;background:linear-gradient(145deg,#25180f,#15100c);display:grid;gap:8px}
-.admin-revenue-cards article span{color:#bd985b;font-size:9px;font-weight:950;letter-spacing:1px;line-height:1.45}
-.admin-revenue-cards article strong{color:#ffd06b;font-size:clamp(19px,2.2vw,27px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.admin-revenue-cards article small{color:#b8a184;font-size:9px;line-height:1.45}
-.admin-revenue-split{display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
-.admin-payout-bank,.admin-payout-create{display:grid;gap:11px;padding:18px}
-.admin-payout-bank h3,.admin-payout-create h3{margin:0;color:#f4e1c3;font-size:17px}
-.admin-payout-bank>p{margin:0;color:#bda98d;font-size:11px;line-height:1.55}
-.admin-payout-bank label,.admin-payout-create label{display:grid;gap:6px;color:#e8cfa7;font-size:11px;font-weight:800}
-.admin-payout-bank input,.admin-payout-create input{width:100%;min-height:41px;padding:10px 12px;border:1px solid #684725;border-radius:9px;background:#100b09;color:#f9e8d1;font-size:12px}
-.admin-payout-bank input:focus,.admin-payout-create input:focus{border-color:#d4a044;outline:none;box-shadow:0 0 0 3px #d4a04420}
-.admin-payout-bank button,.admin-payout-create>button{min-height:42px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px}
-.admin-payout-available{padding:11px 12px;border:1px solid #477146;border-radius:9px;background:#122218;color:#c3dfbc;font-size:11px}
-.admin-payout-available b{color:#c7f59b;font-size:17px}
-.admin-payout-create .callout{margin:0;font-size:10px;line-height:1.55}
-.admin-payout-history{padding:18px}
-.admin-payout-history .row-between{margin-bottom:12px}
-.admin-payout-history h3{margin:4px 0 0;color:#f1dfc3;font-size:16px}
-.admin-payout-row{display:flex;align-items:center;justify-content:space-between;gap:14px}
-.admin-payout-row>div:first-child{min-width:0;display:grid;gap:6px}
-.admin-payout-row>div:first-child>b{color:#ffda91;font-size:13px;overflow-wrap:anywhere}
-.admin-payout-row>div:first-child>p{margin:0;color:#ceb38c;font-size:11px}
-.admin-payout-row>div:first-child>small{color:#bca282;font-size:10px;line-height:1.45}
-.admin-payout-row .admin-actions{display:flex;flex-wrap:wrap}
-.admin-payout-row .admin-actions button{min-height:34px;padding:7px 11px;border-radius:8px;font-size:10px}
-.admin-revenue-explanation{padding:12px 14px;border:1px solid #61401f;border-radius:10px;background:#1a120c;color:#bda688;font-size:10px;line-height:1.6}
+.admin-revenue-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.admin-revenue-cards article{min-width:0;padding:20px;border:1px solid #6c4b26;border-radius:13px;background:linear-gradient(145deg,#25180f,#15100c);display:grid;gap:9px}
+.admin-revenue-cards article span{color:#bd985b;font-size:10px;font-weight:950;letter-spacing:1px;line-height:1.45}
+.admin-revenue-cards article strong{color:#ffd06b;font-size:clamp(22px,2.6vw,30px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.admin-revenue-cards article small{color:#b8a184;font-size:10px;line-height:1.5}
 @media(max-width:1000px){
   .admin-revenue-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .admin-revenue-split{grid-template-columns:1fr}
 }
 @media(max-width:650px){
   .admin-revenue-overview{align-items:flex-start;flex-direction:column;padding:18px}
   .admin-revenue-overview-side{justify-items:start}
-  .admin-revenue-cards{grid-template-columns:1fr 1fr;gap:8px}
-  .admin-revenue-cards article{padding:12px}
-  .admin-payout-row{align-items:stretch;flex-direction:column}
-  .admin-payout-row .admin-actions{width:100%}
-  .admin-payout-row .admin-actions button{flex:1}
+  .admin-revenue-cards{grid-template-columns:1fr;gap:10px}
+  .admin-revenue-cards article{padding:16px}
 }
 
 
