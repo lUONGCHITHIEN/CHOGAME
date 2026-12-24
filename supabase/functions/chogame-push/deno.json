@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "@supabase/server": "npm:@supabase/server@1",
+    "@portable/web-push": "npm:@portable/web-push@0.2.0"
+  }
+}
