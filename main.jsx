@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_WORKSPACE_V44_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_WORKSPACE_V45_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -2013,6 +2013,27 @@ function App() {
     .trim().charAt(0).toUpperCase();
   const unreadMemberNotifications = notifications.filter(item => !item.read_at).length;
 
+  const adminSidebarItems = [
+    ["overview", "Tổng quan", Home],
+    ["orders", "Đơn hàng", ClipboardList],
+    ["escrows", "Tiền đang giữ", Wallet],
+    ["products", "Sản phẩm", Store],
+    ["profiles", "Thành viên", UserRound],
+    ["deposits", "Nạp tiền", PlusCircle],
+    ["withdrawals", "Rút tiền", RefreshCw],
+    ["support", "Khiếu nại / CSKH", Headphones],
+    ["notifications", "Thông báo", Bell],
+    ["wallets", "Số dư ví", Wallet],
+    ["transactions", "Giao dịch", ClipboardList],
+    ["wallet_ledger", "Sổ ví", Info],
+    ["penalties", "Phí phạt", ShieldCheck],
+    ["fees", "Cấu hình phí", Filter],
+    ["payment_settings", "Cấu hình QR", Package]
+  ];
+  const adminUnreadSupport = adminData.support_tickets.reduce((sum,ticket)=>sum+Number(ticket.unread_count||0),0);
+  const adminUnreadNotifications = notifications.filter(item=>!item.read_at).length;
+  const adminPageTitle = adminSidebarItems.find(item=>item[0]===adminSection)?.[1] || "Tổng quan";
+
   return (
     <div className={"app " + (isAdminRoute ? "admin-app" : "member-app")}>
       <header className="topbar">
@@ -2081,6 +2102,41 @@ function App() {
           </button>
         </div>
       </header>
+
+      {isAdminRoute && canAccessAdmin && (
+        <aside className="admin-sidebar">
+          <div className="admin-sidebar-profile">
+            <div className="admin-sidebar-crown"><ShieldCheck size={27}/></div>
+            <div><b>Admin CHỢGAME</b><span><i/> Trực tuyến</span></div>
+          </div>
+          <div className="admin-sidebar-caption">QUẢN TRỊ HỆ THỐNG</div>
+          <nav className="admin-side-nav">
+            {adminSidebarItems.map(([key,label,Icon]) => (
+              <button
+                type="button"
+                key={key}
+                className={adminSection===key ? "active" : ""}
+                onClick={() => openAdminSection(key)}
+              >
+                <Icon size={18}/>
+                <span>{label}</span>
+                {key==="support" && adminUnreadSupport>0 && <em>{adminUnreadSupport>99?"99+":adminUnreadSupport}</em>}
+                {key==="notifications" && adminUnreadNotifications>0 && <em>{adminUnreadNotifications>99?"99+":adminUnreadNotifications}</em>}
+              </button>
+            ))}
+          </nav>
+          <div className="admin-sidebar-summary">
+            <b>THỐNG KÊ NHANH</b>
+            <div><span><ClipboardList size={15}/> Đơn đang giữ</span><strong>{adminData.order_escrows.filter(x=>["held","awaiting_admin_release","disputed"].includes(x.status)).length}</strong></div>
+            <div><span><UserRound size={15}/> Thành viên</span><strong>{adminData.profiles.filter(row=>row.role!=="admin").length}</strong></div>
+            <div><span><Headphones size={15}/> Phiếu CSKH mở</span><strong>{adminData.support_tickets.filter(row=>row.status!=="closed").length}</strong></div>
+            <button type="button" onClick={loadAdminData}><RefreshCw size={14}/> Làm mới dữ liệu</button>
+          </div>
+          <button type="button" className="admin-sidebar-home" onClick={()=>window.location.assign("/")}>
+            <Home size={17}/> Về trang thành viên
+          </button>
+        </aside>
+      )}
 
       {!isAdminRoute && (
         <aside className="member-sidebar">
@@ -2534,9 +2590,22 @@ function App() {
         )}
 
         {isAdminRoute && canAccessAdmin && (
-          <section className="form-wrap">
-            <div className="eyebrow">KHU VỰC RIÊNG · ADMIN</div><h2>Bảng điều khiển CHỢGAME</h2>
-            <small data-build={CHOGAME_BUILD_ID}>Mã phiên bản: {CHOGAME_BUILD_ID}</small>
+          <section className="form-wrap admin-workspace">
+            <div className="admin-page-head">
+              <div>
+                <div className="eyebrow">TRUNG TÂM ĐIỀU HÀNH · CHỢGAME</div>
+                <h2>{adminPageTitle}</h2>
+                <small data-build={CHOGAME_BUILD_ID}>Hệ thống quản trị · {CHOGAME_BUILD_ID}</small>
+              </div>
+              <div className="admin-page-actions">
+                <button type="button" onClick={loadAdminData} disabled={adminLoading}>
+                  <RefreshCw size={15}/> {adminLoading?"Đang tải...":"Làm mới"}
+                </button>
+                <button type="button" className="admin-home-action" onClick={()=>window.location.assign("/")}>
+                  <Home size={15}/> Trang thành viên
+                </button>
+              </div>
+            </div>
             {!user ? (
               <div className="empty"><ShieldCheck size={32}/><h3>Đăng nhập tài khoản quản trị</h3><p>Đăng nhập bằng Gmail đã được cấp role admin trong Supabase.</p><button className="primary" onClick={signIn}>Đăng nhập</button></div>
             ) : profile.role !== "admin" ? <div className="empty">Tài khoản này không có quyền quản trị.</div> : <>
@@ -2558,13 +2627,8 @@ function App() {
                   <ChevronRight size={18}/>
                 </button>
               </div>
-              <div className="filters">
-                {[
-                  ["overview","Tổng quan"],["profiles","Thành viên"],["products","Sản phẩm"],
-                  ["orders","Đơn hàng"],["escrows","Tiền đang giữ"],["deposits","Nạp tiền"],["withdrawals","Rút tiền"],
-                  ["support","Chăm sóc KH"],["notifications","Thông báo"],["wallets","Số dư ví"],["transactions","Giao dịch"],["wallet_ledger","Sổ ví"],["penalties","Phí phạt"],["fees","Cấu hình phí"],["payment_settings","Cấu hình QR"]
-                ].map(([key,label])=><button key={key} className={adminSection===key?"primary":""} onClick={()=>openAdminSection(key)}>{label}</button>)}
-                <button onClick={loadAdminData}>Tải lại dữ liệu</button>
+              <div className="admin-legacy-tabs">
+                {adminSidebarItems.map(([key,label])=><button key={key} className={adminSection===key?"active":""} onClick={()=>openAdminSection(key)}>{label}</button>)}
               </div>
               {adminSearch.trim() ? (
                 <div className="admin-search-results">
