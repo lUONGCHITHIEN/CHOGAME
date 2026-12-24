@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_CHAT_RESTORE_V42_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_CHAT_RESTORE_V43_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -602,15 +602,18 @@ function App() {
     }
     if (!savedOrderId) return;
 
-    const savedOrder = orders.find(order =>
+    const savedOrder = (savedOrderId && orders.find(order =>
       order.id === savedOrderId || order.escrow?.id === savedOrderId
+    )) || orders.find(order =>
+      ["held", "awaiting_admin_release", "disputed"].includes(order.escrow?.status)
     );
     if (!savedOrder) {
       try { window.localStorage.removeItem(orderChatStorageKey(user.id)); } catch {}
       return;
     }
 
-    // Restore the last open order and fetch its persisted messages after F5.
+    // Restore the last open order after F5. On the first visit after this
+    // update, fall back to the newest active escrow order.
     setTab("orders");
     loadOrderChat(savedOrder.id, false, savedOrder.moderation_warning || "");
   }, [user?.id, isAdminRoute, orders, activeOrderChatId]);
