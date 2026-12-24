@@ -1,87 +1,73 @@
 # CHỢGAME – Web Push and email notification delivery
 
-## What is included
-
-- Existing in-app notifications remain in `public.chogame_notifications` and keep using the existing role-aware RPC inbox.
-- Browser/PWA Push subscriptions are stored per signed-in account in `public.chogame_push_subscriptions`.
-- `public.chogame_notification_deliveries` records Push/email send outcomes.
-- Supabase Edge Function `chogame-push` sends Web Push using VAPID and, when configured, sends important notifications by email through Resend.
-- `public/sw.js` displays notifications and opens CHỢGAME when tapped.
-- The app UI adds a notification bell, separate Admin/member inboxes, and a user-initiated “Bật thông báo” control.
-
-## Live Supabase changes already made
+## Live setup status
 
 Project: `ifjicfjtvcebvdhgmuku` (CHOGAME).
 
-1. The additive schema for push subscriptions and delivery logs has already been applied.
-2. Edge Function `chogame-push` is deployed and active (version 1).
-3. The existing notification triggers and RPC inbox were reused; no duplicate notifications table was created.
+- The existing role-aware in-app inbox and `public.chogame_notifications` table are reused.
+- `public.chogame_push_subscriptions` stores each signed-in user's browser/device subscription.
+- `public.chogame_notification_deliveries` records Push and email delivery outcomes.
+- Edge Function `chogame-push` is ACTIVE (version 2).
+- VAPID keys, project URL, public API key, and a private webhook token are stored in Supabase Vault. Secret values are not stored in GitHub.
+- `pg_net` is installed. An AFTER INSERT trigger on `public.chogame_notifications` calls the Edge Function using the Vault-stored webhook token.
+- A test insert reached the Edge Function and received HTTP 200 with `ok: true`. The test was cleaned up after verification.
 
-## Required one-time setup before push messages can arrive
+The backend trigger and webhook are already configured in the connected project. Do not create a second Dashboard Database Webhook and do not run the old PowerShell secret setup for this project.
 
-### 1. Add Edge Function secrets
+## What is included in the repository
 
-Use the file `chogame-push-secrets.env` privately (it is not committed to this repository). Replace the VAPID subject with a real contact email and set your exact production URL.
+- Existing in-app notifications remain in `public.chogame_notifications` and use the role-aware RPC inbox.
+- Browser/PWA subscriptions are stored per signed-in account in `public.chogame_push_subscriptions`.
+- `public.chogame_notification_deliveries` records Push/email send outcomes.
+- Edge Function `chogame-push` sends Web Push using VAPID and can send important messages by email through Resend when configured.
+- `public/sw.js` displays notifications and opens CHỢGAME when tapped.
+- The app UI includes the notification bell, separate Admin/member inboxes, and a user-initiated **Bật thông báo** control.
 
-On Windows, download the private setup ZIP supplied in this conversation, extract it, open PowerShell in that folder, and run:
+## Recreating the backend in another Supabase project
 
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\setup-chogame-push.ps1
-```
+1. Apply `supabase/sql/chogame-push-notifications.sql` to create the subscription and delivery tables.
+2. Enable `pg_net` with `create extension pg_net with schema extensions;`.
+3. Create these six Vault secrets in Supabase SQL Editor (use the exact names; values must be entered privately and must never be committed):
+   - `chogame_push_project_url`
+   - `chogame_push_anon_key`
+   - `chogame_vapid_public_key`
+   - `chogame_vapid_private_key`
+   - `chogame_vapid_subject` (a valid `mailto:` or `https:` contact URI)
+   - `chogame_push_webhook_token` (a new random value)
+4. Apply `supabase/sql/chogame-push-vault-webhook.sql`.
+5. Deploy `supabase/functions/chogame-push` with `verify_jwt = false`. The function uses the built-in `SUPABASE_SERVICE_ROLE_KEY` to read the restricted Vault RPC and process deliveries.
+6. Keep the public website on HTTPS.
 
-If the CLI asks you to sign in, run `npx supabase@latest login` once, then run the script again. The script sets only the three VAPID variables needed for Web Push and checks the secret names afterward.
+The webhook trigger uses `apikey` with the project's public anon key and a separate `x-chogame-hook-token`. The Edge Function rejects requests without the matching private token. Never put the private VAPID key, webhook token, or Supabase service-role key in frontend code, Vercel frontend variables, or GitHub.
 
-Never add the VAPID private key or a Supabase secret key to Vercel frontend variables, GitHub, or browser code.
+## Enable Push on each device
 
-### 2. Create the Database Webhook
+Each buyer/seller/admin who wants Push must sign in and click **Bật thông báo** once on each browser/device, then allow the browser permission prompt.
 
-Open Supabase Dashboard → Database → Webhooks and create a webhook:
-
-- Name: `chogame-notification-push`
-- Table: `public.chogame_notifications`
-- Event: `INSERT` only
-- Type: Supabase Edge Functions
-- Function: `chogame-push`
-- Method: `POST`
-- Body: leave the default row event payload
-- HTTP headers: `Content-Type: application/json`
-- Authentication: choose **Add secret key** so Supabase places the project's default secret API key in the `apikey` header. Do not use `Authorization: Bearer sb_secret_...`.
-
-Supabase's current `withSupabase({ auth: "secret" })` mode validates the default secret key from the `apikey` header.
-
-### 3. Website deployment
-
-The notification UI, service worker, manifest and icon have been merged into `main`. Vercel reported a successful build for the merge commit. The app must be served over HTTPS for browser Push.
-
-### 4. Enable notifications on each device
-
-Every person who wants Push must sign in and click **Bật thông báo** once on each browser/device, then allow the browser permission prompt.
-
-- Desktop Chrome/Edge: allow notifications for the CHỢGAME site.
+- Desktop Chrome/Edge: allow notifications for the CHỢGAME website.
 - Android: Chrome can receive Push after permission is granted.
 - iPhone/iPad: add the website to the Home Screen from Safari, open the installed web app, then enable notifications (iOS/iPadOS 16.4 or later).
 
-The app does not request permission automatically; the user must click the button.
+The app does not request permission automatically. At the last backend check there were **zero active device subscriptions**, so real Push delivery will only begin after at least one person enables notifications on their device.
 
 ## Optional email fallback
 
-The Edge Function only sends email for selected high-priority order, escrow, payment, withdrawal, and support events. Configure:
+The Edge Function sends email for selected high-priority order, escrow, payment, withdrawal, and support events. Email is not configured yet. To enable it, set these Edge Function secrets:
 
-- `RESEND_API_KEY`: a Resend API key
-- `EMAIL_FROM`: a sender address on a verified Resend domain
-- `CHOGAME_APP_URL`: the public CHỢGAME URL
+- `RESEND_API_KEY`: an API key from a Resend account.
+- `EMAIL_FROM`: an address on a sender domain verified with Resend.
+- `CHOGAME_APP_URL`: the public CHỢGAME URL (for the email's open-app link).
 
-Without a verified sender/domain and API key, email delivery is intentionally marked skipped; Push and the in-app inbox remain separate channels. The recipient is the email address on the user's CHỢGAME Supabase Auth account; the sender must be a verified address on a domain you control.
+Recipients use the email address on their CHỢGAME Supabase Auth account. Without a valid Resend API key and verified sender, email is marked `skipped`; the in-app inbox remains available.
 
 ## Verification
 
-After the webhook and secrets are configured:
+After one or more devices enable Push:
 
-1. Sign in to CHỢGAME and enable Push on a device.
-2. In Supabase, inspect `chogame_push_subscriptions` for that user's endpoint (do not share endpoint keys publicly).
-3. Insert a test notification for that signed-in user in `chogame_notifications`.
-4. Confirm the browser notification appears, then inspect `chogame_notification_deliveries` for `push = sent`.
-5. Configure Resend and repeat to test `email = sent`.
+1. Check `public.chogame_push_subscriptions` for active user/device records. Do not share endpoint keys publicly.
+2. Create a notification through the normal CHỢGAME workflow for a consenting test account.
+3. Confirm the browser notification appears.
+4. Inspect `public.chogame_notification_deliveries` and confirm `channel = 'push'` and `status = 'sent'`.
+5. Configure Resend separately and confirm `channel = 'email'` and `status = 'sent'`.
 
-Do not insert test notifications against real buyer/seller accounts unless they have agreed to receive the test.
+Do not send test notifications to real buyer/seller accounts without their agreement.

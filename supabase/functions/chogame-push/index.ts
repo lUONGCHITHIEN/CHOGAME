@@ -1,4 +1,4 @@
-import { withSupabase } from "npm:@supabase/server@^1";
+import { createClient } from "npm:@supabase/supabase-js@2";
 import * as WebPush from "npm:@portable/web-push@0.2.0";
 
 type NotificationRow = {
@@ -139,9 +139,29 @@ async function sendEmail(
 }
 
 export default {
-  fetch: withSupabase({ auth: "secret" }, async (req, ctx) => {
+  fetch: async (req: Request) => {
     if (req.method !== "POST") {
       return Response.json({ error: "Method not allowed" }, { status: 405 });
+    }
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceRoleKey) {
+      return Response.json({ error: "Thiếu cấu hình Supabase service role trong Edge Function." }, { status: 500 });
+    }
+
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: pushConfig, error: pushConfigError } = await admin.rpc("chogame_get_push_secrets");
+    if (pushConfigError || !pushConfig?.webhook_token) {
+      console.error("Không đọc được cấu hình Push từ Vault", pushConfigError);
+      return Response.json({ error: "Không đọc được cấu hình Push." }, { status: 500 });
+    }
+
+    const suppliedHookToken = req.headers.get("x-chogame-hook-token");
+    if (!suppliedHookToken || suppliedHookToken !== pushConfig.webhook_token) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     let payload: WebhookPayload;
@@ -161,7 +181,6 @@ export default {
     }
 
     const notification = payload.record;
-    const admin = ctx.supabaseAdmin;
     let recipientIds: string[] = [];
 
     if (notification.recipient_user_id) {
@@ -178,9 +197,9 @@ export default {
     }
 
     const uniqueRecipients = [...new Set(recipientIds)];
-    const vapidPublic = Deno.env.get("VAPID_PUBLIC_KEY");
-    const vapidPrivate = Deno.env.get("VAPID_PRIVATE_KEY");
-    const vapidSubject = Deno.env.get("VAPID_SUBJECT");
+    const vapidPublic = pushConfig.vapid_public_key;
+    const vapidPrivate = pushConfig.vapid_private_key;
+    const vapidSubject = pushConfig.vapid_subject;
     const appUrl = Deno.env.get("CHOGAME_APP_URL") || "/?notifications=1";
     let pushSent = 0;
     let emailSent = 0;
@@ -279,5 +298,5 @@ export default {
       push_failed_users: pushFailed,
       emails_sent: emailSent,
     });
-  }),
+  },
 };
