@@ -1179,3 +1179,17 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   .admin-timeout-preview span { align-items: flex-start; flex-direction: column; gap: 2px; }
   .admin-timeout-party-status { flex-direction: column; gap: 6px; }
 }
+
+.seller-disclosure-warning {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.seller-disclosure-warning strong,
+.seller-debt-warning strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.seller-debt-warning {
+  margin: 12px 0 16px;
+}
