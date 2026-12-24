@@ -165,10 +165,11 @@ function App() {
   const [orderChatWarning, setOrderChatWarning] = useState("");
   const [orderChatDraft, setOrderChatDraft] = useState("");
   const [orderChatBusy, setOrderChatBusy] = useState(false);
+  const [clockNow, setClockNow] = useState(Date.now());
   const [orderAdminReason, setOrderAdminReason] = useState("");
-  const [timeoutDefaultingParty, setTimeoutDefaultingParty] = useState("seller");
+  const [violationDefaultingParty, setViolationDefaultingParty] = useState("");
+  const [timeoutDefaultingParty, setTimeoutDefaultingParty] = useState("");
   const [timeoutAdminReason, setTimeoutAdminReason] = useState("");
-  const [timeoutResolution, setTimeoutResolution] = useState("refund_full");
   const [escrowActionBusy, setEscrowActionBusy] = useState(false);
 
   const games = useMemo(
@@ -488,7 +489,7 @@ function App() {
         ]);
         if (blockedError) setNotice("Không tải được nhật ký tin nhắn bị chặn: " + blockedError.message);
         setOrderChatBlocks(blockedRows || []);
-        setTimeoutDefaultingParty(caseRow?.defaulting_party || "seller");
+        setTimeoutDefaultingParty(caseRow?.defaulting_party || "");
       } else {
         setOrderChatBlocks([]);
       }
@@ -533,139 +534,66 @@ function App() {
     await Promise.all([loadOrderChat(order.id, true), loadAdminData()]);
   }
 
-  async function adminTerminateOrderViolation(order) {
-    if (!supabase) {
-      window.alert("CHỢGAME chưa kết nối cơ sở dữ liệu. Vui lòng tải lại trang.");
-      return;
-    }
-    if (profile.role !== "admin") {
-      window.alert("Tài khoản hiện tại không có quyền Admin.");
-      return;
-    }
-    if (!order?.id) {
-      window.alert("Không xác định được mã đơn hàng. Đóng hồ sơ và mở lại đơn cần xử lý.");
-      return;
-    }
-    if (violationBusy) return;
-
-    let reason = orderAdminReason.trim();
-    if (reason.length < 5) {
-      const enteredReason = window.prompt(
-        "Nhập lý do kết thúc đơn do vi phạm (ít nhất 5 ký tự):",
-        reason
-      );
-      if (enteredReason === null) return;
-      reason = enteredReason.trim();
-    }
-    if (reason.length < 5) {
-      window.alert("Chưa thực hiện: lý do vi phạm phải có ít nhất 5 ký tự.");
-      return;
-    }
-
-    const orderLabel = order.order_code || order.id;
-    const confirmed = window.confirm(
-      "XÁC NHẬN KẾT THÚC ĐƠN " + orderLabel + " DO VI PHẠM?\n\n" +
-      "• Hoàn đủ tiền đang giữ về ví người mua.\n" +
-      "• Gỡ tin đăng khỏi gian hàng.\n" +
-      "• Ghi nhận khoản phạt 5% giá trị đơn cho người bán.\n\n" +
-      "Thao tác này không thể tự hoàn tác."
-    );
-    if (!confirmed) return;
-
+  async function adminTerminateOrderViolation(order, defaultingParty = violationDefaultingParty) {
+    if (!supabase || profile.role !== "admin" || !order?.id) { setNotice("Không có quyền Admin hoặc không xác định được đơn hàng."); return false; }
+    if (violationBusy) return false;
+    if (!["buyer","seller"].includes(defaultingParty)) { setNotice("Hãy chọn người mua hoặc người bán là bên vi phạm sau khi rà soát tin nhắn."); return false; }
+    const reason=orderAdminReason.trim();
+    if(reason.length<5){setNotice("Lý do phân xử vi phạm cần ít nhất 5 ký tự.");return false;}
+    const escrow=order.escrow||{};
+    const gross=Math.round(Number(escrow.gross_amount||order.amount||0));
+    const sellerAmount=Math.round(Number(escrow.seller_amount||0));
+    const platformFee=Math.round(Number(escrow.commission_amount||Math.max(0,gross-sellerAmount)));
+    const outcomeText=defaultingParty==="seller"
+      ? "XÁC ĐỊNH NGƯỜI BÁN VI PHẠM. Hoàn 100% "+money(gross)+" cho người mua; phạt người bán 5% giá trị đơn bằng số dư khả dụng, phần thiếu ghi nhận công nợ; gỡ tin đăng."
+      : "XÁC ĐỊNH NGƯỜI MUA VI PHẠM. Chuyển "+money(sellerAmount)+" cho người bán; sàn giữ "+money(platformFee)+" phí sàn theo đơn.";
+    if(!window.confirm("CÔNG BỐ KẾT QUẢ PHÂN XỬ ĐƠN "+(order.order_code||order.id)+"?\n\n"+outcomeText+"\n\nLý do: "+reason+"\n\nChỉ tiếp tục khi đã kiểm tra hội thoại và bằng chứng."))return false;
     setViolationBusy(true);
-    try {
-      const { error } = await supabase.rpc("chogame_admin_terminate_order_violation", {
-        p_order_id: order.id,
-        p_reason: reason
-      });
-      if (error) throw error;
-
-      setOrderAdminReason("");
-      setNotice("Đã kết thúc đơn " + orderLabel + ": hoàn tiền người mua, gỡ tin đăng và ghi nhận phí phạt 5%.");
-      await Promise.all([
-        loadAdminData(),
-        loadProducts(),
-        loadOrders(user),
-        loadWallet(user)
-      ]);
-      setSelectedAdminOrder(null);
-      window.alert("Đã xử lý thành công đơn " + orderLabel + ". Tiền người mua đã được hoàn vào ví; khoản phạt 5% đã được ghi nhận.");
-    } catch (error) {
-      console.error("CHOGAME admin terminate order error:", error);
-      const message = error?.message || "Lỗi không xác định.";
-      setNotice("Không thể kết thúc đơn: " + message);
-      window.alert("Không thể kết thúc đơn " + orderLabel + ":\n" + message);
-    } finally {
-      setViolationBusy(false);
-    }
+    try{
+      const {data,error}=await supabase.rpc("chogame_admin_terminate_order_violation",{p_order_id:order.id,p_reason:reason,p_defaulting_party:defaultingParty});
+      if(error)throw error;
+      const result=Array.isArray(data)?data[0]:data;
+      setOrderAdminReason("");setViolationDefaultingParty("");
+      setNotice(defaultingParty==="seller"
+        ?"Đã công bố: hoàn 100% cho người mua; khoản phạt người bán "+money(result?.seller_penalty||Math.round(gross*0.05))+" đã khấu trừ phần khả dụng và ghi nhận phần thiếu."
+        :"Đã công bố: người bán nhận "+money(result?.seller_amount??sellerAmount)+" sau khi sàn giữ phí "+money(result?.platform_fee??platformFee)+".");
+      await Promise.all([loadAdminData(),loadProducts(),loadOrders(user),loadWallet(user)]);
+      setSelectedAdminOrder(null);return true;
+    }catch(error){console.error("CHOGAME violation adjudication failed:",error);setNotice("Không thể công bố kết quả vi phạm: "+(error?.message||"Lỗi không xác định."));return false;}
+    finally{setViolationBusy(false);}
   }
 
-  async function adminResolveOrderTimeout(order, resolution = timeoutResolution) {
-    const reason = timeoutAdminReason.trim();
-    if (!supabase || profile.role !== "admin" || !order?.id) return false;
-    if (order.escrow?.status !== "disputed") {
-      setNotice("Chỉ xử lý hoàn tiền theo diện quá hạn khi đơn đã được hệ thống chuyển sang trạng thái tranh chấp.");
-      return false;
-    }
-    if (!order.handover_deadline_at || new Date(order.handover_deadline_at).getTime() > Date.now()) {
-      setNotice("Đơn chưa hết thời hạn 24 giờ bàn giao.");
-      return false;
-    }
-    if (order.escrow?.buyer_confirmed && order.escrow?.seller_confirmed) {
-      setNotice("Cả hai bên đã xác nhận. Hãy dùng nút quyết toán để chuyển tiền cho người bán.");
-      return false;
-    }
-    if (reason.length < 10) {
-      setNotice("Cần ghi căn cứ xử lý ít nhất 10 ký tự.");
-      return false;
-    }
-
-    const gross = Math.round(Number(order.escrow?.gross_amount || order.amount || 0));
-    const fee = resolution === "refund_less_5" ? Math.round(gross * 0.05) : 0;
-    const refund = gross - fee;
-    const choiceText = resolution === "refund_full"
-      ? "HOÀN TOÀN BỘ " + money(gross) + " cho người mua, không giữ phí."
-      : "HOÀN " + money(refund) + " cho người mua và giữ " + money(fee) + " (5%) phí giao dịch không thành công.";
-    const confirmed = window.confirm(
-      "XÁC NHẬN XỬ LÝ ĐƠN QUÁ HẠN " + (order.order_code || "") + "?\n\n" +
-      choiceText + "\n\n" +
-      "Lý do: " + reason + "\n\n" +
-      "Thao tác này sẽ kết thúc đơn và mở lại tin đăng nếu đủ điều kiện."
-    );
-    if (!confirmed) return false;
-
+  async function adminResolveOrderTimeout(order, defaultingParty = timeoutDefaultingParty) {
+    const reason=timeoutAdminReason.trim();
+    if(!supabase||profile.role!=="admin"||!order?.id)return false;
+    if(order.escrow?.status!=="disputed"){setNotice("Đơn chưa được chuyển sang hàng chờ phân xử quá hạn.");return false;}
+    if(!order.handover_deadline_at||new Date(order.handover_deadline_at).getTime()>Date.now()){setNotice("Đơn chưa hết thời hạn bàn giao 24 giờ.");return false;}
+    if(order.escrow?.buyer_confirmed&&order.escrow?.seller_confirmed){setNotice("Cả hai bên đã xác nhận. Hãy dùng chức năng quyết toán thông thường.");return false;}
+    if(!["buyer","seller"].includes(defaultingParty)){setNotice("Hãy chọn bên chịu trách nhiệm sau khi xem xét hội thoại.");return false;}
+    if(defaultingParty==="seller"&&order.escrow?.seller_confirmed){setNotice("Người bán đã xác nhận; không thể chọn người bán là bên chưa xác nhận.");return false;}
+    if(defaultingParty==="buyer"&&order.escrow?.buyer_confirmed){setNotice("Người mua đã xác nhận; không thể chọn người mua là bên chưa xác nhận.");return false;}
+    if(reason.length<10){setNotice("Cần ghi căn cứ xử lý ít nhất 10 ký tự.");return false;}
+    const gross=Math.round(Number(order.escrow?.gross_amount||order.amount||0));
+    const penalty=Math.round(gross*0.05);
+    const sellerAmount=Math.round(Number(order.escrow?.seller_amount||0));
+    const platformFee=Math.round(Number(order.escrow?.commission_amount||Math.max(0,gross-sellerAmount)));
+    const outcomeText=defaultingParty==="seller"
+      ?"Hoàn 100% "+money(gross)+" cho người mua. Phạt người bán "+money(penalty)+" (5% giá trị đơn), chỉ thu từ số dư khả dụng; thiếu thì ghi nhận công nợ."
+      :"Người bán nhận "+money(sellerAmount)+" sau phí sàn "+money(platformFee)+". Người mua bị phạt thêm "+money(penalty)+" (5% giá trị đơn), khấu trừ từ số dư khả dụng; thiếu thì ghi nhận công nợ.";
+    if(!window.confirm("CÔNG BỐ KẾT QUẢ PHÂN XỬ QUÁ HẠN "+(order.order_code||order.id)+"?\n\n"+outcomeText+"\n\nLý do: "+reason))return false;
     setEscrowActionBusy(true);
-    try {
-      const { data, error } = await supabase.rpc("chogame_admin_resolve_expired_order", {
-        p_order_id: order.id,
-        p_resolution: resolution,
-        p_note: reason
-      });
-      if (error) throw error;
-      const result = Array.isArray(data) ? data[0] : data;
-      setTimeoutAdminReason("");
-      setNotice(
-        "Đã xử lý " + (result?.order_code || order.order_code) +
-        ": hoàn " + money(result?.refund_amount ?? refund) +
-        (Number(result?.retained_fee ?? fee) > 0 ? ", giữ phí 5% là " + money(result.retained_fee) : ", không giữ phí") +
-        "."
-      );
-      await Promise.all([
-        loadOrderChat(order.id, true),
-        loadAdminData(),
-        loadOrders(user),
-        loadWallet(user),
-        loadProducts()
-      ]);
-      setSelectedAdminOrder(null);
-      return true;
-    } catch (error) {
-      console.error("CHOGAME expired order resolution failed:", error);
-      setNotice("Không xử lý được đơn quá hạn: " + (error?.message || "Lỗi không xác định."));
-      return false;
-    } finally {
-      setEscrowActionBusy(false);
-    }
+    try{
+      const {data,error}=await supabase.rpc("chogame_admin_resolve_expired_order",{p_order_id:order.id,p_resolution:defaultingParty,p_note:reason});
+      if(error)throw error;
+      const result=Array.isArray(data)?data[0]:data;
+      setTimeoutAdminReason("");setTimeoutDefaultingParty("");
+      setNotice(defaultingParty==="seller"
+        ?"Đã xử lý quá hạn: hoàn "+money(result?.refund_amount??gross)+" cho người mua; ghi nhận phạt người bán "+money(result?.penalty_amount??penalty)+"."
+        :"Đã xử lý quá hạn: người bán nhận "+money(result?.seller_amount??sellerAmount)+"; ghi nhận phạt người mua "+money(result?.penalty_amount??penalty)+".");
+      await Promise.all([loadOrderChat(order.id,true),loadAdminData(),loadOrders(user),loadWallet(user),loadProducts()]);
+      setSelectedAdminOrder(null);return true;
+    }catch(error){console.error("CHOGAME timeout adjudication failed:",error);setNotice("Không xử lý được đơn quá hạn: "+(error?.message||"Lỗi không xác định."));return false;}
+    finally{setEscrowActionBusy(false);}
   }
 
   useEffect(() => {
@@ -692,6 +620,11 @@ function App() {
     setTab("orders");
     loadOrderChat(savedOrder.id, false, savedOrder.moderation_warning || "");
   }, [user?.id, isAdminRoute, authReady, profileReady, orders, activeOrderChatId]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockNow(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const messageList = orderChatMessagesRef.current;
@@ -2712,6 +2645,9 @@ function App() {
               const alreadyConfirmed = isBuyer ? escrow?.buyer_confirmed : escrow?.seller_confirmed;
               const awaitingConfirm = escrow?.status === "held";
               const handoverCompleted = escrow?.status === "released" || order.status === "completed";
+              const timeUntilDeadline = order.handover_deadline_at ? new Date(order.handover_deadline_at).getTime() - clockNow : 0;
+              const showConfirmReminder = escrow?.status === "held" && !alreadyConfirmed && timeUntilDeadline > 0 && timeUntilDeadline <= 3 * 60 * 60 * 1000;
+              const reminderMinutes = Math.max(1, Math.ceil(timeUntilDeadline / 60000));
               const orderRefunded = escrow?.status === "refunded" || order.status === "cancelled";
               const orderStatusLabel = handoverCompleted
                 ? "ĐÃ BÀN GIAO THÀNH CÔNG"
@@ -2791,6 +2727,7 @@ function App() {
                   </div>
                   {awaitingConfirm && !alreadyConfirmed ? (
                     <>
+                      {showConfirmReminder && <div className="order-confirm-reminder"><small>⏳ Còn {Math.floor(reminderMinutes/60)>0 ? Math.floor(reminderMinutes/60)+" giờ " : ""}{reminderMinutes%60>0 ? reminderMinutes%60+" phút" : ""} trước khi hết hạn 24 giờ. Bạn chưa xác nhận; vui lòng kiểm tra bàn giao và xác nhận đúng thực tế.</small></div>}
                       <div className="order-confirm-note">
                         <b>{isBuyer ? "Bạn cần xác nhận nhận tài khoản" : "Bạn cần xác nhận đã bàn giao"}</b>
                         <p>{isBuyer
@@ -3020,7 +2957,7 @@ function App() {
                       <small>{order.created_at?new Date(order.created_at).toLocaleString("vi-VN"):""}</small>
                     </div>
                     <div className="admin-actions">
-                      <button type="button" className="primary" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");setTimeoutResolution("refund_full");loadOrderChat(order.id,true);}}><Eye size={15}/> Mở chat đơn</button>
+                      <button type="button" className="primary" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");setViolationDefaultingParty("");setTimeoutDefaultingParty("");loadOrderChat(order.id,true);}}><Eye size={15}/> Mở chat đơn</button>
                       {escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Quyết toán</button>}
                       {escrow&&escrow.status==="held"&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn tiền sớm</button>}
                     </div>
@@ -3804,7 +3741,7 @@ function App() {
       {selectedAdminOrder && (
         <div className="modal-back admin-product-modal-back" role="presentation">
           <section className="modal admin-product-modal admin-order-detail-modal" role="dialog" aria-modal="true" aria-labelledby="admin-order-modal-title">
-            <button type="button" className="modal-x" onClick={()=>setSelectedAdminOrder(null)} aria-label="Đóng chi tiết đơn hàng"><X/></button>
+            <button type="button" className="modal-x" onClick={()=>{setSelectedAdminOrder(null);setViolationDefaultingParty("");setTimeoutDefaultingParty("");}} aria-label="Đóng chi tiết đơn hàng"><X/></button>
             <div className="eyebrow">HỒ SƠ GIAO DỊCH · KHU VỰC ADMIN</div>
             <h2 id="admin-order-modal-title">{selectedAdminOrder.order_code || "Đơn hàng"}</h2>
             <div className="admin-product-detail-grid">
@@ -3845,49 +3782,36 @@ function App() {
               </div>}
               {selectedAdminOrder.escrow && ["held","awaiting_admin_release","disputed"].includes(selectedAdminOrder.escrow.status) && <>
                 <div className="admin-violation-panel">
-                  <div className="admin-violation-panel-heading">
-                    <b>HỦY ĐƠN DO VI PHẠM</b>
-                    <small>Chỉ sử dụng khi đã kiểm tra hội thoại và có căn cứ vi phạm rõ ràng.</small>
-                  </div>
-                  <label className="admin-moderation-field">Nội dung cảnh báo / căn cứ vi phạm
-                    <textarea rows="3" maxLength="1000" value={orderAdminReason} onChange={e=>setOrderAdminReason(e.target.value)} placeholder="Nhập nội dung cảnh báo hoặc căn cứ vi phạm của đơn..."/>
+                  <div className="admin-violation-panel-heading"><b>PHÂN XỬ ĐƠN DO VI PHẠM</b><small>Đọc lịch sử chat và nhật ký tin nhắn bị chặn trước khi chọn bên vi phạm. Hệ thống không tự kết luận.</small></div>
+                  <label className="admin-moderation-field">Nội dung cảnh báo / lý do phân xử
+                    <textarea rows="3" maxLength="1000" value={orderAdminReason} onChange={e=>setOrderAdminReason(e.target.value)} placeholder="Ghi rõ nội dung vi phạm, bằng chứng và căn cứ kết luận..."/>
                   </label>
-                  <div className="admin-order-moderation-actions">
-                    <button type="button" onClick={()=>adminWarnOrder(selectedAdminOrder)}>Gửi cảnh báo màu vàng</button>
-                    <button type="button" className="danger" disabled={violationBusy} onClick={()=>adminTerminateOrderViolation(selectedAdminOrder)}>
-                      {violationBusy ? "Đang xử lý..." : "Kết thúc do vi phạm · Phạt 5%"}
-                    </button>
+                  <div className="admin-order-moderation-actions"><button type="button" onClick={()=>adminWarnOrder(selectedAdminOrder)}>Gửi cảnh báo màu vàng</button></div>
+                  <div className="admin-adjudication-choices">
+                    <b>Admin xác định bên vi phạm</b>
+                    <label className={violationDefaultingParty==="buyer"?"selected":""}><input type="radio" name="violation-defaulting-party" checked={violationDefaultingParty==="buyer"} onChange={()=>setViolationDefaultingParty("buyer")}/><span><strong>Người mua vi phạm</strong><small>Người bán nhận tiền sau khi trừ 5% phí sàn. Không phạt người bán.</small></span></label>
+                    <label className={violationDefaultingParty==="seller"?"selected":""}><input type="radio" name="violation-defaulting-party" checked={violationDefaultingParty==="seller"} onChange={()=>setViolationDefaultingParty("seller")}/><span><strong>Người bán vi phạm</strong><small>Hoàn 100% tiền đơn cho người mua; phạt riêng người bán 5% giá trị đơn.</small></span></label>
                   </div>
-                  <small className="admin-violation-panel-note">Khi kết thúc do vi phạm: người mua được hoàn đủ 100% tiền đang giữ, tin đăng bị gỡ khỏi sàn và người bán bị ghi nhận khoản phạt 5% giá trị đơn.</small>
+                  {violationDefaultingParty==="buyer" && <div className="admin-timeout-preview"><span>Người bán nhận: <b>{money(selectedAdminOrder.escrow.seller_amount)}</b></span><span>Phí sàn 5%: <b>{money(selectedAdminOrder.escrow.commission_amount)}</b></span><span>Hoàn người mua: <b>{money(0)}</b></span></div>}
+                  {violationDefaultingParty==="seller" && <div className="admin-timeout-preview"><span>Hoàn người mua 100%: <b>{money(selectedAdminOrder.escrow.gross_amount)}</b></span><span>Khoản phạt 5%: <b>{money(Math.round(Number(selectedAdminOrder.escrow.gross_amount||0)*0.05))}</b></span><span>Số dư khả dụng hiện tại: <b>{money(adminData.wallet_accounts.find(item=>item.user_id===selectedAdminOrder.seller_id)?.available_balance||0)}</b></span></div>}
+                  <button type="button" className="danger admin-timeout-submit" disabled={violationBusy||!violationDefaultingParty||orderAdminReason.trim().length<5} onClick={()=>adminTerminateOrderViolation(selectedAdminOrder,violationDefaultingParty)}>{violationBusy?"Đang công bố...":"Công bố kết quả & xử lý vi phạm"}</button>
+                  <small className="admin-violation-panel-note">Kết quả chỉ thực hiện sau khi Admin chọn bên vi phạm, ghi lý do và công bố. Phí sàn 5% chỉ áp dụng khi giải ngân giao dịch cho người bán; tiền hoàn người mua do người bán vi phạm là 100%.</small>
                 </div>
               </>}
               {selectedAdminOrder.escrow?.status==="disputed" && <div className="admin-timeout-panel">
-                <div className="admin-timeout-heading">
-                  <b>QUÁ HẠN 24 GIỜ · CHƯA ĐỦ HAI XÁC NHẬN</b>
-                  <p>Kiểm tra chat, thời điểm bàn giao và thông tin của hai bên trước khi chọn cách hoàn tiền.</p>
+                <div className="admin-timeout-heading"><b>PHÂN XỬ QUÁ HẠN 24 GIỜ · CHƯA ĐỦ XÁC NHẬN</b><p>Hệ thống chỉ ghi nhận quá hạn. Admin phải xem chat, thời điểm bàn giao và tự công bố bên chịu trách nhiệm; chưa tự động hoàn tiền hoặc phạt.</p></div>
+                <div className="admin-timeout-party-status"><span>Người mua: <b>{selectedAdminOrder.escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"}</b></span><span>Người bán: <b>{selectedAdminOrder.escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</b></span></div>
+                <div className="admin-adjudication-choices">
+                  <b>Admin xác định bên chịu trách nhiệm</b>
+                  <label className={timeoutDefaultingParty==="seller"?"selected":""}><input type="radio" name="timeout-defaulting-party" checked={timeoutDefaultingParty==="seller"} onChange={()=>setTimeoutDefaultingParty("seller")} disabled={selectedAdminOrder.escrow.seller_confirmed}/><span><strong>Người bán không xác nhận / chịu trách nhiệm</strong><small>Hoàn 100% tiền đơn cho người mua; phạt người bán 5% giá trị đơn từ số dư khả dụng, phần thiếu ghi nhận công nợ.</small></span></label>
+                  <label className={timeoutDefaultingParty==="buyer"?"selected":""}><input type="radio" name="timeout-defaulting-party" checked={timeoutDefaultingParty==="buyer"} onChange={()=>setTimeoutDefaultingParty("buyer")} disabled={selectedAdminOrder.escrow.buyer_confirmed}/><span><strong>Người mua không xác nhận / chịu trách nhiệm</strong><small>Người bán nhận tiền sau khi trừ phí sàn 5%; người mua bị phạt thêm 5% giá trị đơn từ số dư khả dụng, phần thiếu ghi nhận công nợ.</small></span></label>
                 </div>
-                <div className="admin-timeout-options">
-                  <label className={timeoutResolution==="refund_full"?"selected":""}>
-                    <input type="radio" name="timeout-refund-choice" checked={timeoutResolution==="refund_full"} onChange={()=>setTimeoutResolution("refund_full")}/>
-                    <span><b>Hoàn toàn bộ tiền cho người mua · 100%</b><small>Không giữ phí. Phù hợp khi chưa đủ căn cứ xác định lỗi của người mua.</small></span>
-                  </label>
-                  <label className={timeoutResolution==="refund_less_5"?"selected":""}>
-                    <input type="radio" name="timeout-refund-choice" checked={timeoutResolution==="refund_less_5"} onChange={()=>setTimeoutResolution("refund_less_5")}/>
-                    <span><b>Hoàn tiền sau khi giữ 5% phí giao dịch không thành công</b><small>Người mua nhận lại 95%; chỉ chọn khi đã đối chiếu chat và có căn cứ theo chính sách để giữ phí.</small></span>
-                  </label>
-                </div>
-                <label className="admin-timeout-reason">Lý do xử lý của Admin · Bắt buộc
-                  <textarea rows="3" maxLength="1000" value={timeoutAdminReason} onChange={e=>setTimeoutAdminReason(e.target.value)} placeholder="Ghi căn cứ dựa trên chat, thời hạn 24 giờ và thông tin bàn giao (ít nhất 10 ký tự)..."/>
+                <label className="admin-timeout-reason">Lý do và căn cứ kết luận của Admin · Bắt buộc
+                  <textarea rows="3" maxLength="1000" value={timeoutAdminReason} onChange={e=>setTimeoutAdminReason(e.target.value)} placeholder="Ghi căn cứ từ tin nhắn, tình trạng bàn giao và bên chưa xác nhận (ít nhất 10 ký tự)..."/>
                 </label>
-                <div className="admin-timeout-preview">
-                  <span>Giá trị đơn: <b>{money(selectedAdminOrder.escrow.gross_amount)}</b></span>
-                  <span>Người mua nhận: <b>{money(Math.round(Number(selectedAdminOrder.escrow.gross_amount||0) - (timeoutResolution==="refund_less_5" ? Math.round(Number(selectedAdminOrder.escrow.gross_amount||0)*0.05) : 0)))}</b></span>
-                  <span>Phí sàn giữ lại: <b>{money(timeoutResolution==="refund_less_5" ? Math.round(Number(selectedAdminOrder.escrow.gross_amount||0)*0.05) : 0)}</b></span>
-                </div>
-                <button type="button" className="primary admin-timeout-submit" disabled={escrowActionBusy||timeoutAdminReason.trim().length<10}
-                  onClick={()=>adminResolveOrderTimeout(selectedAdminOrder,timeoutResolution)}>
-                  {escrowActionBusy?"Đang xử lý...":"Xác nhận lựa chọn hoàn tiền"}
-                </button>
+                {timeoutDefaultingParty==="seller" && <div className="admin-timeout-preview"><span>Hoàn người mua 100%: <b>{money(selectedAdminOrder.escrow.gross_amount)}</b></span><span>Phạt người bán 5%: <b>{money(Math.round(Number(selectedAdminOrder.escrow.gross_amount||0)*0.05))}</b></span><span>Số dư khả dụng người bán: <b>{money(adminData.wallet_accounts.find(item=>item.user_id===selectedAdminOrder.seller_id)?.available_balance||0)}</b></span></div>}
+                {timeoutDefaultingParty==="buyer" && <div className="admin-timeout-preview"><span>Người bán nhận: <b>{money(selectedAdminOrder.escrow.seller_amount)}</b></span><span>Phí sàn: <b>{money(selectedAdminOrder.escrow.commission_amount)}</b></span><span>Phạt người mua 5%: <b>{money(Math.round(Number(selectedAdminOrder.escrow.gross_amount||0)*0.05))}</b></span><span>Số dư khả dụng người mua: <b>{money(adminData.wallet_accounts.find(item=>item.user_id===selectedAdminOrder.buyer_id)?.available_balance||0)}</b></span></div>}
+                <button type="button" className="primary admin-timeout-submit" disabled={escrowActionBusy||!timeoutDefaultingParty||timeoutAdminReason.trim().length<10} onClick={()=>adminResolveOrderTimeout(selectedAdminOrder,timeoutDefaultingParty)}>{escrowActionBusy?"Đang công bố...":"Công bố kết quả phân xử quá hạn"}</button>
               </div>}
             </div>
             <div className="admin-product-detail-section">
