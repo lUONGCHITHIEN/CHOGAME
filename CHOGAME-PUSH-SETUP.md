@@ -21,12 +21,12 @@ Project: `ifjicfjtvcebvdhgmuku` (CHOGAME).
 
 ### 1. Add Edge Function secrets
 
-Use the file `CHOGAME-PUSH-SECRETS.env` privately (it is not committed to this repository). Replace the VAPID subject with a real contact email and set your exact production URL.
+Use the file `chogame-push-secrets.env` privately (it is not committed to this repository). Replace the VAPID subject with a real contact email and set your exact production URL.
 
 From a local terminal, run:
 
 ```bash
-npx supabase secrets set --project-ref ifjicfjtvcebvdhgmuku --env-file CHOGAME-PUSH-SECRETS.env
+npx supabase secrets set --project-ref ifjicfjtvcebvdhgmuku --env-file chogame-push-secrets.env
 ```
 
 Never add the VAPID private key or a Supabase secret key to Vercel frontend variables, GitHub, or browser code.
