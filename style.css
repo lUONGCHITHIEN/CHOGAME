@@ -843,3 +843,131 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   .admin-app .topbar .brand{font-size:15px;gap:4px}
   .admin-app .topbar .horse{font-size:24px}
 }
+
+
+/* =========================================================
+   CHOGAME V47 — clearer Admin marketplace, order matching,
+   CSKH context and seller inventory
+   ========================================================= */
+
+/* Admin product catalogue: approved listings are the default view. */
+.admin-workspace .admin-status-tabs{padding:10px 11px;margin:0 0 17px;border:1px solid #5b3d22;border-radius:12px;background:#17100c}
+.admin-workspace .admin-status-tabs button{min-height:38px;padding:8px 13px;border-radius:9px;background:#21150e;border-color:#644321;color:#d7bd94;font-weight:750}
+.admin-workspace .admin-status-tabs button.active{background:linear-gradient(130deg,#a92d1d,#731a11);border-color:#d45634;color:#fff2de;box-shadow:0 5px 15px #0004}
+.admin-workspace .admin-status-tabs button span{display:inline-grid;place-items:center;min-width:19px;height:19px;margin-left:8px;padding:0 5px;border-radius:20px;background:#493018;color:#f5cb75;font-size:10px}
+.admin-workspace .admin-product-row{display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:center;gap:16px;padding:14px;border:1px solid #694521;border-radius:13px;background:linear-gradient(145deg,#21150f,#15100d)}
+.admin-workspace .admin-product-preview{width:104px;height:88px;overflow:hidden;border:1px solid #805a2d;border-radius:10px;background:#0d0907}
+.admin-workspace .admin-product-preview img{width:100%;height:100%;object-fit:cover}
+.admin-workspace .admin-product-no-image{display:grid;place-items:center;align-content:center;gap:5px;width:100%;height:100%;color:#b9955a}
+.admin-workspace .admin-product-summary{min-width:0;display:grid;gap:6px}
+.admin-workspace .admin-product-summary>b{font-size:14px;color:#ffe4bc;overflow-wrap:anywhere}
+.admin-workspace .admin-product-summary>p{margin:0;color:#f2c56f;font-size:13px;font-weight:800}
+.admin-workspace .admin-product-summary>small{font-size:10px;color:#c5a987;line-height:1.45;overflow-wrap:anywhere}
+.admin-workspace .admin-product-description{margin:2px 0 0;color:#bba68c;font-size:11px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.admin-workspace .admin-product-row .admin-actions{display:grid;min-width:132px}
+.admin-workspace .admin-product-row .admin-actions button{white-space:nowrap;justify-content:center}
+.admin-workspace .admin-product-row.completed-product-row{border-color:#5b6940;background:linear-gradient(145deg,#1c2114,#15130d)}
+.admin-workspace .admin-product-row.completed-product-row .admin-product-preview{border-color:#6f8150}
+
+/* Admin Orders: prominent order number, listing thumbnail and distinct parties. */
+.admin-order-list{display:grid;gap:12px}
+.admin-workspace .admin-order-row{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:15px;padding:15px;border:1px solid #664421;border-radius:13px;background:linear-gradient(145deg,#21150f,#14100d)}
+.admin-order-cover{width:96px;height:88px;display:grid;place-items:center;overflow:hidden;border:1px solid #76532c;border-radius:10px;background:#0e0907;color:#b38a4c}
+.admin-order-cover img{width:100%;height:100%;object-fit:cover}
+.admin-order-info{display:grid;gap:5px;min-width:0}
+.admin-order-info .eyebrow{color:#c99a4c;font-size:9px;letter-spacing:1.3px}
+.admin-order-code{color:#ffdb94;font-size:17px;letter-spacing:.4px}
+.admin-order-info h4{margin:0;color:#f6e4c8;font-size:14px}
+.admin-order-info p{margin:1px 0;color:#efc56f;font-size:12px;font-weight:800}
+.admin-order-info small{font-size:10px;line-height:1.45;color:#c4a987;overflow-wrap:anywhere}
+.admin-order-row>.admin-actions{display:grid;min-width:140px;gap:7px}
+.admin-order-row>.admin-actions button{justify-content:center;white-space:nowrap}
+
+/* CSKH ticket now shows member orders as a separate reference panel. */
+.support-related-orders{margin:0 0 14px;padding:13px;border:1px solid #88602c;border-radius:12px;background:linear-gradient(140deg,#281a0e,#17100c);display:grid;gap:9px}
+.support-related-orders-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.support-related-orders-head>div{display:grid;gap:4px}
+.support-related-orders-head b{font-size:11px;color:#f6d18c;letter-spacing:.8px}
+.support-related-orders-head small{font-size:9px;color:#b99b73}
+.support-related-orders-head>span{min-width:22px;height:22px;padding:0 7px;display:grid;place-items:center;border-radius:20px;background:#4b3216;color:#f3c36a;font-size:10px;font-weight:800}
+.support-related-order{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px;border:1px solid #55391f;border-radius:9px;background:#160f0b}
+.support-related-order>div{min-width:0;display:grid;gap:4px}
+.support-related-order b{font-size:12px;color:#ffe2b0;overflow-wrap:anywhere}
+.support-related-order small{font-size:10px;color:#c7a77f;line-height:1.4}
+.support-related-order button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:33px;padding:6px 10px;border:1px solid #956a32;border-radius:8px;background:#32200f;color:#ffd17b;font-size:10px;font-weight:800;white-space:nowrap}
+.support-related-orders-note{font-size:9px;line-height:1.5;color:#bda688}
+
+/* Seller inventory: summaries, filters and visual product cards. */
+.seller-inventory-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:17px 0 19px}
+.seller-inventory-summary>div{padding:13px 15px;border:1px solid #674421;border-radius:11px;background:linear-gradient(145deg,#24170f,#15100d);display:grid;gap:5px}
+.seller-inventory-summary b{font-size:23px;color:#f4c46b;font-variant-numeric:tabular-nums}
+.seller-inventory-summary span{font-size:10px;color:#c4a985;font-weight:700}
+.seller-inventory-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 17px}
+.seller-inventory-toolbar .my-product-status-tabs{display:flex;gap:7px;flex-wrap:wrap;min-width:0}
+.seller-inventory-toolbar .my-product-status-tabs button{display:flex;align-items:center;gap:8px;min-height:38px;padding:8px 12px;border:1px solid #654322;border-radius:9px;background:#1b120d;color:#d4bb98;font-size:10px;font-weight:800}
+.seller-inventory-toolbar .my-product-status-tabs button b{min-width:19px;height:19px;padding:0 5px;display:grid;place-items:center;border-radius:20px;background:#493018;color:#f3c36c;font-size:9px}
+.seller-inventory-toolbar .my-product-status-tabs button.active{background:linear-gradient(130deg,#a82d1e,#711a11);border-color:#d15132;color:#fff3e3}
+.seller-inventory-toolbar .my-product-status-tabs button.active b{background:#5c160e;color:#ffdda0}
+.seller-new-listing{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 14px;white-space:nowrap}
+.seller-product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.seller-product-card{min-width:0;overflow:hidden;border:1px solid #624020;border-radius:14px;background:linear-gradient(150deg,#24170f,#15100d);box-shadow:0 7px 22px #0003;display:flex;flex-direction:column}
+.seller-product-card:hover{border-color:#b17a37;box-shadow:0 12px 28px #0005;transform:translateY(-1px)}
+.seller-product-cover{height:155px;position:relative;overflow:hidden;background:#0b0807;border-bottom:1px solid #53361d}
+.seller-product-cover>img{width:100%;height:100%;object-fit:cover}
+.seller-product-no-cover{height:100%;display:grid;place-content:center;justify-items:center;gap:7px;color:#ad8954;font-size:10px}
+.seller-product-state{position:absolute;left:10px;top:10px;padding:5px 9px;border:1px solid #9a7035;border-radius:20px;background:#21160ddc;color:#f1c875;font-size:9px;font-weight:900;letter-spacing:.4px}
+.seller-product-state.state-approved{background:#15321fdf;border-color:#4d925b;color:#c6efcc}
+.seller-product-state.state-pending{background:#38270ddf;border-color:#98732e;color:#ffdc8c}
+.seller-product-state.state-sold{background:#1b2c3cdf;border-color:#527b97;color:#c6e7ff}
+.seller-product-state.state-completed{background:#19351fdf;border-color:#589a5f;color:#d0f4cf}
+.seller-product-state.state-removed,.seller-product-state.state-hidden,.seller-product-state.state-rejected{background:#401b15df;border-color:#a54a35;color:#ffd0bf}
+.seller-product-content{padding:14px;display:flex;flex:1;flex-direction:column;gap:7px}
+.seller-product-code{font-size:9px;color:#c69a59;letter-spacing:.7px;font-weight:800;overflow-wrap:anywhere}
+.seller-product-content h4{margin:0;color:#f8e6cc;font-size:15px;line-height:1.35}
+.seller-product-price{color:#ffc65b;font-size:19px;font-variant-numeric:tabular-nums}
+.seller-product-content>p{margin:0;color:#bda990;font-size:10px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.seller-product-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #49301d;color:#a98e6d;font-size:9px}
+.seller-product-reason{padding:8px 9px;border:1px solid #74412c;border-radius:8px;background:#2b1711;color:#f0c2a7;font-size:10px;line-height:1.45}
+.seller-product-actions{display:flex;gap:7px;margin-top:auto;padding-top:8px}
+.seller-product-actions button{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:1;min-height:34px;padding:7px 9px;border:1px solid #78532c;border-radius:8px;background:#2b1b0f;color:#efc77c;font-size:10px;font-weight:800}
+.seller-product-actions button:first-child{background:#912619;border-color:#c44a2d;color:#fff}
+.seller-product-actions .seller-delete-action{background:#26130f;border-color:#70402b;color:#e4ad91}
+.seller-inventory-empty{padding:40px 18px}
+
+/* Member CSKH modal: make the post-Admin-result action unmistakable. */
+.support-conversation-modal .support-confirm-box{margin:14px 0;padding:16px;border:1px solid #9b702f;border-radius:12px;background:linear-gradient(145deg,#30200e,#1a120c);display:grid;gap:10px}
+.support-conversation-modal .support-confirm-box .eyebrow{color:#f0c66e}
+.support-conversation-modal .support-confirm-box p{margin:0;color:#f4e1c2;font-size:13px;line-height:1.65}
+.support-conversation-modal .support-confirm-box button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:43px}
+.support-conversation-modal .support-confirm-box small{font-size:10px;line-height:1.55;color:#c8ad88}
+
+@media(max-width:1100px){
+  .seller-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-workspace .admin-product-row{grid-template-columns:90px minmax(0,1fr)}
+  .admin-workspace .admin-product-row>.admin-actions{grid-column:2;display:flex;flex-wrap:wrap}
+  .admin-workspace .admin-order-row{grid-template-columns:82px minmax(0,1fr)}
+  .admin-order-row>.admin-actions{grid-column:2;display:flex;flex-wrap:wrap}
+}
+@media(max-width:760px){
+  .seller-inventory-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .seller-inventory-toolbar{align-items:stretch;flex-direction:column}
+  .seller-inventory-toolbar .my-product-status-tabs{display:grid;grid-template-columns:1fr 1fr}
+  .seller-new-listing{width:100%}
+  .seller-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .seller-product-cover{height:125px}
+  .seller-product-content{padding:10px}
+  .seller-product-content h4{font-size:13px}
+  .seller-product-price{font-size:16px}
+  .support-related-order{grid-template-columns:1fr}
+  .support-related-order button{width:100%}
+  .admin-workspace .admin-product-row{grid-template-columns:75px minmax(0,1fr);gap:10px}
+  .admin-workspace .admin-product-preview{width:75px;height:74px}
+  .admin-workspace .admin-order-row{grid-template-columns:70px minmax(0,1fr);gap:10px}
+  .admin-order-cover{width:70px;height:72px}
+}
+@media(max-width:430px){
+  .seller-product-grid{grid-template-columns:1fr}
+  .seller-product-cover{height:175px}
+  .admin-workspace .admin-status-tabs{display:flex;overflow-x:auto;flex-wrap:nowrap}
+  .admin-workspace .admin-status-tabs button{white-space:nowrap}
+}
