@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_CHAT_RESTORE_V43_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_MARKETPLACE_WORKSPACE_V44_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -150,6 +150,7 @@ function App() {
 
   const [activeOrderChatId, setActiveOrderChatId] = useState(null);
   const restoredOrderChatUserRef = useRef(null);
+  const orderChatMessagesRef = useRef(null);
   const [orderChatMessages, setOrderChatMessages] = useState([]);
   const [orderChatBlocks, setOrderChatBlocks] = useState([]);
   const [orderChatWarning, setOrderChatWarning] = useState("");
@@ -590,33 +591,34 @@ function App() {
   }
 
   useEffect(() => {
-    if (!user || isAdminRoute || !orders.length || activeOrderChatId) return;
+    if (!user || isAdminRoute || !authReady || !profileReady || !orders.length || activeOrderChatId) return;
     if (restoredOrderChatUserRef.current === user.id) return;
 
-    restoredOrderChatUserRef.current = user.id;
     let savedOrderId = "";
     try {
       savedOrderId = window.localStorage.getItem(orderChatStorageKey(user.id)) || "";
     } catch {
-      return;
+      // If storage is blocked, continue with the newest active order below.
     }
-    if (!savedOrderId) return;
 
+    const activeEscrowStatuses = ["held", "awaiting_admin_release", "disputed"];
     const savedOrder = (savedOrderId && orders.find(order =>
       order.id === savedOrderId || order.escrow?.id === savedOrderId
-    )) || orders.find(order =>
-      ["held", "awaiting_admin_release", "disputed"].includes(order.escrow?.status)
-    );
-    if (!savedOrder) {
-      try { window.localStorage.removeItem(orderChatStorageKey(user.id)); } catch {}
-      return;
-    }
+    )) || orders.find(order => activeEscrowStatuses.includes(order.escrow?.status));
 
-    // Restore the last open order after F5. On the first visit after this
-    // update, fall back to the newest active escrow order.
+    restoredOrderChatUserRef.current = user.id;
+    if (!savedOrder) return;
+
+    // Restore the last opened order after F5. If this browser has no saved
+    // selection yet, automatically open the newest order still in escrow.
     setTab("orders");
     loadOrderChat(savedOrder.id, false, savedOrder.moderation_warning || "");
-  }, [user?.id, isAdminRoute, orders, activeOrderChatId]);
+  }, [user?.id, isAdminRoute, authReady, profileReady, orders, activeOrderChatId]);
+
+  useEffect(() => {
+    const messageList = orderChatMessagesRef.current;
+    if (messageList) messageList.scrollTop = messageList.scrollHeight;
+  }, [activeOrderChatId, orderChatMessages.length]);
 
   useEffect(() => {
     if (!activeOrderChatId || !user || !supabase) return;
@@ -627,6 +629,11 @@ function App() {
   }, [activeOrderChatId, user?.id, profile.role]);
 
   async function confirmOrderHandover(order) {
+    const isBuyer = order?.buyer_id === user?.id;
+    const confirmationText = isBuyer
+      ? "Bạn xác nhận đã đăng nhập và nhận được đúng tài khoản game của đơn " + (order.order_code || order.code) + "?"
+      : "Bạn xác nhận đã bàn giao đầy đủ tài khoản game cho người mua của đơn " + (order.order_code || order.code) + "?";
+    if (!window.confirm(confirmationText + "\\n\\nChỉ xác nhận khi việc bàn giao thực tế đã hoàn tất.")) return;
     setWalletBusy(true);
     const { data, error } = await supabase.rpc("chogame_confirm_order_handover", { p_order_id: order.id });
     setWalletBusy(false);
@@ -1968,8 +1975,46 @@ function App() {
 
   const currentTab = isAdminRoute ? "admin" : tab;
 
+  const memberSideItems = [
+    { id: "home", label: "Tổng quan", icon: Home },
+    { id: "orders", label: "Đơn hàng", icon: ClipboardList },
+    { id: "sell", label: "Đăng bán", icon: PlusCircle },
+    { id: "listings", label: "Sản phẩm của tôi", icon: Store },
+    { id: "wallet", label: "Ví của tôi", icon: Wallet },
+    { id: "notifications", label: "Thông báo", icon: Bell },
+    { id: "support", label: "Hỗ trợ CSKH", icon: Headphones },
+    { id: "account", label: "Tài khoản", icon: UserRound }
+  ];
+
+  function openMemberSideItem(itemId) {
+    if (itemId === "home" || itemId === "orders" || itemId === "sell") {
+      setTab(itemId);
+      return;
+    }
+    setTab("account");
+    if (itemId === "listings") {
+      setAccountSection("listings");
+      loadMyProducts();
+    } else if (itemId === "wallet") {
+      setAccountSection("wallet");
+      loadWallet(user);
+    } else if (itemId === "notifications") {
+      setAccountSection("notifications");
+      loadNotifications("user");
+    } else if (itemId === "support") {
+      setAccountSection("support");
+      loadMySupportTickets();
+    } else {
+      setAccountSection("profile");
+    }
+  }
+
+  const memberAvatarText = (profile.full_name || user?.user_metadata?.full_name || user?.email || "CH")
+    .trim().charAt(0).toUpperCase();
+  const unreadMemberNotifications = notifications.filter(item => !item.read_at).length;
+
   return (
-    <div className="app">
+    <div className={"app " + (isAdminRoute ? "admin-app" : "member-app")}>
       <header className="topbar">
         <button
           className="brand"
@@ -2036,6 +2081,59 @@ function App() {
           </button>
         </div>
       </header>
+
+      {!isAdminRoute && (
+        <aside className="member-sidebar">
+          <div className="member-sidebar-profile">
+            <div className="member-sidebar-avatar">{memberAvatarText || "C"}</div>
+            <div className="member-sidebar-identity">
+              <strong>{profile.full_name || user?.user_metadata?.full_name || "Thành viên CHỢGAME"}</strong>
+              <span>{profile.role === "admin" ? "Quản trị viên" : user ? "Thành viên" : "Khách truy cập"}</span>
+            </div>
+          </div>
+
+          <div className="member-sidebar-caption">KHÔNG GIAN GIAO DỊCH</div>
+          <nav className="member-side-nav">
+            {memberSideItems.map(item => {
+              const Icon = item.icon;
+              const isSectionActive = item.id === "listings"
+                ? tab === "account" && accountSection === "listings"
+                : item.id === "wallet"
+                  ? tab === "account" && accountSection === "wallet"
+                  : item.id === "notifications"
+                    ? tab === "account" && accountSection === "notifications"
+                    : item.id === "support"
+                      ? tab === "account" && accountSection === "support"
+                      : item.id === "account"
+                        ? tab === "account" && accountSection === "profile"
+                        : tab === item.id;
+              return (
+                <button
+                  type="button"
+                  key={item.id}
+                  className={isSectionActive ? "active" : ""}
+                  onClick={() => openMemberSideItem(item.id)}
+                >
+                  <Icon size={18}/>
+                  <span>{item.label}</span>
+                  {item.id === "notifications" && unreadMemberNotifications > 0 && (
+                    <em>{unreadMemberNotifications > 99 ? "99+" : unreadMemberNotifications}</em>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="member-sidebar-wallet">
+            <span>SỐ DƯ KHẢ DỤNG</span>
+            <strong>{user ? money(wallet.available_balance) : "—"}</strong>
+            <button type="button" onClick={() => openMemberSideItem("wallet")}>Quản lý ví <ChevronRight size={15}/></button>
+          </div>
+          <button className="member-sidebar-logout" type="button" onClick={signOut}>
+            <LogOut size={17}/> Đăng xuất
+          </button>
+        </aside>
+      )}
 
       {!isAdminRoute && mobileMenu && (
         <div className="mobile-menu">
@@ -2364,7 +2462,7 @@ function App() {
                   {(activeOrderChatId===order.id ? orderChatWarning : order.moderation_warning) && <div className="order-chat-warning"><strong>⚠ CẢNH BÁO TỪ CHỢGAME</strong><span>{activeOrderChatId===order.id ? orderChatWarning : order.moderation_warning}</span></div>}
                   {activeOrderChatId===order.id && <div className="order-chat-panel">
                     <div className="order-chat-panel-head"><b>Hội thoại · {order.order_code || order.code}</b><small>Admin có quyền giám sát và lưu nội dung trao đổi.</small></div>
-                    <div className="order-chat-messages">
+                    <div className="order-chat-messages" ref={orderChatMessagesRef}>
                       {orderChatMessages.map(message=><div key={message.id} className={"order-chat-message "+(message.sender_id===user?.id?"mine":"theirs")}>
                         <small>{message.sender_id===user?.id?"Bạn":(order.buyer_id===user?.id?"Người bán":"Người mua")} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
                         <p>{message.body}</p>
@@ -2388,11 +2486,37 @@ function App() {
                     <small>Thông tin riêng của đơn hàng · Chỉ người mua và người bán trong giao dịch này được xem.</small>
                   </div> : order.status !== "cancelled" && <small className="muted" style={{display:"block"}}>Người bán chưa bổ sung thông tin đăng nhập game cho sản phẩm này.</small>}
                 </div>
-                {awaitingConfirm
-                  ? <button className="primary" disabled={walletBusy || alreadyConfirmed} onClick={()=>confirmOrderHandover(order)}>{alreadyConfirmed?"Đã xác nhận":isBuyer?"Xác nhận đã nhận tài khoản":"Xác nhận đã bàn giao"}</button>
-                  : <span className={handoverCompleted?"order-status-success":orderRefunded?"order-status-refunded":"pending"}>
-                    {handoverCompleted?"Đã bàn giao thành công":orderRefunded?"Đã từ chối / hoàn tiền":escrow?.status==="awaiting_admin_release"?"Chờ Admin quyết toán":escrow?.status || order.status}
-                  </span>}
+                <aside className="order-action-panel">
+                  <div className="order-progress-card">
+                    <h4>Trạng thái đơn hàng</h4>
+                    <div className="order-progress-step is-done"><i>✓</i><span>Đã thanh toán</span></div>
+                    <div className={"order-progress-step " + (escrow?.seller_confirmed ? "is-done" : "is-current")}><i>{escrow?.seller_confirmed ? "✓" : "2"}</i><span>Người bán bàn giao</span></div>
+                    <div className={"order-progress-step " + (escrow?.buyer_confirmed ? "is-done" : (!escrow?.seller_confirmed ? "" : "is-current"))}><i>{escrow?.buyer_confirmed ? "✓" : "3"}</i><span>Người mua xác nhận</span></div>
+                    <div className={"order-progress-step " + (handoverCompleted ? "is-done" : escrow?.status === "awaiting_admin_release" ? "is-current" : "")}><i>{handoverCompleted ? "✓" : "4"}</i><span>Admin quyết toán</span></div>
+                  </div>
+                  {awaitingConfirm && !alreadyConfirmed ? (
+                    <>
+                      <div className="order-confirm-note">
+                        <b>{isBuyer ? "Bạn cần xác nhận nhận tài khoản" : "Bạn cần xác nhận đã bàn giao"}</b>
+                        <p>{isBuyer
+                          ? "Chỉ xác nhận sau khi đã đăng nhập và kiểm tra đúng tài khoản."
+                          : "Chỉ xác nhận sau khi đã gửi đầy đủ thông tin bàn giao cho người mua."}</p>
+                      </div>
+                      <button className="primary order-confirm-action" disabled={walletBusy} onClick={()=>confirmOrderHandover(order)}>
+                        <CheckCircle2 size={17}/>{walletBusy ? "Đang xác nhận..." : isBuyer ? "Xác nhận đã nhận tài khoản" : "Xác nhận đã bàn giao tài khoản"}
+                      </button>
+                    </>
+                  ) : awaitingConfirm && alreadyConfirmed ? (
+                    <div className="order-confirmed-panel">
+                      <CheckCircle2 size={18}/>
+                      <span>Bạn đã xác nhận. Đang chờ phía còn lại hoàn tất.</span>
+                    </div>
+                  ) : (
+                    <span className={handoverCompleted?"order-status-success":orderRefunded?"order-status-refunded":"pending"}>
+                      {handoverCompleted?"Đã bàn giao thành công":orderRefunded?"Đã từ chối / hoàn tiền":escrow?.status==="awaiting_admin_release"?"Chờ Admin quyết toán":escrow?.status || order.status}
+                    </span>
+                  )}
+                </aside>
               </article>;
             }) : <div className="empty"><ClipboardList size={32}/><h3>Chưa có đơn hàng</h3><p>Các giao dịch mua bán của mày sẽ hiển thị tại đây.</p><button className="primary" onClick={()=>setTab("home")}>Xem tài khoản</button></div>}
           </section>
