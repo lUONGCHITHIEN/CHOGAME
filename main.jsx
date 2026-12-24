@@ -31,7 +31,7 @@ const clearGoogleOAuthLock = () => {
   try { window.localStorage.removeItem(GOOGLE_OAUTH_LOCK_KEY); } catch {}
 };
 
-const CHOGAME_BUILD_ID = "CHOGAME_ORDER_RENDER_FIX_V40_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_VIOLATION_BUTTON_FIX_V41_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -98,6 +98,7 @@ function App() {
     platform_settings: [], support_tickets: [], support_archives: [], completed_products: []
   });
   const [adminLoading, setAdminLoading] = useState(false);
+  const [violationBusy, setViolationBusy] = useState(false);
   const [adminErrors, setAdminErrors] = useState({});
   const [selectedMember, setSelectedMember] = useState(null);
   const [feePercent, setFeePercent] = useState("5");
@@ -498,18 +499,70 @@ function App() {
   }
 
   async function adminTerminateOrderViolation(order) {
-    const reason = orderAdminReason.trim();
-    if (!supabase || profile.role !== "admin" || !order?.id) return;
-    if (reason.length < 5) { setNotice("Lý do kết thúc do vi phạm cần ít nhất 5 ký tự."); return; }
-    if (!window.confirm("Kết thúc đơn vì vi phạm? Người mua được hoàn đủ tiền, tin đăng bị gỡ khỏi sàn và người bán bị ghi khoản phạt 5%.")) return;
-    const { error } = await supabase.rpc("chogame_admin_terminate_order_violation", {
-      p_order_id: order.id,
-      p_reason: reason
-    });
-    if (error) { setNotice("Không thể kết thúc đơn: " + error.message); return; }
-    setOrderAdminReason("");
-    setNotice("Đã kết thúc đơn do vi phạm, hoàn tiền người mua, gỡ sản phẩm và ghi nhận phí phạt 5%.");
-    await Promise.all([loadOrderChat(order.id, true), loadAdminData(), loadProducts(), loadOrders(user), loadWallet(user)]);
+    if (!supabase) {
+      window.alert("CHỢGAME chưa kết nối cơ sở dữ liệu. Vui lòng tải lại trang.");
+      return;
+    }
+    if (profile.role !== "admin") {
+      window.alert("Tài khoản hiện tại không có quyền Admin.");
+      return;
+    }
+    if (!order?.id) {
+      window.alert("Không xác định được mã đơn hàng. Đóng hồ sơ và mở lại đơn cần xử lý.");
+      return;
+    }
+    if (violationBusy) return;
+
+    let reason = orderAdminReason.trim();
+    if (reason.length < 5) {
+      const enteredReason = window.prompt(
+        "Nhập lý do kết thúc đơn do vi phạm (ít nhất 5 ký tự):",
+        reason
+      );
+      if (enteredReason === null) return;
+      reason = enteredReason.trim();
+    }
+    if (reason.length < 5) {
+      window.alert("Chưa thực hiện: lý do vi phạm phải có ít nhất 5 ký tự.");
+      return;
+    }
+
+    const orderLabel = order.order_code || order.id;
+    const confirmed = window.confirm(
+      "XÁC NHẬN KẾT THÚC ĐƠN " + orderLabel + " DO VI PHẠM?\n\n" +
+      "• Hoàn đủ tiền đang giữ về ví người mua.\n" +
+      "• Gỡ tin đăng khỏi gian hàng.\n" +
+      "• Ghi nhận khoản phạt 5% giá trị đơn cho người bán.\n\n" +
+      "Thao tác này không thể tự hoàn tác."
+    );
+    if (!confirmed) return;
+
+    setViolationBusy(true);
+    try {
+      const { error } = await supabase.rpc("chogame_admin_terminate_order_violation", {
+        p_order_id: order.id,
+        p_reason: reason
+      });
+      if (error) throw error;
+
+      setOrderAdminReason("");
+      setNotice("Đã kết thúc đơn " + orderLabel + ": hoàn tiền người mua, gỡ tin đăng và ghi nhận phí phạt 5%.");
+      await Promise.all([
+        loadAdminData(),
+        loadProducts(),
+        loadOrders(user),
+        loadWallet(user)
+      ]);
+      setSelectedAdminOrder(null);
+      window.alert("Đã xử lý thành công đơn " + orderLabel + ". Tiền người mua đã được hoàn vào ví; khoản phạt 5% đã được ghi nhận.");
+    } catch (error) {
+      console.error("CHOGAME admin terminate order error:", error);
+      const message = error?.message || "Lỗi không xác định.";
+      setNotice("Không thể kết thúc đơn: " + message);
+      window.alert("Không thể kết thúc đơn " + orderLabel + ":\n" + message);
+    } finally {
+      setViolationBusy(false);
+    }
   }
 
   async function adminResolveOrderTimeout(order) {
@@ -3150,7 +3203,9 @@ function App() {
                 </label>
                 <div className="admin-order-moderation-actions">
                   <button type="button" onClick={()=>adminWarnOrder(selectedAdminOrder)}>Gửi cảnh báo màu vàng</button>
-                  <button type="button" className="danger" onClick={()=>adminTerminateOrderViolation(selectedAdminOrder)}>Kết thúc do vi phạm · Phạt 5%</button>
+                  <button type="button" className="danger" disabled={violationBusy} onClick={()=>adminTerminateOrderViolation(selectedAdminOrder)}>
+                    {violationBusy ? "Đang xử lý..." : "Kết thúc do vi phạm · Phạt 5%"}
+                  </button>
                 </div>
               </>}
               {selectedAdminOrder.escrow?.status==="disputed" && <div className="admin-timeout-panel">
