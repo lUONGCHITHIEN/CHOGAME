@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_SUPPORT_AUTO_CONFIRM_V46_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_SELLER_ORDER_CLARITY_V47_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -1038,10 +1038,10 @@ function App() {
     if (!supabase || !user) return;
     setMyProductsLoading(true);
     const { data, error } = await supabase.from("products")
-      .select("id,product_code,game_name,description,price,status,rejection_reason,created_at,deleted_at,deletion_reason")
+      .select("id,product_code,game_name,description,price,status,rejection_reason,created_at,deleted_at,deletion_reason,image_urls")
       .eq("seller_id", user.id).order("created_at", { ascending: false });
     if (error) setNotice("Không tải được sản phẩm của bạn: " + error.message);
-    else setMyProducts((data || []).filter(item => ["approved","pending","sold"].includes(item.status)));
+    else setMyProducts((data || []).filter(item => ["approved","pending","sold","completed","removed","hidden","rejected"].includes(item.status)));
     setMyProductsLoading(false);
   }
 
@@ -1561,7 +1561,7 @@ function App() {
 
   async function openAdminSection(section) {
     setAdminSearch("");
-    setAdminStatusFilter("pending");
+    setAdminStatusFilter(section === "products" ? "approved" : "pending");
     setAdminSection(section);
     setSelectedMember(null);
     await loadAdminData();
@@ -1891,7 +1891,7 @@ function App() {
   const adminStatusOptions = section => section === "products"
     ? [
       {value:"pending",label:"Chờ duyệt"},
-      {value:"approved",label:"Đã duyệt"},
+      {value:"approved",label:"Đang bán trên sàn"},
       {value:"rejected",label:"Từ chối"},
       {value:"sold",label:"Đang giao dịch"},
       {value:"completed",label:"Đã hoàn tất"},
@@ -2719,7 +2719,30 @@ function App() {
               </>
               : adminSection==="orders" ? adminErrors.orders ? <div className="empty">Không tải được đơn hàng: {adminErrors.orders}</div> : <>
                 {renderAdminStatusTabs("orders",adminData.orders)}
-                {filterAdminRows("orders",adminData.orders).length ? <div className="admin-list">{filterAdminRows("orders",adminData.orders).map(order=>{const escrow=adminData.order_escrows.find(x=>x.order_id===order.id);return <article className="order" key={order.id}><div><b>{order.order_code||("Đơn #"+order.id)} · {order.game_name||"Sản phẩm"}</b><p>{money(order.amount)} · {order.status}</p><small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small><small style={{display:"block"}}>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small><small style={{display:"block"}}>Nội dung đơn: {order.transfer_content}</small>{escrow&&<small style={{display:"block"}}>Giữ tiền: {escrow.status} · Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}</div><div className="admin-actions"><button type="button" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");loadOrderChat(order.id,true);}}><Eye size={15}/> Xem hồ sơ & chat</button>{escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Ghi có vào ví người bán</button>}{escrow&&["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}</div></article>})}</div> : <div className="empty">Không có đơn hàng trong mục này.</div>}
+                {filterAdminRows("orders",adminData.orders).length ? <div className="admin-list admin-order-list">{filterAdminRows("orders",adminData.orders).map(order=>{
+                  const escrow=adminData.order_escrows.find(x=>x.order_id===order.id);
+                  const product=adminData.products.find(x=>x.id===order.product_id);
+                  const cover=product?.image_urls?.[0]?productImageUrl(product.image_urls[0]):"";
+                  return <article className="order admin-order-row" key={order.id}>
+                    <div className="admin-order-cover">{cover?<img src={cover} alt={order.game_name}/>:<Package size={24}/>}</div>
+                    <div className="admin-order-info">
+                      <div className="eyebrow">MÃ ĐƠN HÀNG</div>
+                      <b className="admin-order-code">{order.order_code||("Đơn #"+order.id)}</b>
+                      <h4>{order.game_name||"Sản phẩm"}</h4>
+                      <p>{money(order.amount)} · <span className={"support-status "+(escrow?.status==="held"?"open":escrow?.status==="released"?"resolved":escrow?.status==="refunded"?"closed":"answered")}>{escrow?.status||order.status}</span></p>
+                      <small>Mã sản phẩm: {product?.product_code||"Chưa có mã"}</small>
+                      <small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small>
+                      <small>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small>
+                      <small>{escrow?"Người mua: "+(escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận")+" · Người bán: "+(escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"):"Chưa có hồ sơ giữ tiền"}</small>
+                      <small>{order.created_at?new Date(order.created_at).toLocaleString("vi-VN"):""}</small>
+                    </div>
+                    <div className="admin-actions">
+                      <button type="button" className="primary" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");loadOrderChat(order.id,true);}}><Eye size={15}/> Mở chat đơn</button>
+                      {escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Quyết toán</button>}
+                      {escrow&&["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}
+                    </div>
+                  </article>;
+                })}</div> : <div className="empty">Không có đơn hàng trong mục này.</div>}
               </>
               : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : <>
                 {renderAdminStatusTabs("escrows",adminData.order_escrows)}
@@ -2777,8 +2800,33 @@ function App() {
                       const resolutionDueAt = ticket?.status==="answered" && ticket?.updated_at
                         ? new Date(new Date(ticket.updated_at).getTime() + 24 * 60 * 60 * 1000)
                         : null;
+                      const memberRelatedOrders = ticket
+                        ? adminData.orders.filter(row => row.buyer_id === ticket.user_id || row.seller_id === ticket.user_id).slice(0, 5)
+                        : [];
                       return <>
                         <div className="row-between"><div><div className="eyebrow">{archive?(archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":archive.outcome==="auto_confirmed"?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"):"KIỂM TRA PHẢN ÁNH"}</div><h3>{archive?.ticket_code || ticket?.ticket_code || "Phiếu CSKH"}</h3><p>{archive?.subject || ticket?.subject || ""}</p><small>{archive?.full_name || ticket?.full_name || "Thành viên"} · {archive?.email || ticket?.email || ""} · {archive?.phone || ticket?.phone || ""}</small></div></div>
+                        {ticket && <section className="support-related-orders">
+                          <div className="support-related-orders-head">
+                            <div><b>ĐƠN HÀNG CỦA THÀNH VIÊN</b><small>Đối chiếu giao dịch riêng với phiếu CSKH</small></div>
+                            <span>{memberRelatedOrders.length} đơn</span>
+                          </div>
+                          {memberRelatedOrders.length ? memberRelatedOrders.map(order => {
+                            const orderEscrow = adminData.order_escrows.find(row => row.order_id === order.id);
+                            return <div className="support-related-order" key={order.id}>
+                              <div><b>{order.order_code} · {order.game_name || "Sản phẩm"}</b>
+                                <small>{money(order.amount)} · {order.buyer_id === ticket.user_id ? "Thành viên là người mua" : "Thành viên là người bán"}</small>
+                                <small>Trạng thái: {orderEscrow?.status || order.status}</small>
+                              </div>
+                              <button type="button" onClick={() => {
+                                setSelectedAdminOrder({...order,escrow:orderEscrow});
+                                setOrderAdminReason("");
+                                setTimeoutAdminReason("");
+                                loadOrderChat(order.id,true);
+                              }}><Eye size={14}/> Mở chat đơn</button>
+                            </div>;
+                          }) : <div className="empty">Thành viên chưa có đơn hàng.</div>}
+                          <small className="support-related-orders-note">Phiếu CSKH là một yêu cầu riêng. Hệ thống không tự gán mã đơn nếu thành viên chưa chọn hoặc ghi rõ mã đơn trong phiếu.</small>
+                        </section>}
                         <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")}><small>{message.sender_role==="admin"?"Quản trị viên":"Thành viên"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p>{message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh minh họa phản ánh"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh đính kèm"}</span></a>}{message.attachment_path && !message.attachment_url && <small>Không tải được ảnh đính kèm.</small>}</div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
                         {archive ? <div className="support-resolved-archive"><div className="eyebrow">{archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":archive.outcome==="auto_confirmed"?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{archive.resolution_code}</b><p>{archive.outcome==="rejected"?(archive.rejection_reason||archive.resolution_summary):archive.resolution_summary}</p><small>{archive.outcome==="rejected"?"Từ chối lúc: ":archive.outcome==="auto_confirmed"?"Tự động xác nhận lúc: ":"Xác nhận lúc: "}{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small></div>
                           : ticket?.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">{ticket.resolution_code?.startsWith("CG-XULY-AUTO-")?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{ticket.resolution_code}</b><p>{ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small></div>
@@ -2910,14 +2958,61 @@ function App() {
                       <p className="muted">Khi sửa, tin sẽ chuyển về chờ duyệt để quản trị viên kiểm tra lại.</p>
                       <button className="primary" disabled={busy}>{busy?"Đang lưu...":"Lưu thay đổi"}</button>
                     </form>}
-                    <div className="my-product-status-tabs">
-                      <button type="button" className={myProductsFilter==="approved"?"active":""} onClick={()=>setMyProductsFilter("approved")}>Đã duyệt · {myProducts.filter(item=>item.status==="approved").length}</button>
-                      <button type="button" className={myProductsFilter==="pending"?"active":""} onClick={()=>setMyProductsFilter("pending")}>Đang chờ duyệt · {myProducts.filter(item=>item.status==="pending").length}</button>
-                      <button type="button" className={myProductsFilter==="sold"?"active":""} onClick={()=>setMyProductsFilter("sold")}>Đã bán · {myProducts.filter(item=>item.status==="sold").length}</button>
+                    <div className="seller-inventory-summary">
+                      <div><b>{myProducts.filter(item=>item.status==="approved").length}</b><span>Đang bán</span></div>
+                      <div><b>{myProducts.filter(item=>item.status==="pending").length}</b><span>Chờ duyệt</span></div>
+                      <div><b>{myProducts.filter(item=>item.status==="sold").length}</b><span>Đang giao dịch</span></div>
+                      <div><b>{myProducts.filter(item=>item.status==="completed").length}</b><span>Đã hoàn tất</span></div>
                     </div>
-                    {myProductsLoading ? <div className="empty">Đang tải sản phẩm...</div> : myProducts.filter(item=>item.status===myProductsFilter).length ? myProducts.filter(item=>item.status===myProductsFilter).map(item => (
-                      <article className="order" key={item.id}><div><b>{item.product_code || item.id} · {item.game_name}</b><p>{money(item.price)} · Trạng thái: {item.status==="approved"?"Đã duyệt":item.status==="pending"?"Chờ duyệt":"Đã bán"}</p></div><div className="admin-actions">{item.status!=="sold"&&<><button type="button" onClick={() => openEditProduct(item)}><Pencil size={15}/> Sửa</button><button type="button" onClick={() => deleteMyProduct(item)}><X size={15}/> Xóa tin</button></>}</div></article>
-                    )) : <div className="empty">{myProductsFilter==="approved"?"Chưa có sản phẩm nào được duyệt.":myProductsFilter==="pending"?"Không có tin nào đang chờ duyệt.":"Chưa có sản phẩm nào đã bán."}</div>}
+                    <div className="seller-inventory-toolbar">
+                      <div className="my-product-status-tabs">
+                        <button type="button" className={myProductsFilter==="approved"?"active":""} onClick={()=>setMyProductsFilter("approved")}>Đang bán <b>{myProducts.filter(item=>item.status==="approved").length}</b></button>
+                        <button type="button" className={myProductsFilter==="pending"?"active":""} onClick={()=>setMyProductsFilter("pending")}>Chờ duyệt <b>{myProducts.filter(item=>item.status==="pending").length}</b></button>
+                        <button type="button" className={myProductsFilter==="sold"?"active":""} onClick={()=>setMyProductsFilter("sold")}>Đang giao dịch <b>{myProducts.filter(item=>item.status==="sold").length}</b></button>
+                        <button type="button" className={myProductsFilter==="completed"?"active":""} onClick={()=>setMyProductsFilter("completed")}>Đã hoàn tất <b>{myProducts.filter(item=>item.status==="completed").length}</b></button>
+                        <button type="button" className={myProductsFilter==="removed"?"active":""} onClick={()=>setMyProductsFilter("removed")}>Đã gỡ / từ chối <b>{myProducts.filter(item=>["removed","hidden","rejected"].includes(item.status)).length}</b></button>
+                      </div>
+                      <button type="button" className="primary seller-new-listing" onClick={()=>setTab("sell")}><PlusCircle size={16}/> Đăng bán mới</button>
+                    </div>
+                    {myProductsLoading ? <div className="empty">Đang tải sản phẩm...</div> : (() => {
+                      const visibleItems = myProducts.filter(item => myProductsFilter === "removed"
+                        ? ["removed","hidden","rejected"].includes(item.status)
+                        : item.status === myProductsFilter);
+                      return visibleItems.length ? <div className="seller-product-grid">
+                        {visibleItems.map(item => {
+                          const cover = Array.isArray(item.image_urls) && item.image_urls[0] ? productImageUrl(item.image_urls[0]) : "";
+                          const stateLabel = item.status==="approved"?"ĐANG BÁN":item.status==="pending"?"CHỜ DUYỆT":item.status==="sold"?"ĐANG GIAO DỊCH":item.status==="completed"?"ĐÃ HOÀN TẤT":item.status==="rejected"?"BỊ TỪ CHỐI":"ĐÃ GỠ";
+                          const linkedOrder = orders.find(order => order.product_id === item.id);
+                          return <article className="seller-product-card" key={item.id}>
+                            <div className="seller-product-cover">
+                              {cover ? <img src={cover} alt={item.game_name}/> : <div className="seller-product-no-cover"><ImageIcon size={24}/><span>Chưa có ảnh</span></div>}
+                              <span className={"seller-product-state state-"+item.status}>{stateLabel}</span>
+                            </div>
+                            <div className="seller-product-content">
+                              <small className="seller-product-code">{item.product_code || item.id}</small>
+                              <h4>{item.game_name}</h4>
+                              <strong className="seller-product-price">{money(item.price)}</strong>
+                              <p>{item.description || "Chưa có mô tả sản phẩm."}</p>
+                              <div className="seller-product-meta">
+                                <span>{Array.isArray(item.image_urls)?item.image_urls.length:0} ảnh</span>
+                                <span>{item.created_at?new Date(item.created_at).toLocaleDateString("vi-VN"):""}</span>
+                              </div>
+                              {item.rejection_reason && <div className="seller-product-reason">Lý do: {item.rejection_reason}</div>}
+                              {item.deletion_reason && <div className="seller-product-reason">Lý do gỡ: {item.deletion_reason}</div>}
+                              <div className="seller-product-actions">
+                                {linkedOrder && ["sold","completed"].includes(item.status) && <button type="button" onClick={()=>{setTab("orders");loadOrderChat(linkedOrder.id,false,linkedOrder.moderation_warning||"");}}><MessageCircle size={14}/> Chat đơn</button>}
+                                {![ "sold","completed" ].includes(item.status) && <>
+                                  <button type="button" onClick={()=>openEditProduct(item)}><Pencil size={14}/> Sửa tin</button>
+                                  {item.status!=="removed" && item.status!=="hidden" && <button type="button" className="seller-delete-action" onClick={()=>deleteMyProduct(item)}><Trash2 size={14}/> Gỡ tin</button>}
+                                </>}
+                              </div>
+                            </div>
+                          </article>;
+                        })}
+                      </div> : <div className="empty seller-inventory-empty">
+                        {myProductsFilter==="approved"?"Chưa có tin nào đang bán trên sàn.":myProductsFilter==="pending"?"Không có tin nào chờ duyệt.":myProductsFilter==="sold"?"Chưa có đơn nào đang giao dịch.":myProductsFilter==="completed"?"Chưa có giao dịch nào hoàn tất.":"Không có tin nào đã gỡ hoặc bị từ chối."}
+                      </div>;
+                    })()}
                   </div>
                 ) : accountSection === "wallet" ? (
                   <div className="account-panel">
@@ -3134,7 +3229,16 @@ function App() {
               </div>)}
               {!supportMessages.length && <div className="empty">Chưa có nội dung trao đổi.</div>}
             </div>
-            {supportTickets.find(t=>t.id===supportTicketId)?.status==="resolved" ? (
+            {supportTickets.find(t=>t.id===supportTicketId)?.status==="answered" && supportTickets.find(t=>t.id===supportTicketId)?.resolution_summary ? (
+              <div className="support-confirm-box">
+                <div className="eyebrow">KẾT QUẢ ADMIN ĐÃ GỬI · CHỜ BẠN XÁC NHẬN</div>
+                <p>{supportTickets.find(t=>t.id===supportTicketId)?.resolution_summary}</p>
+                <button type="button" className="primary" disabled={supportLoading} onClick={()=>confirmSupportResolution(supportTickets.find(t=>t.id===supportTicketId))}>
+                  <CheckCheck size={16}/> Xác nhận đã xử lý xong
+                </button>
+                <small>Nút này chỉ xuất hiện sau khi Admin bấm “Gửi kết quả xử lý”. Bạn có 24 giờ để xác nhận hoặc gửi phản hồi; hết hạn hệ thống sẽ tự động xác nhận và lưu hồ sơ.</small>
+              </div>
+            ) : supportTickets.find(t=>t.id===supportTicketId)?.status==="resolved" ? (
               <div className="support-resolved-archive">
                 <div className="eyebrow">KẾT QUẢ ĐÃ ĐƯỢC XÁC NHẬN</div>
                 <b>{supportTickets.find(t=>t.id===supportTicketId)?.resolution_code}</b>
