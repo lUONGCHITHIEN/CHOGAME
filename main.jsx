@@ -30,7 +30,7 @@ const clearGoogleOAuthLock = () => {
   try { window.localStorage.removeItem(GOOGLE_OAUTH_LOCK_KEY); } catch {}
 };
 
-const CHOGAME_BUILD_ID = "CHOGAME_OAUTH_RECOVERY_V38_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_NOTIFICATION_DETAIL_V39_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
