@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_FINANCIAL_ACTIONS_V53_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_FINANCIAL_ACTIONS_V54_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -3448,7 +3448,7 @@ function App() {
                 <li>Tiền được trừ từ ví khả dụng và giữ trong hệ thống; chưa chuyển ngay cho người bán.</li>
                 <li>Thông tin số điện thoại, Zalo và Gmail của hai bên được ẩn. Trao đổi và bàn giao chỉ thực hiện trong Chat riêng của đơn hàng.</li>
                 <li>Thời hạn xử lý là 24 giờ kể từ lúc thanh toán. Hết hạn, đơn được chuyển Admin xem hội thoại và xác định bên không thực hiện nghĩa vụ.</li>
-                <li>Bên được Admin xác định không hoàn tất nghĩa vụ đúng hạn chịu phí 4% giá trị đơn. Không tự động phạt cả hai bên khi chưa xác định trách nhiệm.</li>
+                <li>Nếu hết 24 giờ mà chưa đủ xác nhận của hai bên, đơn được chuyển Admin kiểm tra. Admin chọn hoàn 100% cho người mua hoặc hoàn 95% và giữ 5% phí giao dịch không thành công; phải ghi rõ căn cứ xử lý.</li>
                 <li>Không gửi số điện thoại, Zalo, Gmail, link mạng xã hội, mã QR hoặc yêu cầu giao dịch bên ngoài. Tin nhắn có dấu hiệu chia sẻ liên hệ sẽ bị tự động chặn và lưu để Admin kiểm tra.</li>
                 <li>Nếu Admin xác định có gian lận/vi phạm: đơn có thể bị kết thúc, người mua được hoàn đủ tiền, sản phẩm bị gỡ và bên vi phạm chịu phí 5% giá trị đơn.</li>
                 <li>Chỉ xác nhận đã nhận/bàn giao khi đã kiểm tra đúng tài khoản. Tiền chỉ quyết toán sau khi đủ xác nhận và Admin xử lý.</li>
@@ -3691,7 +3691,7 @@ function App() {
                   </label>
                   <label className={timeoutResolution==="refund_less_5"?"selected":""}>
                     <input type="radio" name="timeout-refund-choice" checked={timeoutResolution==="refund_less_5"} onChange={()=>setTimeoutResolution("refund_less_5")}/>
-                    <span><b>Hoàn tiền sau khi giữ 5% phí giao dịch không thành công</b><small>Người mua nhận lại 95%; 5% được ghi nhận vào sổ phí của sàn.</small></span>
+                    <span><b>Hoàn tiền sau khi giữ 5% phí giao dịch không thành công</b><small>Người mua nhận lại 95%; chỉ chọn khi đã đối chiếu chat và có căn cứ theo chính sách để giữ phí.</small></span>
                   </label>
                 </div>
                 <label className="admin-timeout-reason">Lý do xử lý của Admin · Bắt buộc
