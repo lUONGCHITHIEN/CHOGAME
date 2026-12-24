@@ -30,8 +30,9 @@ const GOOGLE_OAUTH_LOCK_KEY = "chogame_google_oauth_pending_until";
 const clearGoogleOAuthLock = () => {
   try { window.localStorage.removeItem(GOOGLE_OAUTH_LOCK_KEY); } catch {}
 };
+const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_VIOLATION_BUTTON_FIX_V41_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_CHAT_RESTORE_V42_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -148,6 +149,7 @@ function App() {
   const [supportLoading, setSupportLoading] = useState(false);
 
   const [activeOrderChatId, setActiveOrderChatId] = useState(null);
+  const restoredOrderChatUserRef = useRef(null);
   const [orderChatMessages, setOrderChatMessages] = useState([]);
   const [orderChatBlocks, setOrderChatBlocks] = useState([]);
   const [orderChatWarning, setOrderChatWarning] = useState("");
@@ -448,6 +450,11 @@ function App() {
       return;
     }
     setActiveOrderChatId(orderId);
+    try {
+      window.localStorage.setItem(orderChatStorageKey(user.id), orderId);
+    } catch {
+      // Continue loading chat even when browser storage is unavailable.
+    }
     setOrderChatMessages(messageRows || []);
     setOrderChatWarning(warningResult.data?.moderation_warning || initialWarning || "");
     if (adminMode && profile.role === "admin") {
@@ -581,6 +588,32 @@ function App() {
     setNotice("Đã xử lý đơn quá hạn theo kết luận Admin và ghi nhận phí 4% cho bên chịu trách nhiệm.");
     await Promise.all([loadOrderChat(order.id, true), loadAdminData(), loadOrders(user), loadWallet(user), loadProducts()]);
   }
+
+  useEffect(() => {
+    if (!user || isAdminRoute || !orders.length || activeOrderChatId) return;
+    if (restoredOrderChatUserRef.current === user.id) return;
+
+    restoredOrderChatUserRef.current = user.id;
+    let savedOrderId = "";
+    try {
+      savedOrderId = window.localStorage.getItem(orderChatStorageKey(user.id)) || "";
+    } catch {
+      return;
+    }
+    if (!savedOrderId) return;
+
+    const savedOrder = orders.find(order =>
+      order.id === savedOrderId || order.escrow?.id === savedOrderId
+    );
+    if (!savedOrder) {
+      try { window.localStorage.removeItem(orderChatStorageKey(user.id)); } catch {}
+      return;
+    }
+
+    // Restore the last open order and fetch its persisted messages after F5.
+    setTab("orders");
+    loadOrderChat(savedOrder.id, false, savedOrder.moderation_warning || "");
+  }, [user?.id, isAdminRoute, orders, activeOrderChatId]);
 
   useEffect(() => {
     if (!activeOrderChatId || !user || !supabase) return;
