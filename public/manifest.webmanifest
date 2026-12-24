@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "CHỢGAME – Chợ giao dịch tài khoản game",
+  "short_name": "CHỢGAME",
+  "description": "Sàn giao dịch tài khoản game với thông báo giao dịch an toàn.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#100c0b",
+  "theme_color": "#120d0c",
+  "icons": [
+    {
+      "src": "/icons/chogame.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
