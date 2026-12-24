@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_CHAT_HISTORY_FIX_V49_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_ORDER_LABELS_V50_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -2763,7 +2763,35 @@ function App() {
               </>
               : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : <>
                 {renderAdminStatusTabs("escrows",adminData.order_escrows)}
-                {filterAdminRows("escrows",adminData.order_escrows).length ? <div className="admin-list">{filterAdminRows("escrows",adminData.order_escrows).map(row=><article className="order" key={row.order_id}><div><b>Đơn #{row.order_id}</b><p>Giá: {money(row.gross_amount)} · Phí {row.commission_percent}%: {money(row.commission_amount)} · Người bán nhận: {money(row.seller_amount)}</p><small>{row.status} · Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small></div><div className="admin-actions">{row.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(row)}>Ghi có vào ví người bán</button>}{["held","awaiting_admin_release","disputed"].includes(row.status)&&<button onClick={()=>adminRefundEscrow(row)}>Hoàn người mua</button>}</div></article>)}</div> : <div className="empty">Không có giao dịch giữ tiền trong mục này.</div>}
+                {filterAdminRows("escrows",adminData.order_escrows).length ? <div className="admin-list admin-escrow-list">{filterAdminRows("escrows",adminData.order_escrows).map(row=>{
+                  const linkedOrder = adminData.orders.find(order => order.id === row.order_id);
+                  const linkedProduct = adminData.products.find(product => product.id === linkedOrder?.product_id);
+                  return <article className="order admin-escrow-row" key={row.order_id}>
+                    <div className="admin-escrow-product-icon">{linkedProduct?.image_urls?.[0]
+                      ? <img src={productImageUrl(linkedProduct.image_urls[0])} alt={linkedProduct.game_name || "Sản phẩm"}/>
+                      : <Package size={25}/>}</div>
+                    <div className="admin-escrow-info">
+                      <div className="admin-escrow-identifiers">
+                        <span className="eyebrow">MÃ ĐƠN HÀNG</span>
+                        <b className="admin-escrow-order-code">{linkedOrder?.order_code || "Chưa có mã đơn"}</b>
+                        <span className="admin-escrow-status">{row.status==="held"?"ĐANG GIỮ TIỀN":row.status==="awaiting_admin_release"?"CHỜ QUYẾT TOÁN":row.status==="disputed"?"ĐANG TRANH CHẤP":row.status.toUpperCase()}</span>
+                      </div>
+                      <h4>{linkedProduct?.game_name || linkedOrder?.game_name || "Sản phẩm không còn hiển thị"}</h4>
+                      <small>Mã sản phẩm: <strong>{linkedProduct?.product_code || "Không còn mã sản phẩm"}</strong></small>
+                      <div className="admin-escrow-parties">
+                        <span>Người mua: <b>{linkedOrder?.buyer_name || linkedOrder?.buyer_email || "Chưa cập nhật"}</b></span>
+                        <span>Người bán: <b>{linkedOrder?.seller_name || linkedOrder?.seller_email || "Chưa cập nhật"}</b></span>
+                      </div>
+                      <p className="admin-escrow-amounts">Giá trị: <b>{money(row.gross_amount)}</b> <i>·</i> Phí sàn {row.commission_percent}%: <b>{money(row.commission_amount)}</b> <i>·</i> Người bán nhận: <b>{money(row.seller_amount)}</b></p>
+                      <small className="admin-escrow-confirmations">Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>
+                    </div>
+                    <div className="admin-actions admin-escrow-actions">
+                      {linkedOrder && <button type="button" onClick={()=>{setSelectedAdminOrder({...linkedOrder,escrow:row});setOrderAdminReason("");setTimeoutAdminReason("");loadOrderChat(linkedOrder.id,true);}}><Eye size={14}/> Xem đơn / chat</button>}
+                      {row.status==="awaiting_admin_release"&&<button type="button" className="primary" onClick={()=>adminReleaseEscrow(row)}>Ghi có ví người bán</button>}
+                      {["held","awaiting_admin_release","disputed"].includes(row.status)&&<button type="button" onClick={()=>adminRefundEscrow(row)}>Hoàn tiền người mua</button>}
+                    </div>
+                  </article>;
+                })}</div> : <div className="empty">Không có giao dịch giữ tiền trong mục này.</div>}
               </>
               : adminSection==="deposits" ? adminErrors.deposit_requests ? <div className="empty">Không tải được yêu cầu nạp: {adminErrors.deposit_requests}</div> : <>
                 {renderAdminStatusTabs("deposits",adminData.deposit_requests)}
