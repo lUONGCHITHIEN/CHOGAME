@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_FINANCIAL_ACTIONS_V55_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_FINANCIAL_ACTIONS_V56_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -619,9 +619,9 @@ function App() {
       ? "HOÀN TOÀN BỘ " + money(gross) + " cho người mua, không giữ phí."
       : "HOÀN " + money(refund) + " cho người mua và giữ " + money(fee) + " (5%) phí giao dịch không thành công.";
     const confirmed = window.confirm(
-      "XÁC NHẬN XỬ LÝ ĐƠN QUÁ HẠN " + (order.order_code || "") + "?\\n\\n" +
-      choiceText + "\\n\\n" +
-      "Lý do: " + reason + "\\n\\n" +
+      "XÁC NHẬN XỬ LÝ ĐƠN QUÁ HẠN " + (order.order_code || "") + "?\n\n" +
+      choiceText + "\n\n" +
+      "Lý do: " + reason + "\n\n" +
       "Thao tác này sẽ kết thúc đơn và mở lại tin đăng nếu đủ điều kiện."
     );
     if (!confirmed) return false;
@@ -1710,10 +1710,10 @@ function App() {
     const fee = Number(row.commission_amount || 0);
     const sellerNet = Number(row.seller_amount || 0);
     const confirmed = window.confirm(
-      "XÁC NHẬN HOÀN TẤT GIAO DỊCH?\\n\\n" +
-      "Tổng tiền đang giữ: " + money(gross) + "\\n" +
-      "Phí sàn (" + row.commission_percent + "%): " + money(fee) + "\\n" +
-      "Chuyển vào ví người bán: " + money(sellerNet) + "\\n\\n" +
+      "XÁC NHẬN HOÀN TẤT GIAO DỊCH?\n\n" +
+      "Tổng tiền đang giữ: " + money(gross) + "\n" +
+      "Phí sàn (" + row.commission_percent + "%): " + money(fee) + "\n" +
+      "Chuyển vào ví người bán: " + money(sellerNet) + "\n\n" +
       "Chỉ tiếp tục khi đã kiểm tra hội thoại và xác nhận của hai bên."
     );
     if (!confirmed) return false;
