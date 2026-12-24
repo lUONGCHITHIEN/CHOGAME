@@ -23,11 +23,14 @@ Project: `ifjicfjtvcebvdhgmuku` (CHOGAME).
 
 Use the file `chogame-push-secrets.env` privately (it is not committed to this repository). Replace the VAPID subject with a real contact email and set your exact production URL.
 
-From a local terminal, run:
+On Windows, download the private setup ZIP supplied in this conversation, extract it, open PowerShell in that folder, and run:
 
-```bash
-npx supabase secrets set --project-ref ifjicfjtvcebvdhgmuku --env-file chogame-push-secrets.env
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\setup-chogame-push.ps1
 ```
+
+If the CLI asks you to sign in, run `npx supabase@latest login` once, then run the script again. The script sets only the three VAPID variables needed for Web Push and checks the secret names afterward.
 
 Never add the VAPID private key or a Supabase secret key to Vercel frontend variables, GitHub, or browser code.
 
@@ -47,9 +50,9 @@ Open Supabase Dashboard → Database → Webhooks and create a webhook:
 
 Supabase's current `withSupabase({ auth: "secret" })` mode validates the default secret key from the `apikey` header.
 
-### 3. Deploy the website branch
+### 3. Website deployment
 
-Merge/publish the branch `feat/chogame-web-push-notifications` after reviewing the Vercel preview. The app must be served over HTTPS for browser Push.
+The notification UI, service worker, manifest and icon have been merged into `main`. Vercel reported a successful build for the merge commit. The app must be served over HTTPS for browser Push.
 
 ### 4. Enable notifications on each device
 
@@ -69,7 +72,7 @@ The Edge Function only sends email for selected high-priority order, escrow, pay
 - `EMAIL_FROM`: a sender address on a verified Resend domain
 - `CHOGAME_APP_URL`: the public CHỢGAME URL
 
-Without a verified sender/domain and API key, email delivery is intentionally marked skipped; Push and the in-app inbox remain separate channels.
+Without a verified sender/domain and API key, email delivery is intentionally marked skipped; Push and the in-app inbox remain separate channels. The recipient is the email address on the user's CHỢGAME Supabase Auth account; the sender must be a verified address on a domain you control.
 
 ## Verification
 
