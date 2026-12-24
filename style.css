@@ -1007,3 +1007,40 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   .admin-workspace .admin-escrow-actions{grid-column:1/-1}
   .admin-workspace .admin-escrow-actions button{flex:1}
 }
+
+
+/* V51 — Admin escrow payout and timeout refund decisions */
+.admin-escrow-decision-actions{display:block!important;margin-top:16px;padding-top:0!important;border-top:0!important}
+.admin-settlement-confirm{padding:18px;border:1px solid #45864b;border-radius:14px;background:linear-gradient(145deg,#102b16,#11180f);display:grid;gap:12px;box-shadow:0 8px 24px #0004}
+.admin-settlement-confirm-title{color:#bdf2c1;font-size:13px;font-weight:950;letter-spacing:1px}
+.admin-settlement-confirm>p{margin:0;color:#d1e5cf;font-size:12px;line-height:1.65}
+.admin-settlement-breakdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.admin-settlement-breakdown>span{padding:10px;border:1px solid #38623d;border-radius:9px;background:#0d1c10;color:#aac9a8;font-size:10px;display:grid;gap:5px}
+.admin-settlement-breakdown b{color:#c5f7a7;font-size:14px}
+.admin-settlement-submit{width:100%;min-height:54px;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 16px;border:1px solid #48cf5b;border-radius:11px;background:linear-gradient(135deg,#1b8b31,#12631f);color:white;font-size:14px;font-weight:900;box-shadow:0 7px 20px #116b2855}
+.admin-settlement-submit:hover:not(:disabled){filter:brightness(1.12);transform:translateY(-1px)}
+.admin-settlement-submit:disabled{opacity:.6;cursor:wait}
+.admin-timeout-panel{padding:17px;border:1px solid #9c472e;border-radius:14px;background:linear-gradient(145deg,#2a1711,#170e0b);display:grid;gap:13px}
+.admin-timeout-heading{display:grid;gap:6px}
+.admin-timeout-heading>b{color:#ffd3b4;font-size:13px;font-weight:950;letter-spacing:.45px}
+.admin-timeout-heading>p{margin:0;color:#d4b5a0;font-size:11px;line-height:1.55}
+.admin-timeout-options{display:grid;gap:9px}
+.admin-timeout-options>label{display:flex;align-items:flex-start;gap:11px;padding:13px;border:1px solid #70502c;border-radius:11px;background:#1a120d;cursor:pointer}
+.admin-timeout-options>label.selected{border-color:#db9c40;background:#30200f;box-shadow:0 0 0 2px #db9c4020}
+.admin-timeout-options>label:first-child.selected{border-color:#d95639;background:#351810;box-shadow:0 0 0 2px #d9563920}
+.admin-timeout-options input{width:17px;height:17px;margin:2px 0 0;accent-color:#e4ad4f;flex:0 0 auto}
+.admin-timeout-options>label>span{display:grid;gap:5px;min-width:0}
+.admin-timeout-options b{color:#f5dfc2;font-size:12px;line-height:1.4}
+.admin-timeout-options small{color:#c5a98c;font-size:10px;line-height:1.5}
+.admin-timeout-reason{display:grid;gap:7px;color:#f1d2ac;font-size:11px;font-weight:800}
+.admin-timeout-reason textarea{width:100%;min-height:75px;padding:11px 12px;border:1px solid #805133;border-radius:9px;background:#0f0a08;color:#f7e6d3;font:inherit;font-weight:400;resize:vertical}
+.admin-timeout-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.admin-timeout-preview>span{padding:10px;border:1px solid #5a3c24;border-radius:9px;background:#160f0b;color:#bb9d7a;font-size:9px;display:grid;gap:5px}
+.admin-timeout-preview b{color:#ffd18a;font-size:13px}
+.admin-timeout-submit{width:100%;min-height:44px;padding:10px 14px;border:1px solid #cf4b2d;border-radius:9px;background:linear-gradient(135deg,#b52f1e,#7d1a12);color:#fff2e5;font-size:12px;font-weight:900}
+.admin-timeout-submit:disabled{opacity:.5;cursor:not-allowed}
+.admin-timeout-footer-note{display:block;margin-top:10px;padding:12px;border:1px solid #79512a;border-radius:9px;background:#21170e;color:#d9bd90;font-size:11px;line-height:1.55}
+@media(max-width:600px){
+  .admin-settlement-breakdown,.admin-timeout-preview{grid-template-columns:1fr}
+  .admin-settlement-submit{font-size:12px}
+}
