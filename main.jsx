@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_FINANCIAL_ACTIONS_V54_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_FINANCIAL_ACTIONS_V55_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -3740,7 +3740,7 @@ function App() {
                   </div>
                 )}
               {selectedAdminOrder.escrow.status==="held" && (
-                <button type="button" className="danger" onClick={async()=>{await adminRefundEscrow(selectedAdminOrder.escrow);setSelectedAdminOrder(null);}}>Hoàn tiền sớm cho người mua</button>
+                <button type="button" className="danger" onClick={async()=>{const done=await adminRefundEscrow(selectedAdminOrder.escrow);if(done)setSelectedAdminOrder(null);}}>Hoàn tiền sớm cho người mua</button>
               )}
               {selectedAdminOrder.escrow.status==="disputed" && (
                 <small className="admin-timeout-footer-note">Đơn quá hạn chưa đủ hai xác nhận: chọn một trong hai phương án hoàn tiền ở khung xử lý phía trên.</small>
