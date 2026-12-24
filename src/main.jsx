@@ -106,7 +106,8 @@ function App() {
     zalo_phone: "",
     bank_name: "",
     bank_account: "",
-    bank_holder: ""
+    bank_holder: "",
+    role: "user"
   });
 
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -311,13 +312,18 @@ function App() {
         loadOrders(currentUser);
       } else {
         setOrders([]);
+        setNotifications([]);
+        setNotificationsOpen(false);
+        setPushEnabled(false);
+        setPushMessage("");
         setProfile({
           full_name: "",
           phone: "",
           zalo_phone: "",
           bank_name: "",
           bank_account: "",
-          bank_holder: ""
+          bank_holder: "",
+          role: "user"
         });
       }
     });
