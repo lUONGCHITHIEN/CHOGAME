@@ -1044,3 +1044,15 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   .admin-settlement-breakdown,.admin-timeout-preview{grid-template-columns:1fr}
   .admin-settlement-submit{font-size:12px}
 }
+
+
+/* V57 — Separate violation termination from 24-hour refund decisions */
+.admin-violation-panel{margin:15px 0;padding:15px;border:1px solid #a94430;border-radius:13px;background:linear-gradient(145deg,#2a1510,#170e0b);display:grid;gap:11px}
+.admin-violation-panel-heading{display:grid;gap:4px}
+.admin-violation-panel-heading>b{color:#ffb79e;font-size:12px;font-weight:950;letter-spacing:.8px}
+.admin-violation-panel-heading>small{color:#c9a28e;font-size:10px;line-height:1.5}
+.admin-violation-panel .admin-moderation-field{margin:0}
+.admin-violation-panel .admin-order-moderation-actions{display:flex;gap:9px;flex-wrap:wrap}
+.admin-violation-panel .admin-order-moderation-actions button{min-height:38px}
+.admin-violation-panel .admin-order-moderation-actions .danger{background:linear-gradient(135deg,#b93220,#78180f);border:1px solid #dc6446;color:#fff2e8}
+.admin-violation-panel-note{padding:9px 10px;border:1px solid #71402b;border-radius:8px;background:#1b100c;color:#d8b19a;font-size:10px;line-height:1.55}
