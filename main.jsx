@@ -131,6 +131,7 @@ function App() {
   const [adminSearch, setAdminSearch] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationOpeningRef = useRef(false);
   const [supportTickets, setSupportTickets] = useState([]);
   const [supportTicketId, setSupportTicketId] = useState(null);
   const [supportArchiveSelection, setSupportArchiveSelection] = useState(null);
@@ -303,6 +304,7 @@ function App() {
       };
     }));
     setOrders(rows);
+    return rows;
   }, []);
 
   async function loadWallet(currentUser = user) {
@@ -1031,7 +1033,9 @@ function App() {
   }
 
   async function handleNotificationOpen(item) {
-    if (!supabase || !item) return;
+    if (!supabase || !item || notificationOpeningRef.current) return;
+    notificationOpeningRef.current = true;
+    try {
     const notificationChannel = item.recipient_role === "admin" ? "admin" : "user";
     const { error: readError } = await supabase.rpc("chogame_mark_notification_read", {
       p_notification_id: item.id,
@@ -1169,6 +1173,27 @@ function App() {
     }
     if (type.startsWith("order_") || type.startsWith("escrow_") || type.startsWith("transaction_")) {
       setTab("orders");
+      if (type.startsWith("order_") || type.startsWith("escrow_")) {
+        const refreshedOrders = await loadOrders(user);
+        const targetOrder = (refreshedOrders || []).find(order =>
+          order.id === item.reference_id || order.escrow?.id === item.reference_id
+        );
+        if (targetOrder) {
+          await loadOrderChat(targetOrder.id, false, targetOrder.moderation_warning || "");
+          setNotice("Đã mở chi tiết đơn " + (targetOrder.order_code || targetOrder.code || "") + " và chat bàn giao.");
+        } else {
+          setNotice("Đã mở mục Đơn hàng nhưng không tìm thấy đơn tương ứng với thông báo. Hãy tải lại danh sách đơn.");
+        }
+      }
+      return;
+    }
+    setNotice("Thông báo này chưa có trang chi tiết tương ứng.");
+    } catch (error) {
+      console.error("CHOGAME notification open error:", error);
+      setNotificationsOpen(false);
+      setNotice("Không mở được chi tiết thông báo: " + (error?.message || "Lỗi dữ liệu hoặc kết nối. Hãy thử tải lại."));
+    } finally {
+      notificationOpeningRef.current = false;
     }
   }
 
@@ -3311,4 +3336,49 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+class CHOGAMEErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error, info) {
+    console.error("CHOGAME render error:", error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          padding: "24px",
+          color: "#f4dfb4",
+          background: "#100b09",
+          fontFamily: "Arial, sans-serif",
+          textAlign: "center"
+        }}>
+          <section style={{maxWidth: "520px", border: "1px solid #8a5a2b", borderRadius: "16px", padding: "28px", background: "#1a100d"}}>
+            <h2>CHỢGAME gặp sự cố khi mở nội dung</h2>
+            <p style={{color: "#c8b49c"}}>Dữ liệu trang chưa hiển thị được. Tài khoản và giao dịch không bị xóa.</p>
+            <button
+              type="button"
+              onClick={() => window.location.assign("/")}
+              style={{padding: "12px 20px", border: 0, borderRadius: "9px", color: "#fff", background: "#ad321f", cursor: "pointer"}}
+            >Quay về trang chủ</button>
+          </section>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+createRoot(document.getElementById("root")).render(
+  <CHOGAMEErrorBoundary><App /></CHOGAMEErrorBoundary>
+);
