@@ -1110,3 +1110,72 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   .admin-payout-row .admin-actions{width:100%}
   .admin-payout-row .admin-actions button{flex:1}
 }
+
+
+/* CHOGAME adjudication and pre-deadline reminders */
+.order-confirm-reminder {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(205, 157, 55, .38);
+  border-radius: 10px;
+  background: rgba(205, 157, 55, .09);
+  color: #9b6c14;
+  line-height: 1.45;
+}
+.order-confirm-reminder small { font-size: 12px; font-weight: 600; }
+
+.admin-adjudication-choices {
+  display: grid;
+  gap: 9px;
+  margin: 14px 0;
+}
+.admin-adjudication-choices > b { font-size: 13px; color: var(--text, #f0e5d2); }
+.admin-adjudication-choices label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line, rgba(202, 170, 111, .2));
+  border-radius: 12px;
+  background: rgba(255,255,255,.025);
+  cursor: pointer;
+}
+.admin-adjudication-choices label.selected {
+  border-color: rgba(202, 160, 75, .75);
+  background: rgba(202, 160, 75, .09);
+}
+.admin-adjudication-choices input { margin-top: 3px; accent-color: #c59a45; }
+.admin-adjudication-choices span { display: grid; gap: 4px; }
+.admin-adjudication-choices strong { font-size: 13px; }
+.admin-adjudication-choices small { color: var(--muted, #a99b86); font-size: 12px; line-height: 1.45; }
+.admin-timeout-party-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.035);
+  font-size: 12px;
+}
+.admin-timeout-party-status b { color: var(--text, #f0e5d2); }
+.admin-timeout-preview {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.035);
+}
+.admin-timeout-preview span {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12px;
+}
+.admin-timeout-preview b { text-align: right; }
+@media (max-width: 640px) {
+  .admin-timeout-preview span { align-items: flex-start; flex-direction: column; gap: 2px; }
+  .admin-timeout-party-status { flex-direction: column; gap: 6px; }
+}
