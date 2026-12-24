@@ -5,7 +5,7 @@ import {
   Home, PlusCircle, ClipboardList, UserRound, Search,
   ShieldCheck, Menu, X, Upload, LogIn, LogOut, Bell, MessageCircle, Send, CheckCheck, Headphones, Paperclip, Image as ImageIcon,
   Package, ChevronRight, Info, Filter, Wallet, Store, RefreshCw, Eye, Pencil,
-  CheckCircle2, AlertCircle
+  CheckCircle2, AlertCircle, Trash2
 } from "lucide-react";
 import "./style.css";
 
