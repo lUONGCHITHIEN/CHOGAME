@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_SUPPORT_STATUS_CLARITY_V48_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_CHAT_HISTORY_FIX_V49_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -152,6 +152,7 @@ function App() {
   const restoredOrderChatUserRef = useRef(null);
   const orderChatMessagesRef = useRef(null);
   const [orderChatMessages, setOrderChatMessages] = useState([]);
+  const [orderChatLoading, setOrderChatLoading] = useState(false);
   const [orderChatBlocks, setOrderChatBlocks] = useState([]);
   const [orderChatWarning, setOrderChatWarning] = useState("");
   const [orderChatDraft, setOrderChatDraft] = useState("");
@@ -440,36 +441,52 @@ function App() {
 
   async function loadOrderChat(orderId, adminMode = profile.role === "admin", initialWarning = "") {
     if (!supabase || !user || !orderId) return;
-    const [{ data: messageRows, error: messageError }, warningResult] = await Promise.all([
-      supabase.from("chogame_order_messages").select("*")
-        .eq("order_id", orderId).order("created_at", { ascending: true }).limit(300),
-      supabase.from("orders").select("moderation_warning,moderation_warning_at")
-        .eq("id", orderId).maybeSingle()
-    ]);
-    if (messageError) {
-      setNotice("Không tải được chat đơn hàng: " + messageError.message);
-      return;
-    }
-    setActiveOrderChatId(orderId);
+    const isAdminViewer = Boolean(adminMode && profile.role === "admin");
+    setOrderChatLoading(true);
     try {
-      window.localStorage.setItem(orderChatStorageKey(user.id), orderId);
-    } catch {
-      // Continue loading chat even when browser storage is unavailable.
-    }
-    setOrderChatMessages(messageRows || []);
-    setOrderChatWarning(warningResult.data?.moderation_warning || initialWarning || "");
-    if (adminMode && profile.role === "admin") {
-      const [{ data: blockedRows, error: blockedError }, { data: caseRow }] = await Promise.all([
-        supabase.from("chogame_order_message_blocks").select("*")
-          .eq("order_id", orderId).order("created_at", { ascending: false }).limit(100),
-        supabase.from("chogame_order_moderation_cases").select("*")
-          .eq("order_id", orderId).maybeSingle()
+      const [messageResult, warningResult] = await Promise.all([
+        isAdminViewer
+          ? supabase.rpc("chogame_admin_get_order_messages", { p_order_id: orderId })
+          : supabase.from("chogame_order_messages").select("id,order_id,sender_id,body,created_at")
+              .eq("order_id", orderId).order("created_at", { ascending: true }).limit(500),
+        supabase.from("orders").select("moderation_warning,moderation_warning_at")
+          .eq("id", orderId).maybeSingle()
       ]);
-      if (blockedError) setNotice("Không tải được nhật ký tin nhắn bị chặn: " + blockedError.message);
-      setOrderChatBlocks(blockedRows || []);
-      setTimeoutDefaultingParty(caseRow?.defaulting_party || "seller");
-    } else {
-      setOrderChatBlocks([]);
+
+      if (messageResult.error) {
+        setOrderChatMessages([]);
+        setNotice("Không tải được lịch sử chat " + (isAdminViewer ? "Admin" : "đơn hàng") + ": " + messageResult.error.message);
+        return;
+      }
+
+      setActiveOrderChatId(orderId);
+      try {
+        window.localStorage.setItem(orderChatStorageKey(user.id), orderId);
+      } catch {
+        // Continue loading chat even when browser storage is unavailable.
+      }
+      const rows = Array.isArray(messageResult.data) ? messageResult.data : [];
+      setOrderChatMessages(rows);
+      setOrderChatWarning(warningResult.data?.moderation_warning || initialWarning || "");
+
+      if (isAdminViewer) {
+        const [{ data: blockedRows, error: blockedError }, { data: caseRow }] = await Promise.all([
+          supabase.from("chogame_order_message_blocks").select("*")
+            .eq("order_id", orderId).order("created_at", { ascending: false }).limit(100),
+          supabase.from("chogame_order_moderation_cases").select("*")
+            .eq("order_id", orderId).maybeSingle()
+        ]);
+        if (blockedError) setNotice("Không tải được nhật ký tin nhắn bị chặn: " + blockedError.message);
+        setOrderChatBlocks(blockedRows || []);
+        setTimeoutDefaultingParty(caseRow?.defaulting_party || "seller");
+      } else {
+        setOrderChatBlocks([]);
+      }
+    } catch (error) {
+      setOrderChatMessages([]);
+      setNotice("Lỗi khi tải lịch sử chat: " + (error?.message || "Không xác định"));
+    } finally {
+      setOrderChatLoading(false);
     }
   }
 
@@ -3518,11 +3535,15 @@ function App() {
               <div className="row-between"><div><div className="eyebrow">GIÁM SÁT CHAT RIÊNG</div><h3>Hội thoại của đơn</h3></div><button type="button" onClick={()=>loadOrderChat(selectedAdminOrder.id,true)}><RefreshCw size={14}/> Tải lại</button></div>
               {orderChatWarning ? <div className="order-chat-warning admin-warning-banner"><strong>⚠ CẢNH BÁO ĐANG HIỂN THỊ CHO HAI BÊN</strong><span>{orderChatWarning}</span></div> : <div className="order-chat-warning admin-warning-banner"><small>Chưa có cảnh báo nào được gửi cho đơn này.</small></div>}
               <div className="order-chat-messages admin-order-chat-messages">
-                {orderChatMessages.map(message=><div key={message.id} className={"order-chat-message "+(message.sender_id===selectedAdminOrder.buyer_id?"buyer-message":"seller-message")}>
-                  <small>{message.sender_id===selectedAdminOrder.buyer_id?"NGƯỜI MUA":"NGƯỜI BÁN"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
-                  <p>{message.body}</p>
-                </div>)}
-                {!orderChatMessages.length&&<div className="order-chat-empty">Chưa có tin nhắn trong đơn này.</div>}
+                {orderChatLoading && activeOrderChatId!==selectedAdminOrder.id
+                  ? <div className="order-chat-empty">Đang tải lịch sử chat...</div>
+                  : activeOrderChatId!==selectedAdminOrder.id
+                    ? <div className="order-chat-empty">Chưa tải lịch sử của đơn này. Bấm “Tải lại”.</div>
+                    : orderChatMessages.map(message=><div key={message.id} className={"order-chat-message "+(message.sender_id===selectedAdminOrder.buyer_id?"buyer-message":"seller-message")}>
+                        <small>{message.sender_id===selectedAdminOrder.buyer_id?"NGƯỜI MUA":message.sender_id===selectedAdminOrder.seller_id?"NGƯỜI BÁN":"HỆ THỐNG"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
+                        <p>{message.body}</p>
+                      </div>)}
+                {activeOrderChatId===selectedAdminOrder.id && !orderChatLoading && !orderChatMessages.length && <div className="order-chat-empty">Đơn này chưa có tin nhắn được gửi thành công.</div>}
               </div>
               {orderChatBlocks.length>0 && <div className="blocked-message-log">
                 <b>NHẬT KÝ TIN NHẮN BỊ CHẶN · {orderChatBlocks.length}</b>
