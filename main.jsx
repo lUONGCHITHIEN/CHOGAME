@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_FINANCIAL_ACTIONS_V52_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_FINANCIAL_ACTIONS_V53_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -2845,7 +2845,7 @@ function App() {
                       <small>{order.created_at?new Date(order.created_at).toLocaleString("vi-VN"):""}</small>
                     </div>
                     <div className="admin-actions">
-                      <button type="button" className="primary" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");loadOrderChat(order.id,true);}}><Eye size={15}/> Mở chat đơn</button>
+                      <button type="button" className="primary" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");setTimeoutResolution("refund_full");loadOrderChat(order.id,true);}}><Eye size={15}/> Mở chat đơn</button>
                       {escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Quyết toán</button>}
                       {escrow&&escrow.status==="held"&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn tiền sớm</button>}
                     </div>
@@ -2877,7 +2877,7 @@ function App() {
                       <small className="admin-escrow-confirmations">Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>
                     </div>
                     <div className="admin-actions admin-escrow-actions">
-                      {linkedOrder && <button type="button" onClick={()=>{setSelectedAdminOrder({...linkedOrder,escrow:row});setOrderAdminReason("");setTimeoutAdminReason("");loadOrderChat(linkedOrder.id,true);}}><Eye size={14}/> Xem đơn / chat</button>}
+                      {linkedOrder && <button type="button" onClick={()=>{setSelectedAdminOrder({...linkedOrder,escrow:row});setOrderAdminReason("");setTimeoutAdminReason("");setTimeoutResolution("refund_full");loadOrderChat(linkedOrder.id,true);}}><Eye size={14}/> Xem đơn / chat</button>}
                       {row.status==="awaiting_admin_release"&&<button type="button" className="primary" onClick={()=>adminReleaseEscrow(row)}>Ghi có ví người bán</button>}
                       {row.status==="held"&&<button type="button" onClick={()=>adminRefundEscrow(row)}>Hoàn tiền sớm</button>}
                     </div>
@@ -3674,9 +3674,9 @@ function App() {
                 </label>
                 <div className="admin-order-moderation-actions">
                   <button type="button" onClick={()=>adminWarnOrder(selectedAdminOrder)}>Gửi cảnh báo màu vàng</button>
-                  <button type="button" className="danger" disabled={violationBusy} onClick={()=>adminTerminateOrderViolation(selectedAdminOrder)}>
+                  {selectedAdminOrder.escrow.status==="held" && <button type="button" className="danger" disabled={violationBusy} onClick={()=>adminTerminateOrderViolation(selectedAdminOrder)}>
                     {violationBusy ? "Đang xử lý..." : "Kết thúc do vi phạm · Phạt 5%"}
-                  </button>
+                  </button>}
                 </div>
               </>}
               {selectedAdminOrder.escrow?.status==="disputed" && <div className="admin-timeout-panel">
