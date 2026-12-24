@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import {
   Home, PlusCircle, ClipboardList, UserRound, Search,
   ShieldCheck, Menu, X, Upload, LogIn, LogOut,
-  Package, ChevronRight, Info, Filter
+  Package, ChevronRight, Info, Filter, Bell, CheckCheck, Smartphone
 } from "lucide-react";
 import "./style.css";
 
@@ -17,6 +17,17 @@ const supabase =
   supabaseUrl && supabaseKey
     ? createClient(supabaseUrl, supabaseKey)
     : null;
+
+// Public VAPID key. The matching private key stays in Supabase Edge Function secrets.
+const VAPID_PUBLIC_KEY =
+  "BBJvdvUNV_oRHjnI-boBQwCxW8vLhFgP6V1zFkFZP5LS8En0cZneF-p1JmFXrxd290z6Mh2nP2TI3qcht67nJ68";
+
+function urlBase64ToUint8Array(value) {
+  const padding = "=".repeat((4 - (value.length % 4)) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  return Uint8Array.from(Array.from(raw).map(char => char.charCodeAt(0)));
+}
 
 const demoProducts = [
   {
@@ -95,10 +106,21 @@ function App() {
     zalo_phone: "",
     bank_name: "",
     bank_account: "",
-    bank_holder: ""
+    bank_holder: "",
+    role: "user"
   });
 
   const [mobileMenu, setMobileMenu] = useState(false);
+
+  const [notifications, setNotifications] = useState([]);
+  const [notificationChannel, setNotificationChannel] = useState("user");
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushMessage, setPushMessage] = useState("");
+
+  const unreadNotificationCount = notifications.filter(item => !item.read_at).length;
 
   const games = useMemo(
     () => [
@@ -194,7 +216,8 @@ function App() {
         zalo_phone: data.zalo_phone || "",
         bank_name: data.bank_name || "",
         bank_account: data.bank_account || "",
-        bank_holder: data.bank_holder || ""
+        bank_holder: data.bank_holder || "",
+        role: data.role || "user"
       });
     } else {
       setProfile(f => ({
@@ -203,6 +226,22 @@ function App() {
       }));
     }
   }, []);
+
+  const loadNotifications = useCallback(async channel => {
+    if (!supabase || !user) return;
+    const selectedChannel = channel || (profile.role === "admin" ? "admin" : "user");
+    setNotificationsLoading(true);
+    const { data, error } = await supabase.rpc("chogame_list_notifications", {
+      p_limit: 50,
+      p_channel: selectedChannel
+    });
+    if (error) {
+      setNotice("Không tải được thông báo: " + error.message);
+    } else {
+      setNotifications(data || []);
+    }
+    setNotificationsLoading(false);
+  }, [user?.id, profile.role]);
 
   const loadOrders = useCallback(async currentUser => {
     if (!supabase || !currentUser) return;
@@ -273,13 +312,18 @@ function App() {
         loadOrders(currentUser);
       } else {
         setOrders([]);
+        setNotifications([]);
+        setNotificationsOpen(false);
+        setPushEnabled(false);
+        setPushMessage("");
         setProfile({
           full_name: "",
           phone: "",
           zalo_phone: "",
           bank_name: "",
           bank_account: "",
-          bank_holder: ""
+          bank_holder: "",
+          role: "user"
         });
       }
     });
@@ -293,6 +337,151 @@ function App() {
   useEffect(() => {
     loadProducts();
   }, [loadProducts]);
+
+  useEffect(() => {
+    if (!user) {
+      setNotifications([]);
+      setNotificationsOpen(false);
+      setPushEnabled(false);
+      return;
+    }
+    const channel = profile.role === "admin" ? "admin" : "user";
+    setNotificationChannel(channel);
+    loadNotifications(channel);
+  }, [user?.id, profile.role, loadNotifications]);
+
+  // Keep the in-app unread badge fresh while CHỢGAME is open.
+  useEffect(() => {
+    if (!user) return;
+    const refresh = () => loadNotifications(notificationChannel);
+    const timer = window.setInterval(refresh, 45000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [user?.id, notificationChannel, loadNotifications]);
+
+  // Re-link an already-authorized browser subscription to the current account.
+  // This never prompts for notification permission without a user click.
+  useEffect(() => {
+    if (!user || !("serviceWorker" in navigator) || !("Notification" in window) ||
+        Notification.permission !== "granted") return;
+
+    let active = true;
+    (async () => {
+      try {
+        const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        const subscription = await registration.pushManager.getSubscription();
+        if (subscription && active) await savePushSubscription(subscription);
+      } catch (error) {
+        console.warn("Không thể đồng bộ đăng ký Push:", error);
+      }
+    })();
+
+    return () => { active = false; };
+  }, [user?.id]);
+
+  async function markNotificationRead(item) {
+    if (!supabase || !item || item.read_at) return;
+    const { error } = await supabase.rpc("chogame_mark_notification_read", {
+      p_notification_id: item.id,
+      p_channel: notificationChannel
+    });
+    if (error) {
+      setNotice("Không thể cập nhật thông báo: " + error.message);
+      return;
+    }
+    setNotifications(current => current.map(row =>
+      row.id === item.id ? { ...row, read_at: new Date().toISOString() } : row
+    ));
+  }
+
+  async function markAllNotificationsRead() {
+    if (!supabase || !unreadNotificationCount) return;
+    const { error } = await supabase.rpc("chogame_mark_all_notifications_read", {
+      p_channel: notificationChannel
+    });
+    if (error) {
+      setNotice("Không thể đánh dấu đã đọc: " + error.message);
+      return;
+    }
+    const readAt = new Date().toISOString();
+    setNotifications(current => current.map(row => ({ ...row, read_at: row.read_at || readAt })));
+  }
+
+  async function savePushSubscription(subscription) {
+    if (!supabase || !user) throw new Error("Vui lòng đăng nhập trước.");
+    const json = subscription.toJSON();
+    if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+      throw new Error("Trình duyệt không trả về khóa Push hợp lệ.");
+    }
+    const { error } = await supabase.from("chogame_push_subscriptions").upsert({
+      user_id: user.id,
+      endpoint: json.endpoint,
+      p256dh: json.keys.p256dh,
+      auth: json.keys.auth,
+      expiration_time: json.expirationTime || null,
+      updated_at: new Date().toISOString(),
+      disabled_at: null
+    }, { onConflict: "endpoint" });
+    if (error) throw error;
+    setPushEnabled(true);
+  }
+
+  async function enablePushNotifications() {
+    if (!user) {
+      setNotice("Đăng nhập CHỢGAME trước khi bật thông báo.");
+      return;
+    }
+    if (!window.isSecureContext || !("serviceWorker" in navigator) ||
+        !("PushManager" in window) || !("Notification" in window)) {
+      setPushMessage("Thiết bị/trình duyệt chưa hỗ trợ Push. Hãy dùng HTTPS trên Chrome/Edge; iPhone cần thêm CHỢGAME vào Màn hình chính bằng Safari.");
+      return;
+    }
+
+    setPushBusy(true);
+    setPushMessage("");
+    try {
+      const permission = Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+
+      if (permission !== "granted") {
+        throw new Error(permission === "denied"
+          ? "Quyền thông báo đang bị chặn trong cài đặt trình duyệt."
+          : "Bạn chưa cho phép CHỢGAME gửi thông báo.");
+      }
+
+      const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        });
+      }
+
+      await savePushSubscription(subscription);
+      setPushMessage("Đã bật thông báo trên thiết bị này. CHỢGAME sẽ gửi cảnh báo khi có sự kiện mới.");
+      setNotice("Đã đăng ký nhận thông báo CHỢGAME trên thiết bị này.");
+    } catch (error) {
+      setPushMessage(error.message || "Không thể bật thông báo trên thiết bị này.");
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function openNotification(item) {
+    await markNotificationRead(item);
+    setNotificationsOpen(false);
+    if (/order|escrow|transaction|deposit|withdrawal|support/i.test(item.notification_type || "")) {
+      setTab("orders");
+    }
+    setNotice(item.title + (item.body ? " — " + item.body : ""));
+  }
 
   function signIn() {
     if (!supabase) {
@@ -351,6 +540,21 @@ function App() {
   }
 
   async function signOut() {
+    if (supabase && user && "serviceWorker" in navigator) {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration("/");
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription) {
+          await supabase.from("chogame_push_subscriptions")
+            .delete()
+            .eq("endpoint", subscription.endpoint);
+          await subscription.unsubscribe();
+        }
+      } catch (error) {
+        console.warn("Không hủy được đăng ký Push của thiết bị:", error);
+      }
+    }
+
     if (supabase) {
       const { error } = await supabase.auth.signOut();
 
@@ -362,6 +566,9 @@ function App() {
 
     setUser(null);
     setOrders([]);
+    setNotifications([]);
+    setPushEnabled(false);
+    setPushMessage("");
     setNotice("Đã đăng xuất.");
   }
 
@@ -601,6 +808,26 @@ function App() {
         </div>
 
         <div className="top-actions">
+          {user && (
+            <button
+              type="button"
+              className="notification-trigger"
+              aria-label="Mở thông báo"
+              onClick={() => {
+                setNotificationsOpen(open => !open);
+                if (!notificationsOpen) {
+                  loadNotifications(notificationChannel);
+                }
+              }}
+            >
+              <Bell size={18} />
+              {unreadNotificationCount > 0 && (
+                <span className="notification-badge">
+                  {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+                </span>
+              )}
+            </button>
+          )}
           {user ? (
             <button
               className="user-pill"
@@ -622,6 +849,77 @@ function App() {
           </button>
         </div>
       </header>
+
+      {notificationsOpen && user && (
+        <section className="notification-popover" aria-label="Thông báo CHỢGAME">
+          <div className="notification-popover-head">
+            <div>
+              <div className="eyebrow">TRUNG TÂM THÔNG BÁO</div>
+              <h3>Thông báo</h3>
+            </div>
+            <button type="button" className="notification-close" onClick={() => setNotificationsOpen(false)} aria-label="Đóng">
+              <X size={17} />
+            </button>
+          </div>
+
+          {profile.role === "admin" && (
+            <div className="notification-tabs">
+              <button
+                type="button"
+                className={notificationChannel === "admin" ? "active" : ""}
+                onClick={() => { setNotificationChannel("admin"); loadNotifications("admin"); }}
+              >Quản trị</button>
+              <button
+                type="button"
+                className={notificationChannel === "user" ? "active" : ""}
+                onClick={() => { setNotificationChannel("user"); loadNotifications("user"); }}
+              >Tài khoản thành viên</button>
+            </div>
+          )}
+
+          <div className="notification-toolbar">
+            <span>{unreadNotificationCount} chưa đọc</span>
+            <button type="button" onClick={markAllNotificationsRead} disabled={!unreadNotificationCount}>
+              <CheckCheck size={14} /> Đánh dấu đã đọc
+            </button>
+          </div>
+
+          <div className="notification-list">
+            {notificationsLoading ? (
+              <div className="notification-empty">Đang tải thông báo...</div>
+            ) : notifications.length ? (
+              notifications.map(item => (
+                <button
+                  type="button"
+                  key={item.id}
+                  className={"notification-item " + (!item.read_at ? "unread" : "")}
+                  onClick={() => openNotification(item)}
+                >
+                  <span className="notification-item-dot" />
+                  <span className="notification-item-content">
+                    <strong>{item.title}</strong>
+                    <span>{item.body}</span>
+                    <small>{new Date(item.created_at).toLocaleString("vi-VN")}</small>
+                  </span>
+                </button>
+              ))
+            ) : (
+              <div className="notification-empty">Chưa có thông báo nào.</div>
+            )}
+          </div>
+
+          <div className="notification-push-card">
+            <Smartphone size={20} />
+            <div>
+              <strong>{pushEnabled ? "Thiết bị đã nhận Push" : "Nhận thông báo khi không mở CHỢGAME"}</strong>
+              <span>{pushMessage || "Bật thông báo trên thiết bị này để nhận tin đơn hàng, giữ tiền và xác nhận."}</span>
+            </div>
+            <button type="button" onClick={enablePushNotifications} disabled={pushBusy || pushEnabled}>
+              {pushBusy ? "Đang bật..." : pushEnabled ? "Đã bật" : "Bật"}
+            </button>
+          </div>
+        </section>
+      )}
 
       {mobileMenu && (
         <div className="mobile-menu">
@@ -1029,6 +1327,24 @@ function App() {
                     {busy ? "Đang lưu..." : "Lưu thông tin"}
                   </button>
                 </div>
+
+                <section className="notification-settings">
+                  <div className="notification-settings-icon"><Smartphone size={22} /></div>
+                  <div className="notification-settings-copy">
+                    <strong>Thông báo trên thiết bị này</strong>
+                    <span>{pushMessage || (pushEnabled
+                      ? "Thiết bị này đã đăng ký nhận Push."
+                      : "Bật để nhận thông báo ngay cả khi không mở website.")}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={enablePushNotifications}
+                    disabled={pushBusy || pushEnabled}
+                  >
+                    {pushBusy ? "Đang bật..." : pushEnabled ? "Đã bật thông báo" : "Bật thông báo"}
+                  </button>
+                </section>
 
                 <button className="logout" onClick={signOut}>
                   <LogOut size={17} />
