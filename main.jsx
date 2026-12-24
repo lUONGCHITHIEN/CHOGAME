@@ -847,6 +847,10 @@ function App() {
       setNotice("Đăng nhập trước khi gửi sản phẩm.");
       return;
     }
+    if (accountPenalties.some(item => Number(item.outstanding_amount || 0) > 0)) {
+      setNotice("Tài khoản đang có khoản phạt CHỢGAME chưa thanh toán. Vui lòng thanh toán hết trước khi đăng tin mới.");
+      return;
+    }
 
     if (
       !form.game.trim() ||
@@ -890,6 +894,22 @@ function App() {
 
     setBusy(true);
     const paths = [];
+
+    const { data: unpaidPenalties, error: penaltyCheckError } = await supabase
+      .from("chogame_account_penalties")
+      .select("id,outstanding_amount")
+      .eq("user_id", user.id)
+      .gt("outstanding_amount", 0);
+    if (penaltyCheckError) {
+      setBusy(false);
+      setNotice("Không thể kiểm tra khoản phạt còn thiếu. Vui lòng thử lại: " + penaltyCheckError.message);
+      return;
+    }
+    if (unpaidPenalties?.length) {
+      setBusy(false);
+      setNotice("Tài khoản còn khoản phạt CHỢGAME chưa thanh toán. Thanh toán hết trước khi đăng tin mới.");
+      return;
+    }
 
     try {
 
@@ -985,6 +1005,10 @@ function App() {
 
   async function createOrder(product) {
     if (!user) { setNotice("Đăng nhập trước khi đặt mua."); return; }
+    if (accountPenalties.some(item => Number(item.outstanding_amount || 0) > 0)) {
+      setNotice("Tài khoản đang có khoản phạt CHỢGAME chưa thanh toán. Vào Ví để thanh toán trước khi mua hàng.");
+      return;
+    }
     if (String(product.id).startsWith("demo-")) { setNotice("Đây là sản phẩm minh họa, chưa thể tạo đơn thật."); return; }
     if (!supabase) { setNotice("Chưa kết nối cơ sở dữ liệu."); return; }
     setBusy(true);
@@ -2545,6 +2569,12 @@ function App() {
               </div>
             </div>
 
+            {accountPenalties.some(item => Number(item.outstanding_amount || 0) > 0) && (
+              <div className="order-chat-warning seller-debt-warning">
+                <strong>⚠ TẠM KHÓA ĐĂNG BÁN</strong>
+                <span>Tài khoản còn {money(accountPenalties.reduce((sum,item)=>sum+Number(item.outstanding_amount||0),0))} tiền phạt chưa thanh toán. Thanh toán hết khoản còn thiếu trong Ví để mở lại quyền đăng bán và giao dịch.</span>
+              </div>
+            )}
             {!user && (
               <div className="callout">
                 Đăng nhập để gửi sản phẩm.
@@ -2715,6 +2745,12 @@ function App() {
                     <p><span>Mật khẩu:</span> <strong>{order.credentials.login_password}</strong></p>
                     {order.credentials.delivery_note && <p><span>Ghi chú:</span> {order.credentials.delivery_note}</p>}
                     <small>Thông tin riêng của đơn hàng · Chỉ người mua và người bán trong giao dịch này được xem.</small>
+                    {!isBuyer && ["held","awaiting_admin_release","disputed"].includes(escrow?.status) && (
+                      <div className="order-chat-warning seller-disclosure-warning">
+                        <strong>⚠ LƯU Ý SAU KHI TIẾT LỘ THÔNG TIN TÀI KHOẢN</strong>
+                        <span>Nếu người mua có hành vi gian lận, khoản thanh toán vẫn được CHỢGAME giữ trong thời gian xử lý giao dịch. Nếu phát hiện người bán vi phạm, đơn có thể bị kết thúc và tiền hoàn cho người mua theo kết quả phân xử. Trường hợp bạn đã tiết lộ thông tin nhưng chính bạn vi phạm, bạn tự chịu trách nhiệm nếu phát sinh sự cố liên quan.</span>
+                      </div>
+                    )}
                   </div> : order.status !== "cancelled" && <small className="muted" style={{display:"block"}}>Người bán chưa bổ sung thông tin đăng nhập game cho sản phẩm này.</small>}
                 </div>
                 <aside className="order-action-panel">
