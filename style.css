@@ -1075,7 +1075,7 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .admin-revenue-cards article span{color:#bd985b;font-size:9px;font-weight:950;letter-spacing:1px;line-height:1.45}
 .admin-revenue-cards article strong{color:#ffd06b;font-size:clamp(19px,2.2vw,27px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .admin-revenue-cards article small{color:#b8a184;font-size:9px;line-height:1.45}
-.admin-revenue-split{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.admin-revenue-split{display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
 .admin-payout-bank,.admin-payout-create{display:grid;gap:11px;padding:18px}
 .admin-payout-bank h3,.admin-payout-create h3{margin:0;color:#f4e1c3;font-size:17px}
 .admin-payout-bank>p{margin:0;color:#bda98d;font-size:11px;line-height:1.55}
