@@ -4,7 +4,8 @@ import { createClient } from "@supabase/supabase-js";
 import {
   Home, PlusCircle, ClipboardList, UserRound, Search,
   ShieldCheck, Menu, X, Upload, LogIn, LogOut, Bell, MessageCircle, Send, CheckCheck, Headphones, Paperclip, Image as ImageIcon,
-  Package, ChevronRight, Info, Filter, Wallet, Store, RefreshCw, Eye, Pencil
+  Package, ChevronRight, Info, Filter, Wallet, Store, RefreshCw, Eye, Pencil,
+  CheckCircle2, AlertCircle
 } from "lucide-react";
 import "./style.css";
 
@@ -30,7 +31,7 @@ const clearGoogleOAuthLock = () => {
   try { window.localStorage.removeItem(GOOGLE_OAUTH_LOCK_KEY); } catch {}
 };
 
-const CHOGAME_BUILD_ID = "CHOGAME_NOTIFICATION_DETAIL_V39_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ORDER_RENDER_FIX_V40_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
