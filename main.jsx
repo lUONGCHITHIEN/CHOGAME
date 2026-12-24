@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_SETTLEMENT_TIMEOUT_V51_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_FINANCIAL_ACTIONS_V52_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -1736,11 +1736,24 @@ function App() {
   }
 
   async function adminRefundEscrow(row) {
-    const note = window.prompt("Nhập lý do hoàn tiền cho người mua:");
-    if (!note) return;
-    const { error } = await supabase.rpc("chogame_admin_refund_escrow", { p_order_id: row.order_id, p_note: note });
-    if (error) { setNotice(error.message); return; }
-    setNotice("Đã hoàn số dư cho người mua trong sổ ví."); await loadAdminData();
+    if (!supabase || profile.role !== "admin" || !row?.order_id) return false;
+    if (row.status !== "held") {
+      setNotice("Đơn quá hạn phải xử lý bằng hai lựa chọn hoàn tiền trong hồ sơ giao dịch; đơn đã đủ xác nhận phải quyết toán cho người bán.");
+      return false;
+    }
+    const note = window.prompt("Nhập lý do hoàn tiền sớm cho người mua (ít nhất 5 ký tự):");
+    if (note === null) return false;
+    if (note.trim().length < 5) {
+      setNotice("Lý do hoàn tiền cần ít nhất 5 ký tự.");
+      return false;
+    }
+    const confirmed = window.confirm("Hoàn toàn bộ " + money(row.gross_amount) + " về ví người mua và hủy đơn?");
+    if (!confirmed) return false;
+    const { error } = await supabase.rpc("chogame_admin_refund_escrow", { p_order_id: row.order_id, p_note: note.trim() });
+    if (error) { setNotice(error.message); return false; }
+    setNotice("Đã hoàn số dư cho người mua trong sổ ví.");
+    await loadAdminData();
+    return true;
   }
 
   async function adminSaveCommission() {
@@ -2834,7 +2847,7 @@ function App() {
                     <div className="admin-actions">
                       <button type="button" className="primary" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");loadOrderChat(order.id,true);}}><Eye size={15}/> Mở chat đơn</button>
                       {escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Quyết toán</button>}
-                      {escrow&&["held","awaiting_admin_release","disputed"].includes(escrow.status)&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn người mua</button>}
+                      {escrow&&escrow.status==="held"&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn tiền sớm</button>}
                     </div>
                   </article>;
                 })}</div> : <div className="empty">Không có đơn hàng trong mục này.</div>}
@@ -2866,7 +2879,7 @@ function App() {
                     <div className="admin-actions admin-escrow-actions">
                       {linkedOrder && <button type="button" onClick={()=>{setSelectedAdminOrder({...linkedOrder,escrow:row});setOrderAdminReason("");setTimeoutAdminReason("");loadOrderChat(linkedOrder.id,true);}}><Eye size={14}/> Xem đơn / chat</button>}
                       {row.status==="awaiting_admin_release"&&<button type="button" className="primary" onClick={()=>adminReleaseEscrow(row)}>Ghi có ví người bán</button>}
-                      {["held","awaiting_admin_release","disputed"].includes(row.status)&&<button type="button" onClick={()=>adminRefundEscrow(row)}>Hoàn tiền người mua</button>}
+                      {row.status==="held"&&<button type="button" onClick={()=>adminRefundEscrow(row)}>Hoàn tiền sớm</button>}
                     </div>
                   </article>;
                 })}</div> : <div className="empty">Không có giao dịch giữ tiền trong mục này.</div>}
@@ -3655,7 +3668,7 @@ function App() {
                 <b>NHẬT KÝ TIN NHẮN BỊ CHẶN · {orderChatBlocks.length}</b>
                 {orderChatBlocks.map(item=><div key={item.id}><small>{item.block_reason} · {new Date(item.created_at).toLocaleString("vi-VN")}</small><p>{item.attempted_body}</p></div>)}
               </div>}
-              {selectedAdminOrder.escrow && ["held","awaiting_admin_release","disputed"].includes(selectedAdminOrder.escrow.status) && <>
+              {selectedAdminOrder.escrow && ["held","disputed"].includes(selectedAdminOrder.escrow.status) && <>
                 <label className="admin-moderation-field">Nội dung cảnh báo / lý do vi phạm
                   <textarea rows="3" maxLength="1000" value={orderAdminReason} onChange={e=>setOrderAdminReason(e.target.value)} placeholder="Nhập căn cứ vi phạm hoặc nội dung yêu cầu hai bên chấn chỉnh..."/>
                 </label>
@@ -3707,6 +3720,7 @@ function App() {
                 <p><b>Người bán nhận:</b> {money(selectedAdminOrder.escrow.seller_amount)}</p>
               </> : <p>Chưa có bản ghi giữ tiền cho đơn này.</p>}
               {selectedAdminOrder.created_at && <p><b>Ngày tạo:</b> {new Date(selectedAdminOrder.created_at).toLocaleString("vi-VN")}</p>}
+              {selectedAdminOrder.handover_deadline_at && <p><b>Hạn xác nhận bàn giao:</b> {new Date(selectedAdminOrder.handover_deadline_at).toLocaleString("vi-VN")}</p>}
             </div>
             {selectedAdminOrder.escrow && <div className="admin-product-review-actions admin-escrow-decision-actions">
               {selectedAdminOrder.escrow.status==="awaiting_admin_release" &&
