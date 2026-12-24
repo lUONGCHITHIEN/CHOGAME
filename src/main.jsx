@@ -350,6 +350,18 @@ function App() {
     loadNotifications(channel);
   }, [user?.id, profile.role, loadNotifications]);
 
+  // Keep the in-app unread badge fresh while CHỢGAME is open.
+  useEffect(() => {
+    if (!user) return;
+    const refresh = () => loadNotifications(notificationChannel);
+    const timer = window.setInterval(refresh, 45000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [user?.id, notificationChannel, loadNotifications]);
+
   // Re-link an already-authorized browser subscription to the current account.
   // This never prompts for notification permission without a user click.
   useEffect(() => {
