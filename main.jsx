@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_SELLER_ORDER_CLARITY_V47_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_SUPPORT_STATUS_CLARITY_V48_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -2916,7 +2916,7 @@ function App() {
                         <div className="row-between"><div><div className="eyebrow">THEO DÕI PHẢN ÁNH</div><h3>Phiếu CSKH của tôi</h3></div><button type="button" onClick={loadMySupportTickets}><RefreshCw size={15}/> Tải lại</button></div>
                         {supportLoading && !supportTickets.length ? <div className="empty">Đang tải phiếu hỗ trợ...</div> : supportTickets.length ? supportTickets.map(ticket=><button type="button" key={ticket.id} className={"support-user-ticket "+(supportTicketId===ticket.id&&supportConversationOpen?"selected":"")} onClick={()=>{setSupportArchiveSelection(null);setSupportTicketId(ticket.id);setSupportConversationOpen(true);loadSupportMessages(ticket.id);}}>
                           <span className="support-user-ticket-main"><b>{ticket.ticket_code}</b><strong>{ticket.subject}</strong><small>{new Date(ticket.last_message_at || ticket.created_at).toLocaleString("vi-VN")}</small>{ticket.resolution_code&&<small className="support-resolution-code">Mã hồ sơ: {ticket.resolution_code}</small>}</span>
-                          <span className={"support-status "+ticket.status}>{ticket.status==="open"?"Đang xử lý":ticket.status==="answered"?"Chờ bạn xác nhận · 24h":ticket.status==="resolved"?"Đã xác nhận hoàn tất":ticket.status==="rejected"?"Bị từ chối":"Đã đóng"}</span>
+                          <span className={"support-status "+ticket.status}>{ticket.status==="open"?"Đang xử lý":ticket.status==="answered"?(ticket.resolution_summary?"Chờ bạn xác nhận · 24h":"CSKH đã phản hồi"):ticket.status==="resolved"?"Đã xác nhận hoàn tất":ticket.status==="rejected"?"Bị từ chối":"Đã đóng"}</span>
                           <ChevronRight size={17}/>
                         </button>) : <div className="empty">Bạn chưa gửi phản ánh nào.</div>}
                       </div>
