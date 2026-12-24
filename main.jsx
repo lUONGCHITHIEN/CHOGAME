@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_ORDER_LABELS_V50_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_ESCROW_SETTLEMENT_TIMEOUT_V51_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -160,6 +160,8 @@ function App() {
   const [orderAdminReason, setOrderAdminReason] = useState("");
   const [timeoutDefaultingParty, setTimeoutDefaultingParty] = useState("seller");
   const [timeoutAdminReason, setTimeoutAdminReason] = useState("");
+  const [timeoutResolution, setTimeoutResolution] = useState("refund_full");
+  const [escrowActionBusy, setEscrowActionBusy] = useState(false);
 
   const games = useMemo(
     () => [
@@ -590,21 +592,72 @@ function App() {
     }
   }
 
-  async function adminResolveOrderTimeout(order) {
+  async function adminResolveOrderTimeout(order, resolution = timeoutResolution) {
     const reason = timeoutAdminReason.trim();
-    if (!supabase || profile.role !== "admin" || !order?.id) return;
-    if (reason.length < 5) { setNotice("Cần ghi căn cứ xử lý quá hạn ít nhất 5 ký tự."); return; }
-    const partyLabel = timeoutDefaultingParty === "seller" ? "người bán" : "người mua";
-    if (!window.confirm("Xác định " + partyLabel + " là bên không thực hiện đúng hạn và áp dụng phí 4%?")) return;
-    const { error } = await supabase.rpc("chogame_admin_resolve_order_timeout", {
-      p_order_id: order.id,
-      p_defaulting_party: timeoutDefaultingParty,
-      p_note: reason
-    });
-    if (error) { setNotice("Không xử lý được đơn quá hạn: " + error.message); return; }
-    setTimeoutAdminReason("");
-    setNotice("Đã xử lý đơn quá hạn theo kết luận Admin và ghi nhận phí 4% cho bên chịu trách nhiệm.");
-    await Promise.all([loadOrderChat(order.id, true), loadAdminData(), loadOrders(user), loadWallet(user), loadProducts()]);
+    if (!supabase || profile.role !== "admin" || !order?.id) return false;
+    if (order.escrow?.status !== "disputed") {
+      setNotice("Chỉ xử lý hoàn tiền theo diện quá hạn khi đơn đã được hệ thống chuyển sang trạng thái tranh chấp.");
+      return false;
+    }
+    if (!order.handover_deadline_at || new Date(order.handover_deadline_at).getTime() > Date.now()) {
+      setNotice("Đơn chưa hết thời hạn 24 giờ bàn giao.");
+      return false;
+    }
+    if (order.escrow?.buyer_confirmed && order.escrow?.seller_confirmed) {
+      setNotice("Cả hai bên đã xác nhận. Hãy dùng nút quyết toán để chuyển tiền cho người bán.");
+      return false;
+    }
+    if (reason.length < 10) {
+      setNotice("Cần ghi căn cứ xử lý ít nhất 10 ký tự.");
+      return false;
+    }
+
+    const gross = Math.round(Number(order.escrow?.gross_amount || order.amount || 0));
+    const fee = resolution === "refund_less_5" ? Math.round(gross * 0.05) : 0;
+    const refund = gross - fee;
+    const choiceText = resolution === "refund_full"
+      ? "HOÀN TOÀN BỘ " + money(gross) + " cho người mua, không giữ phí."
+      : "HOÀN " + money(refund) + " cho người mua và giữ " + money(fee) + " (5%) phí giao dịch không thành công.";
+    const confirmed = window.confirm(
+      "XÁC NHẬN XỬ LÝ ĐƠN QUÁ HẠN " + (order.order_code || "") + "?\\n\\n" +
+      choiceText + "\\n\\n" +
+      "Lý do: " + reason + "\\n\\n" +
+      "Thao tác này sẽ kết thúc đơn và mở lại tin đăng nếu đủ điều kiện."
+    );
+    if (!confirmed) return false;
+
+    setEscrowActionBusy(true);
+    try {
+      const { data, error } = await supabase.rpc("chogame_admin_resolve_expired_order", {
+        p_order_id: order.id,
+        p_resolution: resolution,
+        p_note: reason
+      });
+      if (error) throw error;
+      const result = Array.isArray(data) ? data[0] : data;
+      setTimeoutAdminReason("");
+      setNotice(
+        "Đã xử lý " + (result?.order_code || order.order_code) +
+        ": hoàn " + money(result?.refund_amount ?? refund) +
+        (Number(result?.retained_fee ?? fee) > 0 ? ", giữ phí 5% là " + money(result.retained_fee) : ", không giữ phí") +
+        "."
+      );
+      await Promise.all([
+        loadOrderChat(order.id, true),
+        loadAdminData(),
+        loadOrders(user),
+        loadWallet(user),
+        loadProducts()
+      ]);
+      setSelectedAdminOrder(null);
+      return true;
+    } catch (error) {
+      console.error("CHOGAME expired order resolution failed:", error);
+      setNotice("Không xử lý được đơn quá hạn: " + (error?.message || "Lỗi không xác định."));
+      return false;
+    } finally {
+      setEscrowActionBusy(false);
+    }
   }
 
   useEffect(() => {
@@ -1648,13 +1701,38 @@ function App() {
   }
 
   async function adminReleaseEscrow(row) {
-    if (!window.confirm("Duyệt quyết toán đơn này? Tiền người bán và phí nền tảng sẽ được ghi sổ theo tỷ lệ đã khóa tại lúc tạo đơn.")) return;
-    const { error } = await supabase.rpc("chogame_admin_release_escrow", { p_order_id: row.order_id });
-    if (error) { setNotice(error.message); return; }
-    setNotice("Đã hoàn tất giao dịch: tiền được ghi có vào ví người bán, sản phẩm đã rời gian hàng và hồ sơ được lưu trong Sản phẩm → Đã hoàn tất.");
-    setAdminSection("products");
-    setAdminStatusFilter("completed");
-    await loadAdminData();
+    if (!supabase || profile.role !== "admin" || !row?.order_id) return false;
+    if (row.status !== "awaiting_admin_release" || !row.buyer_confirmed || !row.seller_confirmed) {
+      setNotice("Chỉ quyết toán khi cả người mua và người bán đã xác nhận bàn giao.");
+      return false;
+    }
+    const gross = Number(row.gross_amount || 0);
+    const fee = Number(row.commission_amount || 0);
+    const sellerNet = Number(row.seller_amount || 0);
+    const confirmed = window.confirm(
+      "XÁC NHẬN HOÀN TẤT GIAO DỊCH?\\n\\n" +
+      "Tổng tiền đang giữ: " + money(gross) + "\\n" +
+      "Phí sàn (" + row.commission_percent + "%): " + money(fee) + "\\n" +
+      "Chuyển vào ví người bán: " + money(sellerNet) + "\\n\\n" +
+      "Chỉ tiếp tục khi đã kiểm tra hội thoại và xác nhận của hai bên."
+    );
+    if (!confirmed) return false;
+
+    setEscrowActionBusy(true);
+    try {
+      const { error } = await supabase.rpc("chogame_admin_release_escrow", { p_order_id: row.order_id });
+      if (error) throw error;
+      setNotice("Đã quyết toán thành công. " + money(sellerNet) + " đã được cộng vào ví người bán; " + money(fee) + " được ghi nhận là phí sàn.");
+      setAdminSection("products");
+      setAdminStatusFilter("completed");
+      await Promise.all([loadAdminData(), loadOrders(user), loadWallet(user)]);
+      return true;
+    } catch (error) {
+      setNotice("Không thể quyết toán đơn: " + (error?.message || "Lỗi không xác định."));
+      return false;
+    } finally {
+      setEscrowActionBusy(false);
+    }
   }
 
   async function adminRefundEscrow(row) {
@@ -3589,17 +3667,32 @@ function App() {
                 </div>
               </>}
               {selectedAdminOrder.escrow?.status==="disputed" && <div className="admin-timeout-panel">
-                <b>ĐƠN QUÁ HẠN 24 GIỜ · XÁC ĐỊNH BÊN CHỊU PHÍ 4%</b>
-                <label>Bên không thực hiện nghĩa vụ
-                  <select value={timeoutDefaultingParty} onChange={e=>setTimeoutDefaultingParty(e.target.value)}>
-                    <option value="seller">Người bán</option>
-                    <option value="buyer">Người mua</option>
-                  </select>
+                <div className="admin-timeout-heading">
+                  <b>QUÁ HẠN 24 GIỜ · CHƯA ĐỦ HAI XÁC NHẬN</b>
+                  <p>Kiểm tra chat, thời điểm bàn giao và thông tin của hai bên trước khi chọn cách hoàn tiền.</p>
+                </div>
+                <div className="admin-timeout-options">
+                  <label className={timeoutResolution==="refund_full"?"selected":""}>
+                    <input type="radio" name="timeout-refund-choice" checked={timeoutResolution==="refund_full"} onChange={()=>setTimeoutResolution("refund_full")}/>
+                    <span><b>Hoàn toàn bộ tiền cho người mua · 100%</b><small>Không giữ phí. Phù hợp khi chưa đủ căn cứ xác định lỗi của người mua.</small></span>
+                  </label>
+                  <label className={timeoutResolution==="refund_less_5"?"selected":""}>
+                    <input type="radio" name="timeout-refund-choice" checked={timeoutResolution==="refund_less_5"} onChange={()=>setTimeoutResolution("refund_less_5")}/>
+                    <span><b>Hoàn tiền sau khi giữ 5% phí giao dịch không thành công</b><small>Người mua nhận lại 95%; 5% được ghi nhận vào sổ phí của sàn.</small></span>
+                  </label>
+                </div>
+                <label className="admin-timeout-reason">Lý do xử lý của Admin · Bắt buộc
+                  <textarea rows="3" maxLength="1000" value={timeoutAdminReason} onChange={e=>setTimeoutAdminReason(e.target.value)} placeholder="Ghi căn cứ dựa trên chat, thời hạn 24 giờ và thông tin bàn giao (ít nhất 10 ký tự)..."/>
                 </label>
-                <label>Căn cứ xử lý
-                  <textarea rows="3" maxLength="1000" value={timeoutAdminReason} onChange={e=>setTimeoutAdminReason(e.target.value)} placeholder="Ghi căn cứ dựa trên tin nhắn, thời gian bàn giao và xác nhận..."/>
-                </label>
-                <button type="button" className="primary" onClick={()=>adminResolveOrderTimeout(selectedAdminOrder)}>Xác nhận kết luận · Áp dụng phí 4%</button>
+                <div className="admin-timeout-preview">
+                  <span>Giá trị đơn: <b>{money(selectedAdminOrder.escrow.gross_amount)}</b></span>
+                  <span>Người mua nhận: <b>{money(Math.round(Number(selectedAdminOrder.escrow.gross_amount||0) - (timeoutResolution==="refund_less_5" ? Math.round(Number(selectedAdminOrder.escrow.gross_amount||0)*0.05) : 0)))}</b></span>
+                  <span>Phí sàn giữ lại: <b>{money(timeoutResolution==="refund_less_5" ? Math.round(Number(selectedAdminOrder.escrow.gross_amount||0)*0.05) : 0)}</b></span>
+                </div>
+                <button type="button" className="primary admin-timeout-submit" disabled={escrowActionBusy||timeoutAdminReason.trim().length<10}
+                  onClick={()=>adminResolveOrderTimeout(selectedAdminOrder,timeoutResolution)}>
+                  {escrowActionBusy?"Đang xử lý...":"Xác nhận lựa chọn hoàn tiền"}
+                </button>
               </div>}
             </div>
             <div className="admin-product-detail-section">
@@ -3615,9 +3708,29 @@ function App() {
               </> : <p>Chưa có bản ghi giữ tiền cho đơn này.</p>}
               {selectedAdminOrder.created_at && <p><b>Ngày tạo:</b> {new Date(selectedAdminOrder.created_at).toLocaleString("vi-VN")}</p>}
             </div>
-            {selectedAdminOrder.escrow && <div className="admin-product-review-actions">
-              {selectedAdminOrder.escrow.status==="awaiting_admin_release" && <button type="button" className="primary" onClick={async()=>{await adminReleaseEscrow(selectedAdminOrder.escrow);setSelectedAdminOrder(null);}}>Ghi có vào ví người bán</button>}
-              {["held","awaiting_admin_release","disputed"].includes(selectedAdminOrder.escrow.status) && <button type="button" className="danger" onClick={async()=>{await adminRefundEscrow(selectedAdminOrder.escrow);setSelectedAdminOrder(null);}}>Hoàn tiền người mua</button>}
+            {selectedAdminOrder.escrow && <div className="admin-product-review-actions admin-escrow-decision-actions">
+              {selectedAdminOrder.escrow.status==="awaiting_admin_release" &&
+                selectedAdminOrder.escrow.buyer_confirmed && selectedAdminOrder.escrow.seller_confirmed && (
+                  <div className="admin-settlement-confirm">
+                    <div className="admin-settlement-confirm-title">HAI BÊN ĐÃ XÁC NHẬN BÀN GIAO</div>
+                    <p>Đơn đã đủ điều kiện quyết toán. Khi xác nhận, hệ thống tự động chuyển tiền thực nhận vào ví người bán và ghi nhận 5% phí sàn.</p>
+                    <div className="admin-settlement-breakdown">
+                      <span>Giá trị đơn <b>{money(selectedAdminOrder.escrow.gross_amount)}</b></span>
+                      <span>Phí sàn ({selectedAdminOrder.escrow.commission_percent}%) <b>{money(selectedAdminOrder.escrow.commission_amount)}</b></span>
+                      <span>Người bán nhận <b>{money(selectedAdminOrder.escrow.seller_amount)}</b></span>
+                    </div>
+                    <button type="button" className="admin-settlement-submit" disabled={escrowActionBusy}
+                      onClick={async()=>{const done=await adminReleaseEscrow(selectedAdminOrder.escrow);if(done)setSelectedAdminOrder(null);}}>
+                      <CheckCircle2 size={19}/>{escrowActionBusy?"Đang quyết toán...":"Xác nhận hoàn tất & chuyển tiền vào ví người bán"}
+                    </button>
+                  </div>
+                )}
+              {selectedAdminOrder.escrow.status==="held" && (
+                <button type="button" className="danger" onClick={async()=>{await adminRefundEscrow(selectedAdminOrder.escrow);setSelectedAdminOrder(null);}}>Hoàn tiền sớm cho người mua</button>
+              )}
+              {selectedAdminOrder.escrow.status==="disputed" && (
+                <small className="admin-timeout-footer-note">Đơn quá hạn chưa đủ hai xác nhận: chọn một trong hai phương án hoàn tiền ở khung xử lý phía trên.</small>
+              )}
             </div>}
           </section>
         </div>
