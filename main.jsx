@@ -15,10 +15,22 @@ const supabaseKey =
 
 const supabase =
   supabaseUrl && supabaseKey
-    ? createClient(supabaseUrl, supabaseKey)
+    ? createClient(supabaseUrl, supabaseKey, {
+        auth: {
+          flowType: "pkce",
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true
+        }
+      })
     : null;
 
-const CHOGAME_BUILD_ID = "CHOGAME_PRIVATE_ORDER_CHAT_MODERATION_V37_20261223";
+const GOOGLE_OAUTH_LOCK_KEY = "chogame_google_oauth_pending_until";
+const clearGoogleOAuthLock = () => {
+  try { window.localStorage.removeItem(GOOGLE_OAUTH_LOCK_KEY); } catch {}
+};
+
+const CHOGAME_BUILD_ID = "CHOGAME_OAUTH_RECOVERY_V38_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -50,6 +62,7 @@ function App() {
   const [authReady, setAuthReady] = useState(false);
   const [profileReady, setProfileReady] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const oauthStartingRef = useRef(false);
 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -533,6 +546,33 @@ function App() {
   }
 
   useEffect(() => {
+    // Supabase can redirect back with OAuth errors in the query string.
+    // Clean the URL and keep the SPA usable instead of leaving a black/error page.
+    const callbackUrl = new URL(window.location.href);
+    const oauthError = callbackUrl.searchParams.get("error");
+    const oauthErrorCode = callbackUrl.searchParams.get("error_code");
+    const oauthErrorDescription = callbackUrl.searchParams.get("error_description");
+    if (oauthError || oauthErrorCode || oauthErrorDescription) {
+      callbackUrl.searchParams.delete("error");
+      callbackUrl.searchParams.delete("error_code");
+      callbackUrl.searchParams.delete("error_description");
+      window.history.replaceState(
+        {},
+        document.title,
+        callbackUrl.pathname + callbackUrl.search + callbackUrl.hash
+      );
+      clearGoogleOAuthLock();
+      setBusy(false);
+      setAuthOpen(false);
+      setNotice(
+        oauthErrorCode === "bad_oauth_state"
+          ? "Phiên đăng nhập Google đã hết hạn hoặc bị mở ở nhiều tab. Hãy đăng nhập lại một lần và không bấm nút đăng nhập liên tục."
+          : "Đăng nhập Google chưa hoàn tất" + (oauthErrorDescription ? ": " + oauthErrorDescription.replace(/\+/g, " ") : ". Vui lòng thử lại.")
+      );
+    }
+  }, []);
+
+  useEffect(() => {
     if (!supabase) {
       setAuthReady(true);
       setProfileReady(true);
@@ -567,19 +607,28 @@ function App() {
       }
     };
 
-    initializeAuth();
-
     const {
       data: { subscription }
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       const currentUser = session?.user || null;
       setUser(currentUser);
+      setAuthReady(true);
+
+      // INITIAL_SESSION is loaded by initializeAuth below. Do not issue
+      // Supabase queries from inside this callback: Auth can deadlock.
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
 
       if (currentUser) {
+        clearGoogleOAuthLock();
         setProfileReady(false);
-        loadProfile(currentUser);
-        loadOrders(currentUser);
-        loadWallet(currentUser);
+        window.setTimeout(() => {
+          if (!alive) return;
+          Promise.all([
+            loadProfile(currentUser),
+            loadOrders(currentUser),
+            loadWallet(currentUser)
+          ]).catch(error => setNotice("Không tải được dữ liệu tài khoản: " + error.message));
+        }, 0);
       } else {
         setOrders([]);
         setWallet({ available_balance: 0, held_balance: 0, withdrawal_pending_balance: 0 });
@@ -596,9 +645,11 @@ function App() {
           role: "user"
         });
         setProfileReady(true);
+        clearGoogleOAuthLock();
       }
-      setAuthReady(true);
     });
+
+    initializeAuth();
 
     return () => {
       alive = false;
@@ -624,18 +675,36 @@ function App() {
       setNotice("CHỢGAME chưa kết nối Supabase. Kiểm tra cấu hình website.");
       return;
     }
+    if (oauthStartingRef.current) return;
 
-    setBusy(true);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: window.location.origin + (isAdminRoute ? "/admin" : "/"),
-        queryParams: { prompt: "select_account" }
+    const now = Date.now();
+    try {
+      const pendingUntil = Number(window.localStorage.getItem(GOOGLE_OAUTH_LOCK_KEY) || 0);
+      if (pendingUntil > now) {
+        setNotice("Đang có một phiên đăng nhập Google được mở. Hoàn tất hoặc đóng tab đăng nhập đó rồi thử lại.");
+        return;
       }
-    });
-    if (error) {
+      window.localStorage.setItem(GOOGLE_OAUTH_LOCK_KEY, String(now + 5 * 60 * 1000));
+    } catch {
+      // Private browsing may restrict localStorage; the in-memory guard still applies.
+    }
+
+    oauthStartingRef.current = true;
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: window.location.origin + (isAdminRoute ? "/admin" : "/"),
+          queryParams: { prompt: "select_account" }
+        }
+      });
+      if (error) throw error;
+    } catch (error) {
+      clearGoogleOAuthLock();
+      oauthStartingRef.current = false;
       setBusy(false);
-      setNotice("Không mở được đăng nhập Google: " + error.message + ". Kiểm tra Google Provider trong Supabase.");
+      setNotice("Không mở được đăng nhập Google: " + error.message + ". Vui lòng thử lại; nếu còn lỗi hãy kiểm tra cấu hình Google Provider và URL chuyển hướng Supabase.");
     }
   }
 
