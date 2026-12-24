@@ -32,7 +32,7 @@ const clearGoogleOAuthLock = () => {
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
-const CHOGAME_BUILD_ID = "CHOGAME_ADMIN_WORKSPACE_V45_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_SUPPORT_AUTO_CONFIRM_V46_20261224";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -1468,7 +1468,7 @@ function App() {
     if (error) { setNotice("Không gửi được kết quả xử lý: " + error.message); return; }
     setSupportResolutionSummary("");
     setSupportArchiveSelection(null);
-    setNotice("Đã gửi kết quả xử lý cho thành viên. Đang chờ thành viên xác nhận; chưa tạo mã lưu trữ cuối cùng.");
+    setNotice("Đã gửi kết quả xử lý. Thành viên có 24 giờ để xác nhận; nếu không phản hồi, hệ thống sẽ tự động xác nhận và lưu hồ sơ.");
     await loadSupportMessages(ticket.id);
     await loadNotifications();
   }
@@ -2774,12 +2774,15 @@ function App() {
                     {supportTicketId ? (() => {
                       const ticket = adminData.support_tickets.find(t=>t.id===supportTicketId);
                       const archive = supportArchiveSelection || (ticket?.status==="resolved" ? adminData.support_archives.find(row=>row.ticket_id===supportTicketId) : null);
+                      const resolutionDueAt = ticket?.status==="answered" && ticket?.updated_at
+                        ? new Date(new Date(ticket.updated_at).getTime() + 24 * 60 * 60 * 1000)
+                        : null;
                       return <>
-                        <div className="row-between"><div><div className="eyebrow">{archive?(archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":"HỒ SƠ ĐÃ XÁC NHẬN"):"KIỂM TRA PHẢN ÁNH"}</div><h3>{archive?.ticket_code || ticket?.ticket_code || "Phiếu CSKH"}</h3><p>{archive?.subject || ticket?.subject || ""}</p><small>{archive?.full_name || ticket?.full_name || "Thành viên"} · {archive?.email || ticket?.email || ""} · {archive?.phone || ticket?.phone || ""}</small></div></div>
+                        <div className="row-between"><div><div className="eyebrow">{archive?(archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":archive.outcome==="auto_confirmed"?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"):"KIỂM TRA PHẢN ÁNH"}</div><h3>{archive?.ticket_code || ticket?.ticket_code || "Phiếu CSKH"}</h3><p>{archive?.subject || ticket?.subject || ""}</p><small>{archive?.full_name || ticket?.full_name || "Thành viên"} · {archive?.email || ticket?.email || ""} · {archive?.phone || ticket?.phone || ""}</small></div></div>
                         <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")}><small>{message.sender_role==="admin"?"Quản trị viên":"Thành viên"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p>{message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh minh họa phản ánh"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh đính kèm"}</span></a>}{message.attachment_path && !message.attachment_url && <small>Không tải được ảnh đính kèm.</small>}</div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
-                        {archive ? <div className="support-resolved-archive"><div className="eyebrow">{archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{archive.resolution_code}</b><p>{archive.outcome==="rejected"?(archive.rejection_reason||archive.resolution_summary):archive.resolution_summary}</p><small>{archive.outcome==="rejected"?"Từ chối lúc: ":"Xác nhận lúc: "}{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small></div>
-                          : ticket?.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ ĐÃ XÁC NHẬN</div><b>{ticket.resolution_code}</b><p>{ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small></div>
-                          : ticket?.status==="answered"&&ticket?.resolution_summary ? <div className="support-confirm-box"><div className="eyebrow">ĐANG CHỜ THÀNH VIÊN XÁC NHẬN</div><p>{ticket.resolution_summary}</p><small>Chưa lưu mã CG-XULY. Thành viên sẽ nhận thông báo và tự xác nhận nếu vấn đề đã được giải quyết.</small></div>
+                        {archive ? <div className="support-resolved-archive"><div className="eyebrow">{archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":archive.outcome==="auto_confirmed"?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{archive.resolution_code}</b><p>{archive.outcome==="rejected"?(archive.rejection_reason||archive.resolution_summary):archive.resolution_summary}</p><small>{archive.outcome==="rejected"?"Từ chối lúc: ":archive.outcome==="auto_confirmed"?"Tự động xác nhận lúc: ":"Xác nhận lúc: "}{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small></div>
+                          : ticket?.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">{ticket.resolution_code?.startsWith("CG-XULY-AUTO-")?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{ticket.resolution_code}</b><p>{ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small></div>
+                          : ticket?.status==="answered"&&ticket?.resolution_summary ? <div className="support-confirm-box"><div className="eyebrow">ĐANG CHỜ THÀNH VIÊN XÁC NHẬN</div><p>{ticket.resolution_summary}</p><small>Thành viên có thể xác nhận ngay. Hạn tự động xác nhận: {resolutionDueAt?.toLocaleString("vi-VN") || "sau 24 giờ"}. Nếu không phản hồi trước thời hạn, CHỢGAME sẽ tự động xác nhận và lưu hồ sơ.</small></div>
                           : ticket?.status==="rejected" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ TỪ CHỐI</div><b>{ticket.resolution_code}</b><p>{ticket.rejection_reason || ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small></div>
                           : ticket?.status==="closed" ? <div className="callout">Phiếu đã đóng.</div>
                           : <>
@@ -2865,7 +2868,7 @@ function App() {
                         <div className="row-between"><div><div className="eyebrow">THEO DÕI PHẢN ÁNH</div><h3>Phiếu CSKH của tôi</h3></div><button type="button" onClick={loadMySupportTickets}><RefreshCw size={15}/> Tải lại</button></div>
                         {supportLoading && !supportTickets.length ? <div className="empty">Đang tải phiếu hỗ trợ...</div> : supportTickets.length ? supportTickets.map(ticket=><button type="button" key={ticket.id} className={"support-user-ticket "+(supportTicketId===ticket.id&&supportConversationOpen?"selected":"")} onClick={()=>{setSupportArchiveSelection(null);setSupportTicketId(ticket.id);setSupportConversationOpen(true);loadSupportMessages(ticket.id);}}>
                           <span className="support-user-ticket-main"><b>{ticket.ticket_code}</b><strong>{ticket.subject}</strong><small>{new Date(ticket.last_message_at || ticket.created_at).toLocaleString("vi-VN")}</small>{ticket.resolution_code&&<small className="support-resolution-code">Mã hồ sơ: {ticket.resolution_code}</small>}</span>
-                          <span className={"support-status "+ticket.status}>{ticket.status==="open"?"Đang xử lý":ticket.status==="answered"?"Chờ bạn xác nhận":ticket.status==="resolved"?"Đã xác nhận hoàn tất":ticket.status==="rejected"?"Bị từ chối":"Đã đóng"}</span>
+                          <span className={"support-status "+ticket.status}>{ticket.status==="open"?"Đang xử lý":ticket.status==="answered"?"Chờ bạn xác nhận · 24h":ticket.status==="resolved"?"Đã xác nhận hoàn tất":ticket.status==="rejected"?"Bị từ chối":"Đã đóng"}</span>
                           <ChevronRight size={17}/>
                         </button>) : <div className="empty">Bạn chưa gửi phản ánh nào.</div>}
                       </div>
@@ -2878,11 +2881,11 @@ function App() {
                             {supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="user"?"mine":"theirs")}><small>{message.sender_role==="user"?"Bạn":"Chăm sóc khách hàng"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p>{message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh đính kèm"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh đính kèm"}</span></a>}{message.attachment_path&&!message.attachment_url&&<small>Không tải được ảnh đính kèm.</small>}</div>)}
                             {!supportMessages.length&&<div className="empty">Chưa có tin nhắn trong phiếu này.</div>}
                           </div>
-                          {ticket.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">HỒ SƠ ĐÃ XÁC NHẬN HOÀN TẤT</div><b>{ticket.resolution_code}</b><p>{ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small><div className="callout">Hồ sơ đã lưu. Hãy giữ mã này để tra cứu khi cần.</div></div>
+                          {ticket.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">{ticket.resolution_code?.startsWith("CG-XULY-AUTO-")?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN HOÀN TẤT"}</div><b>{ticket.resolution_code}</b><p>{ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small><div className="callout">{ticket.resolution_code?.startsWith("CG-XULY-AUTO-")?"Hệ thống tự động xác nhận do bạn không phản hồi trong 24 giờ.":"Hồ sơ đã lưu. Hãy giữ mã này để tra cứu khi cần."}</div></div>
                             : ticket.status==="rejected" ? <div className="support-resolved-archive"><div className="eyebrow">LỊCH SỬ TỪ CHỐI</div><b>{ticket.resolution_code}</b><p>{ticket.rejection_reason || ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small><div className="callout">Phiếu đã được lưu vào lịch sử từ chối. Nếu cần hỗ trợ vấn đề khác, vui lòng tạo phiếu mới.</div></div>
                             : ticket.status==="closed" ? <div className="callout">Phiếu đã được đóng. Nếu cần hỗ trợ thêm, hãy gửi phản ánh mới.</div>
                             : <>
-                              {ticket.status==="answered"&&ticket.resolution_summary&&<div className="support-confirm-box"><div className="eyebrow">KẾT QUẢ ADMIN GỬI</div><p>{ticket.resolution_summary}</p><button type="button" className="primary" disabled={supportLoading} onClick={()=>confirmSupportResolution(ticket)}><CheckCheck size={16}/> Xác nhận đã xử lý xong</button><small>Chỉ bấm khi bạn đã kiểm tra và vấn đề thực sự được giải quyết. Sau khi xác nhận, hệ thống cấp mã hồ sơ CG-XULY riêng.</small></div>}
+                              {ticket.status==="answered"&&ticket.resolution_summary&&<div className="support-confirm-box"><div className="eyebrow">KẾT QUẢ ADMIN GỬI</div><p>{ticket.resolution_summary}</p><button type="button" className="primary" disabled={supportLoading} onClick={()=>confirmSupportResolution(ticket)}><CheckCheck size={16}/> Xác nhận đã xử lý xong</button><small>Bạn có thể xác nhận ngay khi vấn đề đã được giải quyết. Nếu không phản hồi trong 24 giờ kể từ lúc Admin gửi kết quả, CHỢGAME sẽ tự động xác nhận và lưu hồ sơ. Nếu chưa đồng ý kết quả, hãy gửi phản hồi trước hạn.</small></div>}
                               {supportReplyComposer("Nhập phản hồi hoặc bổ sung thông tin cho quản trị viên...", "Gửi tin nhắn")}
                             </>}
                         </div>;
