@@ -51,7 +51,7 @@ Chỉ publishable/anon key được đặt ở frontend; không đưa secret/ser
 npm install
 npm run build
 ```
-Build marker: `CHOGAME_GOOGLE_LOGIN_V13_20261222`.
+Build marker: `CHOGAME_CAPACITOR_NATIVE_V61_20261225`.
 
 ## Native Android / iOS app (Capacitor 8)
 
