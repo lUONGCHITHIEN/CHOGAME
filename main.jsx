@@ -902,9 +902,10 @@ function App() {
         return;
       }
       const auctionMap = new Map((data || []).map(row => [row.product_id, row]));
+      let updatedProducts = [];
       setProducts(current => {
         let changed = false;
-        const next = current.map(product => {
+        updatedProducts = current.map(product => {
           const auction = auctionMap.get(product.id) || null;
           const old = product.auction || null;
           if (old?.current_price === auction?.current_price && old?.bid_count === auction?.bid_count
@@ -913,7 +914,12 @@ function App() {
           changed = true;
           return {...product,auction};
         });
-        return changed ? next : current;
+        return changed ? updatedProducts : current;
+      });
+      setSelectedPurchaseProduct(current => {
+        if (!current) return current;
+        const refreshed = updatedProducts.find(product => product.id === current.id);
+        return refreshed || current;
       });
     };
     refreshAuctions();
@@ -3708,7 +3714,7 @@ function App() {
               <div className="eyebrow">CHÍNH SÁCH GIAO DỊCH CHỢGAME · ĐỌC TRƯỚC KHI THANH TOÁN</div>
               <ul>
                 {selectedPurchaseProduct.listing_type==="auction"
-                  ? <li>Mỗi lượt trả giá hợp lệ sẽ tạm giữ số tiền đang dẫn đầu trong ví. Nếu có người trả cao hơn, khoản giữ được hoàn lại vào số dư khả dụng. Khi đồng hồ hết giờ, người dẫn đầu thắng và hệ thống tự tạo đơn hàng.</li>
+                  ? <li>Đặt giá sẽ tạm giữ số tiền đang dẫn đầu trong ví; nếu bị trả cao hơn, tiền được hoàn lại. Khi hết giờ, người dẫn đầu thắng. Sau bàn giao thành công, sàn khấu trừ phí 5% từ khoản người bán nhận.</li>
                   : <li>Tiền được trừ từ ví khả dụng và giữ trong hệ thống; chưa chuyển ngay cho người bán.</li>}
                 <li>Thông tin số điện thoại, Zalo và Gmail của hai bên được ẩn. Trao đổi và bàn giao chỉ thực hiện trong Chat riêng của đơn hàng.</li>
                 <li>Thời hạn xử lý là 24 giờ kể từ lúc thanh toán. Hết hạn, đơn được chuyển Admin xem hội thoại và xác định bên không thực hiện nghĩa vụ.</li>
@@ -3741,6 +3747,7 @@ function App() {
                         <strong>{money(currentPrice)}</strong>
                         <span>{auction.bid_count || 0} lượt trả giá · Bước giá tối thiểu {money(auction.min_increment || selectedPurchaseProduct.auction_min_increment)}</span>
                       </div>
+                      <div className="auction-fee-note">Phí sàn 5% được khấu trừ từ tiền người bán nhận khi đơn hoàn tất. Người thắng thanh toán đúng mức giá trúng.</div>
                       <div className="auction-bid-timer">
                         {auction.auction_status === "waiting_first_bid"
                           ? "ĐỒNG HỒ CHƯA CHẠY · CHỜ LƯỢT ĐẤU GIÁ ĐẦU TIÊN"
