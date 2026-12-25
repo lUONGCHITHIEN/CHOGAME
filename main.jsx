@@ -1,6 +1,9 @@
 import React, { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
+import { Capacitor } from "@capacitor/core";
+import { App as NativeApp } from "@capacitor/app";
+import { Browser } from "@capacitor/browser";
 import {
   Home, PlusCircle, ClipboardList, UserRound, Search,
   ShieldCheck, Menu, X, Upload, LogIn, LogOut, Bell, MessageCircle, Send, CheckCheck, Headphones, Paperclip, Image as ImageIcon,
@@ -27,13 +30,14 @@ const supabase =
     : null;
 
 const GOOGLE_OAUTH_LOCK_KEY = "chogame_google_oauth_pending_until";
+const NATIVE_AUTH_REDIRECT_URL = "vn.chogame.app://auth/callback";
 const clearGoogleOAuthLock = () => {
   try { window.localStorage.removeItem(GOOGLE_OAUTH_LOCK_KEY); } catch {}
 };
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
 const MIN_LISTING_PRICE = 50000;
-const CHOGAME_BUILD_ID = "CHOGAME_MIN_LISTING_PRICE_50000_V60_20261224";
+const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V61_20261225";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -66,6 +70,7 @@ function App() {
   const [profileReady, setProfileReady] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const oauthStartingRef = useRef(false);
+  const nativeOAuthHandledRef = useRef(new Set());
 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -677,6 +682,85 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!supabase || !Capacitor.isNativePlatform()) return;
+
+    let cancelled = false;
+    let appUrlListener;
+
+    const handleNativeAuthCallback = async callbackUrl => {
+      if (!callbackUrl || !callbackUrl.startsWith(NATIVE_AUTH_REDIRECT_URL)) return;
+      if (nativeOAuthHandledRef.current.has(callbackUrl)) return;
+      nativeOAuthHandledRef.current.add(callbackUrl);
+
+      try {
+        await Browser.close().catch(() => {});
+        const parsedUrl = new URL(callbackUrl);
+        const authError = parsedUrl.searchParams.get("error_description")
+          || parsedUrl.searchParams.get("error");
+        if (authError) throw new Error(authError.replace(/\\+/g, " "));
+
+        const code = parsedUrl.searchParams.get("code");
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) throw error;
+        } else {
+          const hashParams = new URLSearchParams(parsedUrl.hash.replace(/^#/, ""));
+          const accessToken = hashParams.get("access_token");
+          const refreshToken = hashParams.get("refresh_token");
+          if (!accessToken || !refreshToken) {
+            throw new Error("Không nhận được mã đăng nhập từ Google. Hãy thử đăng nhập lại.");
+          }
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken
+          });
+          if (error) throw error;
+        }
+
+        if (cancelled) return;
+        clearGoogleOAuthLock();
+        oauthStartingRef.current = false;
+        setBusy(false);
+        setAuthOpen(false);
+        setNotice("Đăng nhập Google thành công.");
+      } catch (error) {
+        nativeOAuthHandledRef.current.delete(callbackUrl);
+        if (cancelled) return;
+        clearGoogleOAuthLock();
+        oauthStartingRef.current = false;
+        setBusy(false);
+        setNotice("Không hoàn tất được đăng nhập trên ứng dụng: " + (error?.message || "Vui lòng thử lại."));
+      }
+    };
+
+    const registerNativeDeepLink = async () => {
+      try {
+        const listener = await NativeApp.addListener("appUrlOpen", ({ url }) => {
+          void handleNativeAuthCallback(url);
+        });
+        if (cancelled) {
+          await listener.remove();
+        } else {
+          appUrlListener = listener;
+        }
+
+        const launch = await NativeApp.getLaunchUrl();
+        if (launch?.url) await handleNativeAuthCallback(launch.url);
+      } catch (error) {
+        if (!cancelled) {
+          setNotice("Không khởi tạo được liên kết đăng nhập trên ứng dụng: " + (error?.message || "Lỗi không xác định."));
+        }
+      }
+    };
+
+    void registerNativeDeepLink();
+    return () => {
+      cancelled = true;
+      void appUrlListener?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!supabase) {
       setAuthReady(true);
       setProfileReady(true);
@@ -796,14 +880,22 @@ function App() {
     oauthStartingRef.current = true;
     setBusy(true);
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
+      const isNativeApp = Capacitor.isNativePlatform();
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: window.location.origin + (isAdminRoute ? "/admin" : "/"),
+          redirectTo: isNativeApp
+            ? NATIVE_AUTH_REDIRECT_URL
+            : window.location.origin + (isAdminRoute ? "/admin" : "/"),
+          skipBrowserRedirect: isNativeApp,
           queryParams: { prompt: "select_account" }
         }
       });
       if (error) throw error;
+      if (isNativeApp) {
+        if (!data?.url) throw new Error("Supabase không trả về đường dẫn đăng nhập Google.");
+        await Browser.open({ url: data.url });
+      }
     } catch (error) {
       clearGoogleOAuthLock();
       oauthStartingRef.current = false;
