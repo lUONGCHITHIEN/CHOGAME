@@ -3041,7 +3041,7 @@ function App() {
                    <p><b>Số tài khoản:</b> {selectedMember.bank_account || "Chưa cập nhật"}</p>
                    <p><b>Chủ tài khoản:</b> {selectedMember.bank_holder || "Chưa cập nhật"}</p>
                    <p><b>Quyền:</b> {selectedMember.role === "pending" ? "Chưa kích hoạt" : (selectedMember.role || "user")}</p>
-                   <p><b>Xác nhận Gmail:</b> {selectedMember.email_confirmed_at ? "Đã xác nhận" : "Chưa xác nhận"}</p>
+                   <p><b>Xác thực tài khoản Google:</b> {selectedMember.email_confirmed_at ? "Đã xác nhận" : "Chưa xác nhận"}</p>
                    <p><b>Ngày đăng ký:</b> {selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleString("vi-VN") : "Không rõ"}</p>
                    <small className="muted">Mã thành viên: {selectedMember.user_id}</small>
                  </div>}
