@@ -902,10 +902,9 @@ function App() {
         return;
       }
       const auctionMap = new Map((data || []).map(row => [row.product_id, row]));
-      let updatedProducts = [];
       setProducts(current => {
         let changed = false;
-        updatedProducts = current.map(product => {
+        const next = current.map(product => {
           const auction = auctionMap.get(product.id) || null;
           const old = product.auction || null;
           if (old?.current_price === auction?.current_price && old?.bid_count === auction?.bid_count
@@ -914,12 +913,12 @@ function App() {
           changed = true;
           return {...product,auction};
         });
-        return changed ? updatedProducts : current;
+        return changed ? next : current;
       });
       setSelectedPurchaseProduct(current => {
         if (!current) return current;
-        const refreshed = updatedProducts.find(product => product.id === current.id);
-        return refreshed || current;
+        const auction = auctionMap.get(current.id);
+        return auction ? {...current,auction} : current;
       });
     };
     refreshAuctions();
