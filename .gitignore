@@ -1,0 +1,29 @@
+# Node / Vite
+node_modules/
+dist/
+.vite/
+*.log
+
+# Capacitor / Android build outputs (keep android/ project sources)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
+google-services.json
+
+# iOS build outputs (keep ios/ project sources)
+ios/Pods/
+ios/build/
+ios/DerivedData/
+*.xcuserstate
+xcuserdata/
+*.mobileprovision
+*.p12
+*.p8
+GoogleService-Info.plist
+
+# Local secrets
+.env*
+!.env.example
