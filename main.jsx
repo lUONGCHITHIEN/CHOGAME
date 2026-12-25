@@ -697,7 +697,7 @@ function App() {
         const parsedUrl = new URL(callbackUrl);
         const authError = parsedUrl.searchParams.get("error_description")
           || parsedUrl.searchParams.get("error");
-        if (authError) throw new Error(authError.replace(/\\+/g, " "));
+        if (authError) throw new Error(authError.replace(/\+/g, " "));
 
         const code = parsedUrl.searchParams.get("code");
         if (code) {
