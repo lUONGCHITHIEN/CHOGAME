@@ -3652,7 +3652,7 @@ function App() {
         <div className="modal-back admin-product-modal-back" role="presentation">
           <section className="modal admin-product-modal purchase-detail-modal" role="dialog" aria-modal="true" aria-labelledby="purchase-detail-title">
             <button type="button" className="modal-x" onClick={()=>{setSelectedPurchaseProduct(null);setPurchasePolicyAgreed(false);}} aria-label="Đóng chi tiết sản phẩm"><X/></button>
-            <div className="eyebrow">THÔNG TIN SẢN PHẨM · THANH TOÁN CHỢGAME</div>
+            <div className="eyebrow">{selectedPurchaseProduct.listing_type==="auction"?"THÔNG TIN PHIÊN ĐẤU GIÁ · CHỢGAME":"THÔNG TIN SẢN PHẨM · THANH TOÁN CHỢGAME"}</div>
             <h2 id="purchase-detail-title">{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</h2>
             {(() => {
               const gallery = (Array.isArray(selectedPurchaseProduct.image_urls) ? selectedPurchaseProduct.image_urls : [])
@@ -3687,7 +3687,9 @@ function App() {
                   <div className="purchase-detail-info">
                     <div className="product-code">{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</div>
                     <h3>{selectedPurchaseProduct.game_name || "Tài khoản game"}</h3>
-                    <div className="purchase-price">{money(selectedPurchaseProduct.price)}</div>
+                    <div className="purchase-price">{selectedPurchaseProduct.listing_type==="auction"
+                      ? money(selectedPurchaseProduct.auction?.current_price || selectedPurchaseProduct.auction?.starting_price || selectedPurchaseProduct.price)
+                      : money(selectedPurchaseProduct.price)}</div>
                     <p className="purchase-description">{selectedPurchaseProduct.description || "Người bán chưa nhập mô tả chi tiết."}</p>
                     <div className="purchase-meta">
                       <div><small>MÃ SẢN PHẨM</small><b>{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</b></div>
@@ -3705,7 +3707,9 @@ function App() {
             <div className="purchase-policy-box">
               <div className="eyebrow">CHÍNH SÁCH GIAO DỊCH CHỢGAME · ĐỌC TRƯỚC KHI THANH TOÁN</div>
               <ul>
-                <li>Tiền được trừ từ ví khả dụng và giữ trong hệ thống; chưa chuyển ngay cho người bán.</li>
+                {selectedPurchaseProduct.listing_type==="auction"
+                  ? <li>Mỗi lượt trả giá hợp lệ sẽ tạm giữ số tiền đang dẫn đầu trong ví. Nếu có người trả cao hơn, khoản giữ được hoàn lại vào số dư khả dụng. Khi đồng hồ hết giờ, người dẫn đầu thắng và hệ thống tự tạo đơn hàng.</li>
+                  : <li>Tiền được trừ từ ví khả dụng và giữ trong hệ thống; chưa chuyển ngay cho người bán.</li>}
                 <li>Thông tin số điện thoại, Zalo và Gmail của hai bên được ẩn. Trao đổi và bàn giao chỉ thực hiện trong Chat riêng của đơn hàng.</li>
                 <li>Thời hạn xử lý là 24 giờ kể từ lúc thanh toán. Hết hạn, đơn được chuyển Admin xem hội thoại và xác định bên không thực hiện nghĩa vụ.</li>
                 <li>Nếu hết 24 giờ mà chưa đủ xác nhận của hai bên, đơn được chuyển Admin kiểm tra. Admin chọn hoàn 100% cho người mua hoặc hoàn 95% và giữ 5% phí giao dịch không thành công; phải ghi rõ căn cứ xử lý.</li>
@@ -3718,28 +3722,82 @@ function App() {
                 <span>Tôi đã đọc và đồng ý chính sách giao dịch, bàn giao và xác nhận của CHỢGAME.</span>
               </label>
             </div>
-            {!user ? (
-              <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để thanh toán</button>
+            {selectedPurchaseProduct.listing_type === "auction" ? (
+              !user ? (
+                <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để đấu giá</button>
+              ) : (
+                <div className="auction-bid-panel">
+                  {(() => {
+                    const auction = selectedPurchaseProduct.auction || {};
+                    const currentPrice = Number(auction.current_price || auction.starting_price || selectedPurchaseProduct.price || 0);
+                    const minimumBid = auction.bid_count
+                      ? currentPrice + Number(auction.min_increment || selectedPurchaseProduct.auction_min_increment || 0)
+                      : Number(auction.starting_price || selectedPurchaseProduct.price || 0);
+                    const bidAmount = Number(auctionBidAmount);
+                    const timeLeft = auction.ends_at ? new Date(auction.ends_at).getTime()-auctionClockNow : null;
+                    return <>
+                      <div className="auction-bid-current">
+                        <small>{auction.bid_count ? "GIÁ CAO NHẤT HIỆN TẠI" : "GIÁ KHỞI ĐIỂM"}</small>
+                        <strong>{money(currentPrice)}</strong>
+                        <span>{auction.bid_count || 0} lượt trả giá · Bước giá tối thiểu {money(auction.min_increment || selectedPurchaseProduct.auction_min_increment)}</span>
+                      </div>
+                      <div className="auction-bid-timer">
+                        {auction.auction_status === "waiting_first_bid"
+                          ? "ĐỒNG HỒ CHƯA CHẠY · CHỜ LƯỢT ĐẤU GIÁ ĐẦU TIÊN"
+                          : timeLeft > 0
+                            ? "THỜI GIAN CÒN LẠI · " + formatAuctionCountdown(timeLeft)
+                            : "ĐÃ HẾT GIỜ · ĐANG CHỐT PHIÊN"}
+                      </div>
+                      <label className="auction-bid-input">
+                        Mức giá muốn đấu (VNĐ)
+                        <input type="number" min={minimumBid} step="1" value={auctionBidAmount} onChange={e=>setAuctionBidAmount(e.target.value)}/>
+                        <small>Giá thấp nhất có thể đặt lúc này: {money(minimumBid)}.</small>
+                      </label>
+                      {selectedPurchaseProduct.seller_id === user.id
+                        ? <div className="callout">Đây là tin của bạn. Bạn không thể tự đấu giá sản phẩm của mình.</div>
+                        : wallet.available_balance < bidAmount
+                          ? <div className="callout">Số dư khả dụng chưa đủ để tạm giữ {money(bidAmount)}. Bạn còn thiếu {money(Math.max(0,bidAmount-Number(wallet.available_balance||0)))}.</div>
+                          : <div className="callout">Khi đặt giá thành công, {money(bidAmount)} sẽ được tạm giữ trong ví. Nếu bị trả giá cao hơn, tiền sẽ tự hoàn lại số dư khả dụng.</div>}
+                      <button type="button" className="primary full"
+                        disabled={auctionBidBusy || !purchasePolicyAgreed || !Number.isSafeInteger(bidAmount) || bidAmount<minimumBid || wallet.available_balance<bidAmount || selectedPurchaseProduct.seller_id===user.id || auction.auction_status==="ended" || (auction.auction_status==="active" && timeLeft<=0)}
+                        onClick={()=>placeAuctionBid(selectedPurchaseProduct)}>
+                        {auctionBidBusy ? "Đang ghi nhận giá..." : !purchasePolicyAgreed ? "Đọc và đồng ý chính sách để đấu" : "Đặt giá " + money(bidAmount)}
+                      </button>
+                      {wallet.available_balance < bidAmount && <button type="button" className="wallet-topup-cta" onClick={async()=>{setSelectedPurchaseProduct(null);setTab("account");setAccountSection("wallet");await loadWallet(user);}}>
+                        <Wallet size={17}/> Nạp tiền vào ví để đấu giá
+                      </button>}
+                      <div className="auction-bid-history">
+                        <b>LỊCH SỬ TRẢ GIÁ GẦN NHẤT</b>
+                        {auctionBidHistoryLoading ? <small>Đang tải lịch sử...</small>
+                          : auctionBidHistory.length
+                            ? auctionBidHistory.map((bid,index)=><div key={bid.created_at+"-"+index}><span>{money(bid.amount)}</span><small>{new Date(bid.created_at).toLocaleString("vi-VN")}</small></div>)
+                            : <small>Chưa có lượt trả giá nào.</small>}
+                      </div>
+                    </>;
+                  })()}
+                </div>
+              )
             ) : (
-              <>
-                {selectedPurchaseProduct.seller_id === user.id
-                  ? <div className="callout">Đây là sản phẩm của chính Gmail đang đăng nhập. Bạn không thể tự mua tin của mình; hãy đổi sang tài khoản mua hàng khác.</div>
-                  : Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)
-                    ? <div className="callout">Số dư ví chưa đủ. Bạn cần nạp thêm {money(Number(selectedPurchaseProduct.price || 0) - Number(wallet.available_balance || 0))}. Mở Ví & nạp/rút để tạo phiếu QR; Admin sẽ kiểm tra tiền thực nhận rồi cộng ví thủ công.</div>
-                    : <div className="callout">Thanh toán bằng số dư ví CHỢGAME. Tiền sẽ được giữ cho đến khi bàn giao hoàn tất.</div>}
-                <button
-                  type="button"
-                  className="primary full"
-                  disabled={busy || !purchasePolicyAgreed || selectedPurchaseProduct.seller_id === user.id || Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)}
-                  onClick={()=>createOrder(selectedPurchaseProduct)}
-                >
-                  {busy ? "Đang thanh toán..." : !purchasePolicyAgreed ? "Đọc và đồng ý chính sách để thanh toán" : "Thanh toán bằng ví · " + money(selectedPurchaseProduct.price)}
-                </button>
-                {Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0) &&
-                  <button type="button" className="wallet-topup-cta" onClick={async()=>{setSelectedPurchaseProduct(null);setTab("account");setAccountSection("wallet");await loadWallet(user);}}>
-                    <Wallet size={17}/> Nạp tiền vào ví để mua
-                  </button>}
-              </>
+              !user ? (
+                <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để thanh toán</button>
+              ) : (
+                <>
+                  {selectedPurchaseProduct.seller_id === user.id
+                    ? <div className="callout">Đây là sản phẩm của chính Gmail đang đăng nhập. Bạn không thể tự mua tin của mình; hãy đổi sang tài khoản mua hàng khác.</div>
+                    : Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)
+                      ? <div className="callout">Số dư ví chưa đủ. Bạn cần nạp thêm {money(Number(selectedPurchaseProduct.price || 0) - Number(wallet.available_balance || 0))}. Mở Ví & nạp/rút để tạo phiếu QR; Admin sẽ kiểm tra tiền thực nhận rồi cộng ví thủ công.</div>
+                      : <div className="callout">Thanh toán bằng số dư ví CHỢGAME. Tiền sẽ được giữ cho đến khi bàn giao hoàn tất.</div>}
+                  <button type="button" className="primary full"
+                    disabled={busy || !purchasePolicyAgreed || selectedPurchaseProduct.seller_id===user.id || Number(wallet.available_balance||0)<Number(selectedPurchaseProduct.price||0)}
+                    onClick={()=>createOrder(selectedPurchaseProduct)}>
+                    {busy ? "Đang thanh toán..." : !purchasePolicyAgreed ? "Đọc và đồng ý chính sách để thanh toán" : "Thanh toán bằng ví · " + money(selectedPurchaseProduct.price)}
+                  </button>
+                  {Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0) &&
+                    <button type="button" className="wallet-topup-cta" onClick={async()=>{setSelectedPurchaseProduct(null);setTab("account");setAccountSection("wallet");await loadWallet(user);}}>
+                      <Wallet size={17}/> Nạp tiền vào ví để mua
+                    </button>}
+                </>
+              )
             )}
           </section>
         </div>
