@@ -1875,7 +1875,7 @@ function App() {
   }
 
   async function adminApproveWithdrawal(row) {
-    if (!window.confirm("Duyệt yêu cầu rút " + money(row.amount) + " của " + (row.full_name || row.email || "thành viên") + "? Số tiền vẫn được giữ trong ví chờ rút. Bạn cần chuyển khoản ngân hàng thực tế rồi mới xác nhận đã chuyển.")) return;
+    if (!window.confirm("Duyệt yêu cầu rút " + money(row.amount) + " của " + (row.full_name || "thành viên") + "? Số tiền vẫn được giữ trong ví chờ rút. Bạn cần chuyển khoản ngân hàng thực tế rồi mới xác nhận đã chuyển.")) return;
     const { error } = await supabase.rpc("chogame_admin_approve_withdrawal", { p_withdrawal_id: row.id });
     if (error) { setNotice(error.message); return; }
     setNotice("Đã duyệt yêu cầu rút. Hãy chuyển khoản thực tế rồi xác nhận đã chuyển tiền."); await loadAdminData();
@@ -2099,7 +2099,7 @@ function App() {
       setAdminData(current => ({ ...current, withdrawal_requests: rows }));
       if (newRequests.length) {
         const row = newRequests[0];
-        setNotice("Yêu cầu rút mới: " + (row.request_code || row.id) + " · " + money(row.amount) + " · " + (row.full_name || row.email || "Thành viên"));
+        setNotice("Yêu cầu rút mới: " + (row.request_code || row.id) + " · " + money(row.amount) + " · " + (row.full_name || "Thành viên"));
       }
     };
     refreshWithdrawals();
@@ -2125,7 +2125,7 @@ function App() {
       setAdminData(current => ({ ...current, deposit_requests: rows }));
       if (newReports.length) {
         const row = newReports[0];
-        setNotice("Thành viên vừa báo đã chuyển khoản: " + (row.request_code || row.id) + " · " + money(row.amount) + " · " + (row.full_name || row.email || "Thành viên"));
+        setNotice("Thành viên vừa báo đã chuyển khoản: " + (row.request_code || row.id) + " · " + money(row.amount) + " · " + (row.full_name || "Thành viên"));
       }
     };
     refreshDeposits();
@@ -2144,12 +2144,12 @@ function App() {
     const q = adminSearch.trim().toLocaleLowerCase("vi");
     if (!q) return [];
     const groups = [
-      { section: "profiles", label: "Thành viên", rows: adminData.profiles, fields: ["full_name","email","phone","zalo_phone","user_id"] },
+      { section: "profiles", label: "Thành viên", rows: adminData.profiles, fields: ["full_name","phone","zalo_phone","user_id"] },
       { section: "products", label: "Sản phẩm", rows: adminData.products, fields: ["product_code","game_name","description","status","seller_id"] },
-      { section: "orders", label: "Đơn hàng", rows: adminData.orders, fields: ["order_code","game_name","buyer_name","buyer_email","seller_name","seller_email","status","transfer_content"] },
-      { section: "deposits", label: "Phiếu nạp", rows: adminData.deposit_requests, fields: ["request_code","transfer_content","full_name","email","phone","status"] },
-      { section: "withdrawals", label: "Phiếu rút", rows: adminData.withdrawal_requests, fields: ["request_code","full_name","email","phone","bank_name","bank_account","bank_holder","status"] },
-      { section: "support", label: "CSKH", rows: [...adminData.support_tickets,...adminData.support_archives], fields: ["ticket_code","resolution_code","resolution_summary","subject","email","full_name","phone","last_message","status"] },
+      { section: "orders", label: "Đơn hàng", rows: adminData.orders, fields: ["order_code","game_name","buyer_name","seller_name","status","transfer_content"] },
+      { section: "deposits", label: "Phiếu nạp", rows: adminData.deposit_requests, fields: ["request_code","transfer_content","full_name","phone","status"] },
+      { section: "withdrawals", label: "Phiếu rút", rows: adminData.withdrawal_requests, fields: ["request_code","full_name","phone","bank_name","bank_account","bank_holder","status"] },
+      { section: "support", label: "CSKH", rows: [...adminData.support_tickets,...adminData.support_archives], fields: ["ticket_code","resolution_code","resolution_summary","subject","full_name","phone","last_message","status"] },
       { section: "transactions", label: "Giao dịch", rows: adminData.transactions, fields: ["payment_method","status","admin_note","order_id"] },
       { section: "wallet_ledger", label: "Sổ ví", rows: adminData.wallet_ledger, fields: ["entry_type","description","user_id","reference_id"] }
     ];
@@ -2160,7 +2160,7 @@ function App() {
         label: group.label,
         id: row.ticket_id || row.id || row.user_id || row.order_id || row.reference_id,
         title: row.resolution_code || row.ticket_code || row.request_code || row.product_code || row.order_code || row.full_name || row.game_name || row.entry_type || row.payment_method || group.label,
-        detail: [row.full_name,row.email,row.phone,row.game_name,row.subject,row.description,row.resolution_summary,row.status]
+        detail: [row.full_name,row.phone,row.game_name,row.subject,row.description,row.resolution_summary,row.status]
           .filter(Boolean).join(" · "),
         row
       }))
@@ -2316,7 +2316,7 @@ function App() {
     }
   }
 
-  const memberAvatarText = (profile.full_name || user?.user_metadata?.full_name || user?.email || "CH")
+  const memberAvatarText = (profile.full_name || user?.user_metadata?.full_name || "CH")
     .trim().charAt(0).toUpperCase();
   const unreadMemberNotifications = notifications.filter(item => !item.read_at).length;
 
@@ -2380,20 +2380,20 @@ function App() {
             <>
               <button
                 className="user-pill"
-                title={user.email}
+                title="Tài khoản của tôi"
                 onClick={() => { if (!isAdminRoute) setTab("account"); }}
               >
-                {user.email}
+                {user.user_metadata?.full_name || "Tài khoản của tôi"}
               </button>
               <button
                 type="button"
                 className="switch-google-account"
-                title="Đổi sang Gmail khác"
-                aria-label="Đổi Gmail đăng nhập"
+                title="Đổi tài khoản Google"
+                aria-label="Đổi tài khoản Google đăng nhập"
                 disabled={busy}
                 onClick={signInWithGoogle}
               >
-                <RefreshCw size={15}/><span>Đổi Gmail</span>
+                <RefreshCw size={15}/><span>Đổi tài khoản Google</span>
               </button>
             </>
           ) : (
@@ -3034,7 +3034,6 @@ function App() {
               ) : adminSection==="profiles" ? <>
                  {selectedMember && <div className="wallet-panel admin-member-detail">
                    <div className="row-between"><h3>Chi tiết thành viên</h3><button onClick={()=>setSelectedMember(null)}>Đóng</button></div>
-                   <p><b>Gmail:</b> {selectedMember.email || "Chưa có email"}</p>
                    <p><b>Họ tên:</b> {selectedMember.full_name || "Chưa cập nhật"}</p>
                    <p><b>Số điện thoại:</b> {selectedMember.phone || "Chưa cập nhật"}</p>
                    <p><b>Zalo:</b> {selectedMember.zalo_phone || "Chưa cập nhật"}</p>
@@ -3042,12 +3041,12 @@ function App() {
                    <p><b>Số tài khoản:</b> {selectedMember.bank_account || "Chưa cập nhật"}</p>
                    <p><b>Chủ tài khoản:</b> {selectedMember.bank_holder || "Chưa cập nhật"}</p>
                    <p><b>Quyền:</b> {selectedMember.role === "pending" ? "Chưa kích hoạt" : (selectedMember.role || "user")}</p>
-                   <p><b>Xác nhận Gmail:</b> {selectedMember.email_confirmed_at ? "Đã xác nhận" : "Chưa xác nhận"}</p>
+                   <p><b>Xác thực tài khoản Google:</b> {selectedMember.email_confirmed_at ? "Đã xác nhận" : "Chưa xác nhận"}</p>
                    <p><b>Ngày đăng ký:</b> {selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleString("vi-VN") : "Không rõ"}</p>
                    <small className="muted">Mã thành viên: {selectedMember.user_id}</small>
                  </div>}
                  {adminErrors.profiles ? <div className="empty">Không tải được danh sách thành viên: {adminErrors.profiles}</div>
-                   : adminData.profiles.filter(row=>row.role!=="admin").length ? <div className="admin-list">{adminData.profiles.filter(row=>row.role!=="admin").map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>setSelectedMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.email||"Không có email"} · {row.phone||"Chưa có SĐT"}</p><small>{row.email_confirmed_at ? "Đã xác nhận Gmail" : "Chờ xác nhận Gmail"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}><button type="button" onClick={()=>setSelectedMember(row)}>Xem hồ sơ</button>{row.user_id===user?.id ? <span className="muted">Tài khoản Admin hiện tại</span> : !row.email_confirmed_at ? <span className="muted">Chờ xác nhận email</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
+                   : adminData.profiles.filter(row=>row.role!=="admin").length ? <div className="admin-list">{adminData.profiles.filter(row=>row.role!=="admin").map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>setSelectedMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.phone||"Chưa có SĐT"}</p><small>{row.email_confirmed_at ? "Đã xác thực tài khoản Google" : "Chưa xác thực tài khoản Google"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}><button type="button" onClick={()=>setSelectedMember(row)}>Xem hồ sơ</button>{row.user_id===user?.id ? <span className="muted">Tài khoản Admin hiện tại</span> : !row.email_confirmed_at ? <span className="muted">Chờ xác thực tài khoản Google</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
                    : <div className="empty">Chưa có thành viên nào.</div>}
                </>
               : adminSection==="products" ? (adminErrors.products || adminErrors.completed_products) ? <div className="empty">Không tải được kho sản phẩm: {adminErrors.products || adminErrors.completed_products}</div> : <>
@@ -3060,7 +3059,7 @@ function App() {
                       <b>{row.product_code||row.product_id} · {row.game_name||"Sản phẩm"}</b>
                       <p>{money(row.price ?? row.order_amount)} · <span className="support-status answered">ĐÃ HOÀN TẤT</span></p>
                       <small>Mã đơn: {row.order_code||row.order_id} · Hoàn tất: {row.completed_at?new Date(row.completed_at).toLocaleString("vi-VN"):""}</small>
-                      <small>Người mua: {row.buyer_name||row.buyer_email||"Chưa cập nhật"} · Người bán: {row.seller_name||row.seller_email||"Chưa cập nhật"}</small>
+                      <small>Người mua: {row.buyer_name||"Chưa cập nhật"} · Người bán: {row.seller_name||"Chưa cập nhật"}</small>
                       <small>{imageList.length} ảnh đã lưu trong hồ sơ giao dịch</small>
                     </div>
                     <div className="admin-actions"><button type="button" className="primary" onClick={()=>openCompletedProduct(row)}><Eye size={15}/> Xem hồ sơ hoàn tất</button></div>
@@ -3072,7 +3071,7 @@ function App() {
                     <div className="admin-product-summary">
                       <b>{row.product_code||row.id} · {row.game_name||"Chưa có tên game"}</b>
                       <p>{money(row.price)} · <span className={"support-status "+(row.status==="pending"?"open":row.status==="approved"?"answered":"closed")}>{row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="sold"?"ĐANG GIAO DỊCH":row.status==="removed"?"ĐÃ XÓA":row.status==="hidden"?"ĐÃ ẨN":row.status}</span></p>
-                      <small>Người đăng: {seller?.full_name||"Chưa cập nhật"} · {seller?.email||row.seller_id}</small>
+                      <small>Người đăng: {seller?.full_name||"Chưa cập nhật"}</small>
                       <small>{imageList.length} ảnh · Đăng lúc {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):"Không rõ"}</small>
                       <p className="admin-product-description">{row.description||"Chưa có mô tả"}</p>
                     </div>
@@ -3097,8 +3096,8 @@ function App() {
                       <h4>{order.game_name||"Sản phẩm"}</h4>
                       <p>{money(order.amount)} · <span className={"support-status "+(escrow?.status==="held"?"open":escrow?.status==="released"?"resolved":escrow?.status==="refunded"?"closed":"answered")}>{escrow?.status||order.status}</span></p>
                       <small>Mã sản phẩm: {product?.product_code||"Chưa có mã"}</small>
-                      <small>Người mua: {order.buyer_name||"Chưa cập nhật"} · {order.buyer_email||order.buyer_id}</small>
-                      <small>Người bán: {order.seller_name||"Chưa cập nhật"} · {order.seller_email||order.seller_id}</small>
+                      <small>Người mua: {order.buyer_name||"Chưa cập nhật"}</small>
+                      <small>Người bán: {order.seller_name||"Chưa cập nhật"}</small>
                       <small>{escrow?"Người mua: "+(escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận")+" · Người bán: "+(escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"):"Chưa có hồ sơ giữ tiền"}</small>
                       <small>{order.created_at?new Date(order.created_at).toLocaleString("vi-VN"):""}</small>
                     </div>
@@ -3128,8 +3127,8 @@ function App() {
                       <h4>{linkedProduct?.game_name || linkedOrder?.game_name || "Sản phẩm không còn hiển thị"}</h4>
                       <small>Mã sản phẩm: <strong>{linkedProduct?.product_code || "Không còn mã sản phẩm"}</strong></small>
                       <div className="admin-escrow-parties">
-                        <span>Người mua: <b>{linkedOrder?.buyer_name || linkedOrder?.buyer_email || "Chưa cập nhật"}</b></span>
-                        <span>Người bán: <b>{linkedOrder?.seller_name || linkedOrder?.seller_email || "Chưa cập nhật"}</b></span>
+                        <span>Người mua: <b>{linkedOrder?.buyer_name || "Chưa cập nhật"}</b></span>
+                        <span>Người bán: <b>{linkedOrder?.seller_name || "Chưa cập nhật"}</b></span>
                       </div>
                       <p className="admin-escrow-amounts">Giá trị: <b>{money(row.gross_amount)}</b> <i>·</i> Phí sàn {row.commission_percent}%: <b>{money(row.commission_amount)}</b> <i>·</i> Người bán nhận: <b>{money(row.seller_amount)}</b></p>
                       <small className="admin-escrow-confirmations">Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>
@@ -3144,7 +3143,7 @@ function App() {
               </>
               : adminSection==="deposits" ? adminErrors.deposit_requests ? <div className="empty">Không tải được yêu cầu nạp: {adminErrors.deposit_requests}</div> : <>
                 {renderAdminStatusTabs("deposits",adminData.deposit_requests)}
-                {filterAdminRows("deposits",adminData.deposit_requests).length ? <div className="admin-list">{filterAdminRows("deposits",adminData.deposit_requests).map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="reported"?"ĐÃ BÁO CHUYỂN KHOẢN":row.status==="confirmed"?"ĐÃ CỘNG VÍ":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="expired"?"ĐÃ ĐÓNG PHIẾU":"CHƯA BÁO CHUYỂN"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Nội dung QR: {row.transfer_content||"Chưa có mã"}</small><small style={{display:"block"}}>Tạo phiếu: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Báo chuyển: {row.reported_at?new Date(row.reported_at).toLocaleString("vi-VN"):"Chưa báo"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã đối soát: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>{row.status==="rejected"?"Lý do từ chối":"Ghi chú"}: {row.admin_note}</small>}</div>{row.status==="reported"&&<div className="admin-actions"><button className="primary" onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã nhận tiền</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối · Nhập lý do</button></div>}{row.status==="pending"&&<span className="muted">Chờ thành viên bấm “Đã chuyển khoản”</span>}</article>)}</div> : <div className="empty">Không có phiếu nạp trong mục này.</div>}
+                {filterAdminRows("deposits",adminData.deposit_requests).length ? <div className="admin-list">{filterAdminRows("deposits",adminData.deposit_requests).map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="reported"?"ĐÃ BÁO CHUYỂN KHOẢN":row.status==="confirmed"?"ĐÃ CỘNG VÍ":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="expired"?"ĐÃ ĐÓNG PHIẾU":"CHƯA BÁO CHUYỂN"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.phone||"Chưa có SĐT"}</p><small>Nội dung QR: {row.transfer_content||"Chưa có mã"}</small><small style={{display:"block"}}>Tạo phiếu: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Báo chuyển: {row.reported_at?new Date(row.reported_at).toLocaleString("vi-VN"):"Chưa báo"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã đối soát: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>{row.status==="rejected"?"Lý do từ chối":"Ghi chú"}: {row.admin_note}</small>}</div>{row.status==="reported"&&<div className="admin-actions"><button className="primary" onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã nhận tiền</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối · Nhập lý do</button></div>}{row.status==="pending"&&<span className="muted">Chờ thành viên bấm “Đã chuyển khoản”</span>}</article>)}</div> : <div className="empty">Không có phiếu nạp trong mục này.</div>}
               </>
               : adminSection==="notifications" ? (
                 <div className="wallet-panel notification-page">
@@ -3162,7 +3161,7 @@ function App() {
                     {filterAdminRows("support",adminData.support_tickets).filter(ticket=>["open","answered"].includes(ticket.status)).length ? filterAdminRows("support",adminData.support_tickets).filter(ticket=>["open","answered"].includes(ticket.status)).map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(supportTicketId===ticket.id&&!supportArchiveSelection?"selected":"")} onClick={()=>{setSupportArchiveSelection(null);setSupportTicketId(ticket.id);loadSupportMessages(ticket.id);}}>
                       <div className="row-between"><b>{ticket.ticket_code}</b><span className={"support-status "+ticket.status}>{ticket.status==="open"?"Mới gửi":ticket.status==="answered"&&ticket.resolution_summary?"Chờ thành viên xác nhận":"Đã phản hồi"}</span></div>
                       <strong>{ticket.subject}</strong>
-                      <small>{ticket.full_name || "Thành viên"} · {ticket.email || ticket.phone || ticket.user_id}</small>
+                      <small>{ticket.full_name || "Thành viên"} · {ticket.phone || "Chưa có SĐT"}</small>
                       <p>{ticket.last_message || "Chưa có tin nhắn"}</p>
                       {Number(ticket.unread_count)>0 && <span className="support-unread">{ticket.unread_count} tin mới</span>}
                     </button>) : <div className="empty">Không có phản ánh nào đang chờ xử lý.</div>}
@@ -3171,7 +3170,7 @@ function App() {
                       {adminData.support_archives.filter(archive=>archive.outcome!=="rejected").length ? adminData.support_archives.filter(archive=>archive.outcome!=="rejected").map(archive=><button type="button" key={archive.id} className={"support-ticket-card archived "+(supportArchiveSelection?.id===archive.id?"selected":"")} onClick={()=>{setSupportArchiveSelection(archive);setSupportTicketId(archive.ticket_id);loadSupportMessages(archive.ticket_id);}}>
                         <div className="row-between"><b>{archive.resolution_code}</b><span className="support-status resolved">Đã lưu</span></div>
                         <strong>{archive.ticket_code} · {archive.subject}</strong>
-                        <small>{archive.full_name || "Thành viên"} · {archive.email || archive.phone || archive.user_id}</small>
+                        <small>{archive.full_name || "Thành viên"} · {archive.phone || "Chưa có SĐT"}</small>
                         <p>{archive.resolution_summary}</p>
                         <small>{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small>
                       </button>) : <div className="empty">Chưa có hồ sơ xác nhận.</div>}
@@ -3181,7 +3180,7 @@ function App() {
                       {adminData.support_archives.filter(archive=>archive.outcome==="rejected").length ? adminData.support_archives.filter(archive=>archive.outcome==="rejected").map(archive=><button type="button" key={archive.id} className={"support-ticket-card archived "+(supportArchiveSelection?.id===archive.id?"selected":"")} onClick={()=>{setSupportArchiveSelection(archive);setSupportTicketId(archive.ticket_id);loadSupportMessages(archive.ticket_id);}}>
                         <div className="row-between"><b>{archive.resolution_code}</b><span className="support-status closed">Đã từ chối</span></div>
                         <strong>{archive.ticket_code} · {archive.subject}</strong>
-                        <small>{archive.full_name || "Thành viên"} · {archive.email || archive.phone || archive.user_id}</small>
+                        <small>{archive.full_name || "Thành viên"} · {archive.phone || "Chưa có SĐT"}</small>
                         <p>{archive.rejection_reason || archive.resolution_summary}</p>
                         <small>{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small>
                       </button>) : <div className="empty">Chưa có phiếu bị từ chối.</div>}
@@ -3198,7 +3197,7 @@ function App() {
                         ? adminData.orders.filter(row => row.buyer_id === ticket.user_id || row.seller_id === ticket.user_id).slice(0, 5)
                         : [];
                       return <>
-                        <div className="row-between"><div><div className="eyebrow">{archive?(archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":archive.outcome==="auto_confirmed"?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"):"KIỂM TRA PHẢN ÁNH"}</div><h3>{archive?.ticket_code || ticket?.ticket_code || "Phiếu CSKH"}</h3><p>{archive?.subject || ticket?.subject || ""}</p><small>{archive?.full_name || ticket?.full_name || "Thành viên"} · {archive?.email || ticket?.email || ""} · {archive?.phone || ticket?.phone || ""}</small></div></div>
+                        <div className="row-between"><div><div className="eyebrow">{archive?(archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":archive.outcome==="auto_confirmed"?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"):"KIỂM TRA PHẢN ÁNH"}</div><h3>{archive?.ticket_code || ticket?.ticket_code || "Phiếu CSKH"}</h3><p>{archive?.subject || ticket?.subject || ""}</p><small>{archive?.full_name || ticket?.full_name || "Thành viên"} · {archive?.phone || ticket?.phone || "Chưa có SĐT"}</small></div></div>
                         {ticket && <section className="support-related-orders">
                           <div className="support-related-orders-head">
                             <div><b>ĐƠN HÀNG CỦA THÀNH VIÊN</b><small>Đối chiếu giao dịch riêng với phiếu CSKH</small></div>
@@ -3237,7 +3236,7 @@ function App() {
                 </div>
               ): adminSection==="withdrawals" ? adminErrors.withdrawal_requests ? <div className="empty">Không tải được yêu cầu rút: {adminErrors.withdrawal_requests}</div> : <>
                 {renderAdminStatusTabs("withdrawals",adminData.withdrawal_requests)}
-                {filterAdminRows("withdrawals",adminData.withdrawal_requests).length ? <div className="admin-list">{filterAdminRows("withdrawals",adminData.withdrawal_requests).map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT · CHỜ CHUYỂN":row.status==="paid"?"ĐÃ CHUYỂN TIỀN":"ĐÃ TỪ CHỐI"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.email||row.user_id} · {row.phone||"Chưa có SĐT"}</p><small>Ngân hàng: {row.bank_name} · STK: {row.bank_account}</small><small style={{display:"block"}}>Chủ tài khoản: {row.bank_holder} · Zalo: {row.zalo_phone||"Chưa có"}</small><small style={{display:"block"}}>Gửi lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Duyệt lúc: {row.approved_at?new Date(row.approved_at).toLocaleString("vi-VN"):"Chưa duyệt"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã giao dịch chuyển: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {row.admin_note}</small>}</div>{row.status==="pending"&&<div className="admin-actions"><button className="primary" onClick={()=>adminApproveWithdrawal(row)}>Duyệt yêu cầu</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}{row.status==="approved"&&<div className="admin-actions"><button className="primary" onClick={()=>adminCompleteWithdrawal(row)}>Xác nhận đã chuyển tiền</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}</article>)}</div> : <div className="empty">Không có yêu cầu rút trong mục này.</div>}
+                {filterAdminRows("withdrawals",adminData.withdrawal_requests).length ? <div className="admin-list">{filterAdminRows("withdrawals",adminData.withdrawal_requests).map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT · CHỜ CHUYỂN":row.status==="paid"?"ĐÃ CHUYỂN TIỀN":"ĐÃ TỪ CHỐI"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.phone||"Chưa có SĐT"}</p><small>Ngân hàng: {row.bank_name} · STK: {row.bank_account}</small><small style={{display:"block"}}>Chủ tài khoản: {row.bank_holder} · Zalo: {row.zalo_phone||"Chưa có"}</small><small style={{display:"block"}}>Gửi lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Duyệt lúc: {row.approved_at?new Date(row.approved_at).toLocaleString("vi-VN"):"Chưa duyệt"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã giao dịch chuyển: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {row.admin_note}</small>}</div>{row.status==="pending"&&<div className="admin-actions"><button className="primary" onClick={()=>adminApproveWithdrawal(row)}>Duyệt yêu cầu</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}{row.status==="approved"&&<div className="admin-actions"><button className="primary" onClick={()=>adminCompleteWithdrawal(row)}>Xác nhận đã chuyển tiền</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}</article>)}</div> : <div className="empty">Không có yêu cầu rút trong mục này.</div>}
               </>
               : adminSection==="wallets" ? adminErrors.wallet_accounts ? <div className="empty">Không tải được số dư ví: {adminErrors.wallet_accounts}</div> : adminData.wallet_accounts.length ? <div className="admin-list">{adminData.wallet_accounts.map(row=><article className="order" key={row.user_id}><div><b>{row.user_id}</b><p>Khả dụng: {money(row.available_balance)} · Đang giữ: {money(row.held_balance)} · Chờ rút: {money(row.withdrawal_pending_balance)}</p></div></article>)}</div> : <div className="empty">Chưa có tài khoản ví phát sinh số dư.</div>
               : adminSection==="payment_settings" ? <div className="wallet-panel admin-bank-settings"><div className="eyebrow">CẤU HÌNH NHẬN TIỀN CHỢGAME</div><h3>Tài khoản nhận QR động</h3><p>Thông tin tài khoản nhận tiền được lấy từ QR mày gửi. Mỗi phiếu nạp sẽ có số tiền và mã chuyển khoản riêng.</p><label>Mã ngân hàng VietQR<input value={depositBankCode} onChange={e=>setDepositBankCode(e.target.value)} placeholder="Ví dụ: MBBank"/></label><label>Số tài khoản nhận<input value={depositBankAccount} onChange={e=>setDepositBankAccount(e.target.value)} placeholder="Số tài khoản"/></label><label>Tên chủ tài khoản<input value={depositAccountName} onChange={e=>setDepositAccountName(e.target.value)} placeholder="Tên chủ tài khoản"/></label><button className="primary" onClick={adminSaveDepositBank}>Lưu thông tin nhận tiền</button><div className="callout"><Info size={18}/> Webhook SePay: https://ifjicfjtvcebvdhgmuku.supabase.co/functions/v1/chogame-sepay-webhook</div><p className="muted">Nạp tự động: {adminData.platform_settings[0]?.deposits_enabled?"Đang bật":"Đang khóa"} · Provider: {adminData.platform_settings[0]?.deposit_provider||"chưa cấu hình"}.</p><p className="muted">Còn phải liên kết tài khoản này với SePay, tạo webhook sự kiện tiền vào bằng xác thực API Key và đặt bí mật SEPAY_WEBHOOK_API_KEY trong Supabase Edge Function Secrets. Chưa bật nạp thật đến khi webhook được kiểm thử.</p></div>
@@ -3253,7 +3252,7 @@ function App() {
                   {adminData.account_penalties.length ? <div className="admin-list">{adminData.account_penalties.map(row=>{
                     const member=adminData.profiles.find(person=>person.user_id===row.user_id);
                     return <article className="order" key={row.id}>
-                      <div><b>{member?.full_name || member?.email || row.user_id} · {row.penalty_type==="order_violation"?"Vi phạm 5%":"Không hoàn tất 4%"}</b>
+                      <div><b>{member?.full_name || "Thành viên"} · {row.penalty_type==="order_violation"?"Vi phạm 5%":"Không hoàn tất 4%"}</b>
                         <p>Đơn: {row.order_id} · Cơ sở tính: {money(row.base_amount)}</p>
                         <small>Phí: {money(row.penalty_amount)} · Đã thu: {money(row.collected_amount)} · Còn thiếu: {money(row.outstanding_amount)}</small>
                         <small style={{display:"block"}}>Trạng thái: {row.status} · {new Date(row.created_at).toLocaleString("vi-VN")}</small>
@@ -3485,7 +3484,7 @@ function App() {
                 <>
                 <div className="profile">
                   <div className="avatar">
-                    {(user.email || "U")[0].toUpperCase()}
+                    {(profile.full_name || user.user_metadata?.full_name || "U").trim().charAt(0).toUpperCase()}
                   </div>
 
                   <div>
@@ -3493,10 +3492,9 @@ function App() {
                       {user.user_metadata?.full_name ||
                         "Thành viên CHỢGAME"}
                     </b>
-                    <p>{user.email}</p>
-                    <small>Đang đăng nhập bằng Gmail này. Mỗi Gmail có ví, sản phẩm và lịch sử giao dịch riêng.</small>
+                    <small>Tài khoản Google đã đăng nhập. Thông tin đăng nhập được giữ riêng tư; mã thành viên, ví và lịch sử giao dịch chỉ thuộc tài khoản này.</small>
                     <button type="button" className="switch-google-account account-switch-google" disabled={busy} onClick={signInWithGoogle}>
-                      <RefreshCw size={15}/> Đổi Gmail / Chọn tài khoản Google khác
+                      <RefreshCw size={15}/> Đổi tài khoản Google
                     </button>
                   </div>
                 </div>
@@ -3846,7 +3844,6 @@ function App() {
               <h3>Thông tin người mua</h3>
               <div className="admin-product-seller">
                 <p><b>Họ tên:</b> {selectedCompletedProduct.buyer_name || "Chưa cập nhật"}</p>
-                <p><b>Gmail:</b> {selectedCompletedProduct.buyer_email || "—"}</p>
                 <p><b>Số điện thoại:</b> {selectedCompletedProduct.buyer_phone || "—"}</p>
                 <p><b>Mã thành viên:</b> <code>{selectedCompletedProduct.buyer_id || "—"}</code></p>
               </div>
@@ -3855,7 +3852,6 @@ function App() {
               <h3>Thông tin người bán</h3>
               <div className="admin-product-seller">
                 <p><b>Họ tên:</b> {selectedCompletedProduct.seller_name || "Chưa cập nhật"}</p>
-                <p><b>Gmail:</b> {selectedCompletedProduct.seller_email || "—"}</p>
                 <p><b>Số điện thoại:</b> {selectedCompletedProduct.seller_phone || "—"}</p>
                 <p><b>Zalo:</b> {selectedCompletedProduct.seller_zalo_phone || "—"}</p>
                 <p><b>Mã thành viên:</b> <code>{selectedCompletedProduct.seller_id || "—"}</code></p>
@@ -3912,7 +3908,6 @@ function App() {
                   <h3>Thông tin người đăng</h3>
                   <div className="admin-product-seller">
                     <p><b>Họ tên:</b> {seller?.full_name||"Chưa cập nhật"}</p>
-                    <p><b>Gmail:</b> {seller?.email||"Không tìm thấy Gmail"}</p>
                     <p><b>Số điện thoại:</b> {seller?.phone||"Chưa cập nhật"}</p>
                     <p><b>Zalo:</b> {seller?.zalo_phone||"Chưa cập nhật"}</p>
                     <p><b>Mã thành viên:</b> <code>{row.seller_id}</code></p>
@@ -3966,13 +3961,11 @@ function App() {
             <div className="admin-product-detail-section">
               <h3>Thông tin người mua</h3>
               <p><b>Họ tên:</b> {selectedAdminOrder.buyer_name || "Chưa cập nhật"}</p>
-              <p><b>Gmail:</b> {selectedAdminOrder.buyer_email || "—"}</p>
               <p><b>Mã tài khoản:</b> <code>{selectedAdminOrder.buyer_id || "—"}</code></p>
             </div>
             <div className="admin-product-detail-section">
               <h3>Thông tin người bán</h3>
               <p><b>Họ tên:</b> {selectedAdminOrder.seller_name || "Chưa cập nhật"}</p>
-              <p><b>Gmail:</b> {selectedAdminOrder.seller_email || "—"}</p>
               <p><b>Mã tài khoản:</b> <code>{selectedAdminOrder.seller_id || "—"}</code></p>
             </div>
             <div className="admin-order-chat-section">
@@ -4080,7 +4073,6 @@ function App() {
               {depositTicket.status === "pending" && <div className="callout"><ShieldCheck size={17}/> QUAN TRỌNG: Sau khi chuyển đúng số tiền và nội dung, bạn bắt buộc bấm “Đã chuyển khoản”. Sau đó chờ quản trị viên kiểm tra tài khoản ngân hàng và xác nhận. Tiền chỉ vào ví khi Admin xác nhận.</div>}
               {depositTicket.status === "reported" && <div className="callout"><ShieldCheck size={17}/> Đã báo chuyển khoản thành công. Vui lòng chờ quản trị viên kiểm tra giao dịch thực nhận và xác nhận cộng tiền vào ví.</div>}
               <p><b>Người nạp:</b> {depositTicket.payer_full_name || profile.full_name || user.user_metadata?.full_name || "Chưa cập nhật"}</p>
-              <p><b>Gmail:</b> {depositTicket.payer_email || user.email}</p>
               <p><b>Số điện thoại:</b> {depositTicket.payer_phone || profile.phone || "Chưa cập nhật"}</p>
               <p><b>Số tiền:</b> {money(depositTicket.amount)}</p>
               <p><b>Ngân hàng:</b> {depositTicket.bank_code} · <b>Chủ tài khoản:</b> {depositTicket.account_name}</p>
