@@ -3724,7 +3724,7 @@ function App() {
               </ul>
               <label className="purchase-policy-accept">
                 <input type="checkbox" checked={purchasePolicyAgreed} onChange={e=>setPurchasePolicyAgreed(e.target.checked)}/>
-                <span>Tôi đã đọc và đồng ý chính sách giao dịch, bàn giao và xác nhận của CHỢGAME.</span>
+                <span>{selectedPurchaseProduct.listing_type==="auction"?"Tôi đã đọc và đồng ý quy tắc đấu giá, giữ tiền và bàn giao của CHỢGAME.":"Tôi đã đọc và đồng ý chính sách giao dịch, bàn giao và xác nhận của CHỢGAME."}</span>
               </label>
             </div>
             {selectedPurchaseProduct.listing_type === "auction" ? (
