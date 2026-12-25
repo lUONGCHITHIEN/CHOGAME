@@ -1166,3 +1166,46 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .seller-debt-warning {
   margin: 12px 0 16px;
 }
+
+
+/* CHỢGAME auction marketplace and resettable countdown */
+.market-type-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.market-type-tabs button{min-height:38px;padding:8px 15px;border:1px solid #684323;border-radius:9px;background:#1b120e;color:#d7bd98;font-size:11px;font-weight:800}
+.market-type-tabs button.active{background:linear-gradient(135deg,#9b2b1d,#64170f);border-color:#d65a37;color:#fff0dc;box-shadow:0 5px 15px #0004}
+.auction-card-badge{position:absolute;left:10px;top:10px;padding:6px 10px;border:1px solid #d5a13e;border-radius:30px;background:#4a2c0ee8;color:#ffe0a0;font-size:10px;font-weight:900;letter-spacing:.6px}
+.auction-card-meta{display:grid;gap:5px;margin-top:12px;padding:11px 12px;border:1px solid #765025;border-radius:10px;background:linear-gradient(140deg,#2a1b0d,#17100c)}
+.auction-card-meta>small{font-size:9px;color:#d7ae64;font-weight:900;letter-spacing:1px}
+.auction-card-meta>strong{font-size:20px;color:#ffd174;font-variant-numeric:tabular-nums}
+.auction-card-meta>div{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.auction-card-meta>div span{font-size:10px;color:#bda88a}
+.auction-card-meta>div b{font-size:10px;color:#ffe2a0;font-variant-numeric:tabular-nums}
+.auction-listing-options{display:grid;gap:14px;padding:17px;border:1px solid #95672e;border-radius:13px;background:linear-gradient(145deg,#25180e,#17100b)}
+.auction-listing-options>.eyebrow{margin-bottom:2px}
+.auction-listing-options label{display:grid;gap:8px}
+.auction-listing-options label small{color:#bda688;font-size:10px;line-height:1.5;font-weight:500}
+.auction-listing-options select,.listing-form select{width:100%;padding:13px;border:1px solid #604125;border-radius:10px;background:#100b09;color:#f5e5d0;outline:none}
+.auction-rule-note{padding:12px 13px;border:1px solid #684d29;border-radius:9px;background:#1b160e;color:#e3c88e;font-size:11px;line-height:1.65}
+.seller-auction-summary{display:grid;gap:5px;padding:10px;border:1px solid #765025;border-radius:9px;background:#1a130c;color:#c9ae80;font-size:10px}
+.seller-auction-summary>b{color:#e6bd70;font-size:9px;letter-spacing:.8px}
+.seller-auction-summary span{line-height:1.45}
+.auction-bid-panel{display:grid;gap:13px;margin-top:14px;padding:16px;border:1px solid #956a32;border-radius:14px;background:linear-gradient(145deg,#25180f,#130d09)}
+.auction-bid-current{display:grid;gap:5px}
+.auction-bid-current small{font-size:10px;color:#d8ae64;font-weight:900;letter-spacing:1px}
+.auction-bid-current strong{font-size:clamp(26px,4vw,36px);color:#ffd174;font-variant-numeric:tabular-nums}
+.auction-bid-current span{font-size:11px;color:#c5ad8d}
+.auction-bid-timer{padding:12px;border:1px solid #9c702c;border-radius:10px;background:#39260e;color:#ffdc92;text-align:center;font-size:12px;font-weight:900;letter-spacing:.4px;font-variant-numeric:tabular-nums;line-height:1.55}
+.auction-bid-input{display:grid;gap:8px;color:#f0d8b5;font-size:12px;font-weight:800}
+.auction-bid-input input{width:100%;min-height:48px;padding:12px;border:1px solid #92652d;border-radius:9px;background:#0c0806;color:#fff1d7;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
+.auction-bid-input small{font-size:10px;color:#bba383;font-weight:500}
+.auction-bid-history{display:grid;gap:8px;padding-top:12px;border-top:1px solid #53371f}
+.auction-bid-history>b{color:#dcb66e;font-size:10px;letter-spacing:.8px}
+.auction-bid-history>div{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:#100b08}
+.auction-bid-history>div span{color:#f5cb78;font-size:12px;font-weight:900}
+.auction-bid-history>div small,.auction-bid-history>small{color:#a99073;font-size:10px}
+@media(max-width:760px){
+  .market-type-tabs{gap:6px}
+  .market-type-tabs button{flex:1;padding:8px 9px}
+  .auction-card-meta{padding:9px}
+  .auction-card-meta>strong{font-size:17px}
+  .auction-bid-panel{padding:13px}
+}

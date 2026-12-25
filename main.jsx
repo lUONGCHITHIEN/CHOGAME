@@ -42,6 +42,20 @@ const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V61_20261225";
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
 
+const formatAuctionCountdown = remainingMs => {
+  if (!Number.isFinite(remainingMs)) return "—";
+  const totalSeconds = Math.max(0, Math.floor(remainingMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  const mm = minutes % 60;
+  const hh = hours % 24;
+  if (days) return `${days} ngày ${String(hh).padStart(2,"0")}:${String(mm).padStart(2,"0")}:${String(seconds).padStart(2,"0")}`;
+  if (hours) return `${String(hours).padStart(2,"0")}:${String(mm).padStart(2,"0")}:${String(seconds).padStart(2,"0")}`;
+  return `${String(minutes).padStart(2,"0")}:${String(seconds).padStart(2,"0")}`;
+};
+
 const productImage = p =>
   p.image ||
   p.image_url ||
@@ -63,6 +77,12 @@ function App() {
   const [tab, setTab] = useState("home");
   const [search, setSearch] = useState("");
   const [gameFilter, setGameFilter] = useState("Tất cả");
+  const [marketFilter, setMarketFilter] = useState("all");
+  const [auctionClockNow, setAuctionClockNow] = useState(Date.now());
+  const [auctionBidAmount, setAuctionBidAmount] = useState("");
+  const [auctionBidBusy, setAuctionBidBusy] = useState(false);
+  const [auctionBidHistory, setAuctionBidHistory] = useState([]);
+  const [auctionBidHistoryLoading, setAuctionBidHistoryLoading] = useState(false);
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(null);
@@ -81,6 +101,9 @@ function App() {
     game: "",
     description: "",
     price: "",
+    listingType: "fixed",
+    auctionMinIncrement: "10000",
+    auctionCountdownMinutes: "10",
     loginName: "",
     loginPassword: "",
     deliveryNote: "",
@@ -185,22 +208,21 @@ function App() {
 
   const visible = useMemo(
     () =>
-      products.filter(
-        p =>
-          p.status === "approved" &&
-          (gameFilter === "Tất cả" ||
-            (p.game_name || p.game) === gameFilter) &&
-          [
-            p.game_name || p.game,
-            p.product_code || p.id,
-            p.description || p.desc
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(search.toLowerCase())
-      ),
-    [products, search, gameFilter]
+      products.filter(p => {
+        const isAuction = p.listing_type === "auction";
+        const matchesType = marketFilter === "all"
+          || (marketFilter === "auction" && isAuction)
+          || (marketFilter === "fixed" && !isAuction);
+        return p.status === "approved" && matchesType
+          && (gameFilter === "Tất cả" || (p.game_name || p.game) === gameFilter)
+          && [p.game_name || p.game,p.product_code || p.id,p.description || p.desc]
+            .join(" ").toLowerCase().includes(search.toLowerCase());
+      }),
+    [products, search, gameFilter, marketFilter]
   );
+
+  const hasAuctionListings = products.some(p => p.listing_type === "auction");
+  const hasActiveAuctions = products.some(p => p.auction?.auction_status === "active");
 
   const loadProducts = useCallback(async () => {
     if (!supabase) {
@@ -208,6 +230,8 @@ function App() {
       setNotice("CHỢGAME chưa kết nối cơ sở dữ liệu. Kiểm tra VITE_SUPABASE_URL và VITE_SUPABASE_PUBLISHABLE_KEY trên Vercel.");
       return;
     }
+
+    try { await supabase.rpc("chogame_finalize_expired_auctions"); } catch {}
 
     const { data, error } = await supabase
       .from("products")
@@ -245,7 +269,13 @@ function App() {
       })
     );
 
-    setProducts(rows);
+    const { data: auctionRows } = await supabase.rpc("chogame_list_auction_summaries");
+    const auctionByProduct = new Map((auctionRows || []).map(row => [row.product_id, row]));
+    const productsWithAuctions = rows.map(product => ({...product,auction:auctionByProduct.get(product.id)||null}));
+    setProducts(productsWithAuctions);
+    setSelectedPurchaseProduct(current => current
+      ? (productsWithAuctions.find(product => product.id === current.id) || current)
+      : current);
   }, []);
 
   const loadProfile = useCallback(async currentUser => {
@@ -849,6 +879,53 @@ function App() {
     loadProducts();
   }, [loadProducts]);
 
+  useEffect(() => {
+    if (!hasActiveAuctions) return undefined;
+    const timer = window.setInterval(() => setAuctionClockNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveAuctions]);
+
+  useEffect(() => {
+    if (!hasAuctionListings || !supabase) return undefined;
+    let active = true;
+    const refreshAuctions = async () => {
+      const { data, error } = await supabase.rpc("chogame_list_auction_summaries");
+      if (!active || error) return;
+      const expired = (data || []).some(row => row.auction_status === "active" && row.ends_at
+        && new Date(row.ends_at).getTime() <= Date.now());
+      if (expired) {
+        const { data: closedCount, error: closeError } = await supabase.rpc("chogame_finalize_expired_auctions");
+        if (!active || closeError) return;
+        await loadProducts();
+        if (user) await Promise.all([loadOrders(user), loadWallet(user)]);
+        if (Number(closedCount || 0) > 0) setNotice("Phiên đấu giá đã kết thúc. Đơn hàng của người thắng đã chuyển sang mục Đơn hàng để bàn giao.");
+        return;
+      }
+      const auctionMap = new Map((data || []).map(row => [row.product_id, row]));
+      setProducts(current => {
+        let changed = false;
+        const next = current.map(product => {
+          const auction = auctionMap.get(product.id) || null;
+          const old = product.auction || null;
+          if (old?.current_price === auction?.current_price && old?.bid_count === auction?.bid_count
+            && old?.ends_at === auction?.ends_at && old?.auction_status === auction?.auction_status
+            && old?.leading_bidder === auction?.leading_bidder) return product;
+          changed = true;
+          return {...product,auction};
+        });
+        return changed ? next : current;
+      });
+      setSelectedPurchaseProduct(current => {
+        if (!current) return current;
+        const auction = auctionMap.get(current.id);
+        return auction ? {...current,auction} : current;
+      });
+    };
+    refreshAuctions();
+    const timer = window.setInterval(refreshAuctions, 2500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [hasAuctionListings, user?.id]);
+
   function signIn() {
     if (!supabase) {
       setNotice("Chưa kết nối Supabase. Kiểm tra cấu hình Vercel.");
@@ -943,6 +1020,16 @@ function App() {
       setNotice("Giá đăng bán tối thiểu là 50.000 VNĐ.");
       return;
     }
+    if (form.listingType === "auction") {
+      const increment = Number(form.auctionMinIncrement);
+      const countdown = Number(form.auctionCountdownMinutes);
+      if (!Number.isSafeInteger(increment) || increment < 1000) {
+        setNotice("Bước giá tối thiểu của phiên đấu giá là 1.000 VNĐ."); return;
+      }
+      if (![5,10,15,30].includes(countdown)) {
+        setNotice("Thời gian đếm ngược mỗi lượt không hợp lệ."); return;
+      }
+    }
 
     if (
       !form.game.trim() ||
@@ -1031,6 +1118,9 @@ function App() {
         game_name: form.game.trim(),
         description: form.description.trim(),
         price: Number(form.price),
+        listing_type: form.listingType,
+        auction_min_increment: form.listingType === "auction" ? Number(form.auctionMinIncrement) : null,
+        auction_countdown_minutes: form.listingType === "auction" ? Number(form.auctionCountdownMinutes) : null,
         image_urls: paths,
         status: "pending"
       };
@@ -1065,6 +1155,9 @@ function App() {
         game: "",
         description: "",
         price: "",
+        listingType: "fixed",
+        auctionMinIncrement: "10000",
+        auctionCountdownMinutes: "10",
         loginName: "",
         loginPassword: "",
         deliveryNote: "",
@@ -1091,7 +1184,43 @@ function App() {
     setSelectedPurchaseImageIndex(0);
     setPurchasePolicyAgreed(false);
     setSelectedPurchaseProduct(product);
+    if (product.listing_type === "auction") {
+      const auction = product.auction;
+      const nextBid = auction?.bid_count
+        ? Number(auction.current_price) + Number(auction.min_increment)
+        : Number(auction?.starting_price || product.price);
+      setAuctionBidAmount(String(nextBid));
+      await loadAuctionBidHistory(product.id);
+    } else { setAuctionBidHistory([]); setAuctionBidAmount(""); }
     if (user) await loadWallet(user);
+  }
+
+  async function loadAuctionBidHistory(productId) {
+    if (!supabase || !productId) return;
+    setAuctionBidHistoryLoading(true);
+    const { data, error } = await supabase.rpc("chogame_get_auction_bid_history", {p_product_id:productId});
+    setAuctionBidHistoryLoading(false);
+    if (!error) setAuctionBidHistory(data || []);
+  }
+
+  async function placeAuctionBid(product) {
+    if (!user) { setNotice("Đăng nhập trước khi tham gia đấu giá."); return; }
+    if (!supabase || !product?.id || !product.auction) { setNotice("Không tải được thông tin phiên đấu giá. Vui lòng tải lại trang."); return; }
+    if (accountPenalties.some(item => Number(item.outstanding_amount || 0) > 0)) { setNotice("Tài khoản còn khoản phạt CHỢGAME chưa thanh toán. Vui lòng xử lý trước khi đấu giá."); return; }
+    if (product.seller_id === user.id) { setNotice("Không thể tự đấu giá sản phẩm của mình."); return; }
+    if (!purchasePolicyAgreed) { setNotice("Vui lòng đọc và đồng ý chính sách đấu giá trước khi đặt giá."); return; }
+    const auction = product.auction;
+    const amount = Number(auctionBidAmount);
+    const minimum = auction.bid_count ? Number(auction.current_price)+Number(auction.min_increment) : Number(auction.starting_price);
+    if (!Number.isSafeInteger(amount) || amount < minimum) { setNotice("Mức đấu giá phải từ "+money(minimum)+" trở lên."); return; }
+    if (Number(wallet.available_balance || 0) < amount) { setNotice("Số dư khả dụng chưa đủ để giữ mức đấu giá này. Vui lòng nạp thêm vào ví trước khi đấu."); return; }
+    setAuctionBidBusy(true);
+    const { data, error } = await supabase.rpc("chogame_place_auction_bid",{p_product_id:product.id,p_amount:amount});
+    setAuctionBidBusy(false);
+    if (error) { setNotice("Không đặt được giá: "+error.message); await Promise.all([loadProducts(),loadWallet(user)]); return; }
+    setAuctionBidAmount(String(Number(data?.current_price||amount)+Number(auction.min_increment||0)));
+    await Promise.all([loadProducts(),loadWallet(user),loadAuctionBidHistory(product.id)]);
+    setNotice("Đã đặt giá "+money(amount)+" thành công. Số tiền này đang được tạm giữ trong ví; nếu bị trả giá cao hơn, tiền sẽ được hoàn lại số dư khả dụng.");
   }
 
   async function createOrder(product) {
@@ -1164,10 +1293,15 @@ function App() {
     if (!supabase || !user) return;
     setMyProductsLoading(true);
     const { data, error } = await supabase.from("products")
-      .select("id,product_code,game_name,description,price,status,rejection_reason,created_at,deleted_at,deletion_reason,image_urls")
+      .select("id,product_code,game_name,description,price,status,rejection_reason,created_at,deleted_at,deletion_reason,image_urls,listing_type,auction_min_increment,auction_countdown_minutes")
       .eq("seller_id", user.id).order("created_at", { ascending: false });
     if (error) setNotice("Không tải được sản phẩm của bạn: " + error.message);
-    else setMyProducts((data || []).filter(item => ["approved","pending","sold","completed","removed","hidden","rejected"].includes(item.status)));
+    else {
+      const { data: auctionRows } = await supabase.rpc("chogame_list_auction_summaries");
+      const auctionMap = new Map((auctionRows || []).map(row => [row.product_id,row]));
+      setMyProducts((data || []).filter(item => ["approved","pending","sold","completed","removed","hidden","rejected"].includes(item.status))
+        .map(item => ({...item,auction:auctionMap.get(item.id)||null})));
+    }
     setMyProductsLoading(false);
   }
 
@@ -2443,6 +2577,11 @@ function App() {
                 </span>
               </div>
 
+              <div className="market-type-tabs" role="tablist" aria-label="Loại tin đăng">
+                <button type="button" className={marketFilter==="all"?"active":""} onClick={()=>setMarketFilter("all")}>Tất cả</button>
+                <button type="button" className={marketFilter==="fixed"?"active":""} onClick={()=>setMarketFilter("fixed")}>Giá cố định</button>
+                <button type="button" className={marketFilter==="auction"?"active":""} onClick={()=>setMarketFilter("auction")}>Đấu giá</button>
+              </div>
               <div className="filters">
                 <div className="search">
                   <Search size={18} />
@@ -2491,10 +2630,9 @@ function App() {
                           "Ảnh tài khoản game"
                         }
                       />
-                      <span className="verified">
-                        <ShieldCheck size={14} />
-                        Đã duyệt
-                      </span>
+                      {product.listing_type === "auction"
+                        ? <span className="auction-card-badge">ĐANG ĐẤU GIÁ</span>
+                        : <span className="verified"><ShieldCheck size={14}/> Đã duyệt</span>}
                     </div>
 
                     <div className="product-body">
@@ -2510,12 +2648,17 @@ function App() {
                         {product.description || product.desc}
                       </p>
 
+                      {product.listing_type === "auction" && product.auction && <div className="auction-card-meta">
+                        <small>{product.auction.bid_count ? "GIÁ CAO NHẤT" : "GIÁ KHỞI ĐIỂM"}</small>
+                        <strong>{money(product.auction.current_price || product.auction.starting_price || product.price)}</strong>
+                        <div><span>{product.auction.bid_count} lượt trả giá</span>
+                          <b>{product.auction.auction_status==="waiting_first_bid" ? "Chờ lượt đầu tiên" : "Còn "+formatAuctionCountdown(new Date(product.auction.ends_at).getTime()-auctionClockNow)}</b>
+                        </div>
+                      </div>}
                       <div className="product-foot">
-                        <strong>{money(product.price)}</strong>
-                        <button
-                          onClick={event => { event.stopPropagation(); openPurchaseProduct(product); }}
-                        >
-                          Xem chi tiết
+                        <strong>{product.listing_type==="auction" ? "Đấu giá" : money(product.price)}</strong>
+                        <button onClick={event=>{event.stopPropagation();openPurchaseProduct(product);}}>
+                          {product.listing_type==="auction" ? "Tham gia đấu" : "Xem chi tiết"}
                         </button>
                       </div>
                     </div>
@@ -2575,18 +2718,29 @@ function App() {
               </label>
 
               <label>
-                Giá bán (VNĐ) *
-                <input
-                  required
-                  type="number"
-                  min={MIN_LISTING_PRICE}
-                  step="1"
-                  value={form.price}
-                  onChange={e => update("price", e.target.value)}
-                  placeholder="Tối thiểu 50.000"
-                />
-                <small className="muted">Giá đăng bán tối thiểu: 50.000 VNĐ.</small>
+                Hình thức đăng tin *
+                <select value={form.listingType} onChange={e=>update("listingType",e.target.value)}>
+                  <option value="fixed">Bán giá cố định</option><option value="auction">Đấu giá đếm ngược</option>
+                </select>
+                <small className="muted">Tin đấu giá chỉ mở nhận giá sau khi Admin duyệt.</small>
               </label>
+              <label>
+                {form.listingType === "auction" ? "Giá khởi điểm (VNĐ) *" : "Giá bán (VNĐ) *"}
+                <input required type="number" min={MIN_LISTING_PRICE} step="1" value={form.price}
+                  onChange={e=>update("price",e.target.value)} placeholder="Tối thiểu 50.000"/>
+                <small className="muted">{form.listingType==="auction" ? "Giá mở đầu; lượt đầu tiên phải từ mức này." : "Giá đăng bán tối thiểu: 50.000 VNĐ."}</small>
+              </label>
+              {form.listingType === "auction" && <div className="auction-listing-options">
+                <div className="eyebrow">THIẾT LẬP PHIÊN ĐẤU GIÁ</div>
+                <label>Bước giá tối thiểu (VNĐ) *<input type="number" min="1000" step="1000" required value={form.auctionMinIncrement} onChange={e=>update("auctionMinIncrement",e.target.value)}/><small>Mỗi lượt sau phải cao hơn giá hiện tại ít nhất mức này.</small></label>
+                <label>Thời gian đếm ngược sau mỗi lượt trả giá *
+                  <select required value={form.auctionCountdownMinutes} onChange={e=>update("auctionCountdownMinutes",e.target.value)}>
+                    <option value="5">5 phút</option><option value="10">10 phút</option><option value="15">15 phút</option><option value="30">30 phút</option>
+                  </select>
+                  <small>Thời lượng cố định của phiên; mỗi lượt trả giá hợp lệ cao hơn sẽ đặt đồng hồ chạy lại đủ thời gian đã chọn.</small>
+                </label>
+                <div className="auction-rule-note">Admin duyệt xong thì đồng hồ chưa chạy. Đồng hồ chỉ bắt đầu từ lượt đấu giá đầu tiên; không có lượt cao hơn trước khi hết giờ thì người đang dẫn đầu thắng.</div>
+              </div>}
 
               <div className="listing-credentials-box">
                 <div className="eyebrow">THÔNG TIN ĐĂNG NHẬP GAME · BẢO MẬT</div>
@@ -3231,7 +3385,14 @@ function App() {
                             <div className="seller-product-content">
                               <small className="seller-product-code">{item.product_code || item.id}</small>
                               <h4>{item.game_name}</h4>
-                              <strong className="seller-product-price">{money(item.price)}</strong>
+                              <strong className="seller-product-price">{item.listing_type==="auction" ? "Đấu giá · "+money(item.price) : money(item.price)}</strong>
+                              {item.listing_type==="auction" && <div className="seller-auction-summary">
+                                <b>PHIÊN ĐẤU GIÁ</b>
+                                <span>Bước giá: {money(item.auction_min_increment)}</span>
+                                <span>Đếm ngược mỗi lượt: {item.auction_countdown_minutes} phút</span>
+                                <span>{item.auction?.bid_count ? item.auction.bid_count+" lượt · Giá cao nhất "+money(item.auction.current_price) : "Chưa có người đặt giá"}</span>
+                                {item.auction?.auction_status==="active" && item.auction.ends_at && <span>Còn {formatAuctionCountdown(new Date(item.auction.ends_at).getTime()-auctionClockNow)}</span>}
+                              </div>}
                               <p>{item.description || "Chưa có mô tả sản phẩm."}</p>
                               <div className="seller-product-meta">
                                 <span>{Array.isArray(item.image_urls)?item.image_urls.length:0} ảnh</span>
@@ -3496,7 +3657,7 @@ function App() {
         <div className="modal-back admin-product-modal-back" role="presentation">
           <section className="modal admin-product-modal purchase-detail-modal" role="dialog" aria-modal="true" aria-labelledby="purchase-detail-title">
             <button type="button" className="modal-x" onClick={()=>{setSelectedPurchaseProduct(null);setPurchasePolicyAgreed(false);}} aria-label="Đóng chi tiết sản phẩm"><X/></button>
-            <div className="eyebrow">THÔNG TIN SẢN PHẨM · THANH TOÁN CHỢGAME</div>
+            <div className="eyebrow">{selectedPurchaseProduct.listing_type==="auction"?"THÔNG TIN PHIÊN ĐẤU GIÁ · CHỢGAME":"THÔNG TIN SẢN PHẨM · THANH TOÁN CHỢGAME"}</div>
             <h2 id="purchase-detail-title">{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</h2>
             {(() => {
               const gallery = (Array.isArray(selectedPurchaseProduct.image_urls) ? selectedPurchaseProduct.image_urls : [])
@@ -3531,7 +3692,9 @@ function App() {
                   <div className="purchase-detail-info">
                     <div className="product-code">{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</div>
                     <h3>{selectedPurchaseProduct.game_name || "Tài khoản game"}</h3>
-                    <div className="purchase-price">{money(selectedPurchaseProduct.price)}</div>
+                    <div className="purchase-price">{selectedPurchaseProduct.listing_type==="auction"
+                      ? money(selectedPurchaseProduct.auction?.current_price || selectedPurchaseProduct.auction?.starting_price || selectedPurchaseProduct.price)
+                      : money(selectedPurchaseProduct.price)}</div>
                     <p className="purchase-description">{selectedPurchaseProduct.description || "Người bán chưa nhập mô tả chi tiết."}</p>
                     <div className="purchase-meta">
                       <div><small>MÃ SẢN PHẨM</small><b>{selectedPurchaseProduct.product_code || selectedPurchaseProduct.id}</b></div>
@@ -3549,7 +3712,9 @@ function App() {
             <div className="purchase-policy-box">
               <div className="eyebrow">CHÍNH SÁCH GIAO DỊCH CHỢGAME · ĐỌC TRƯỚC KHI THANH TOÁN</div>
               <ul>
-                <li>Tiền được trừ từ ví khả dụng và giữ trong hệ thống; chưa chuyển ngay cho người bán.</li>
+                {selectedPurchaseProduct.listing_type==="auction"
+                  ? <li>Đặt giá sẽ tạm giữ số tiền đang dẫn đầu trong ví; nếu bị trả cao hơn, tiền được hoàn lại. Khi hết giờ, người dẫn đầu thắng. Sau bàn giao thành công, sàn khấu trừ phí 5% từ khoản người bán nhận.</li>
+                  : <li>Tiền được trừ từ ví khả dụng và giữ trong hệ thống; chưa chuyển ngay cho người bán.</li>}
                 <li>Thông tin số điện thoại, Zalo và Gmail của hai bên được ẩn. Trao đổi và bàn giao chỉ thực hiện trong Chat riêng của đơn hàng.</li>
                 <li>Thời hạn xử lý là 24 giờ kể từ lúc thanh toán. Hết hạn, đơn được chuyển Admin xem hội thoại và xác định bên không thực hiện nghĩa vụ.</li>
                 <li>Nếu hết 24 giờ mà chưa đủ xác nhận của hai bên, đơn được chuyển Admin kiểm tra. Admin chọn hoàn 100% cho người mua hoặc hoàn 95% và giữ 5% phí giao dịch không thành công; phải ghi rõ căn cứ xử lý.</li>
@@ -3559,31 +3724,86 @@ function App() {
               </ul>
               <label className="purchase-policy-accept">
                 <input type="checkbox" checked={purchasePolicyAgreed} onChange={e=>setPurchasePolicyAgreed(e.target.checked)}/>
-                <span>Tôi đã đọc và đồng ý chính sách giao dịch, bàn giao và xác nhận của CHỢGAME.</span>
+                <span>{selectedPurchaseProduct.listing_type==="auction"?"Tôi đã đọc và đồng ý quy tắc đấu giá, giữ tiền và bàn giao của CHỢGAME.":"Tôi đã đọc và đồng ý chính sách giao dịch, bàn giao và xác nhận của CHỢGAME."}</span>
               </label>
             </div>
-            {!user ? (
-              <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để thanh toán</button>
+            {selectedPurchaseProduct.listing_type === "auction" ? (
+              !user ? (
+                <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để đấu giá</button>
+              ) : (
+                <div className="auction-bid-panel">
+                  {(() => {
+                    const auction = selectedPurchaseProduct.auction || {};
+                    const currentPrice = Number(auction.current_price || auction.starting_price || selectedPurchaseProduct.price || 0);
+                    const minimumBid = auction.bid_count
+                      ? currentPrice + Number(auction.min_increment || selectedPurchaseProduct.auction_min_increment || 0)
+                      : Number(auction.starting_price || selectedPurchaseProduct.price || 0);
+                    const bidAmount = Number(auctionBidAmount);
+                    const timeLeft = auction.ends_at ? new Date(auction.ends_at).getTime()-auctionClockNow : null;
+                    return <>
+                      <div className="auction-bid-current">
+                        <small>{auction.bid_count ? "GIÁ CAO NHẤT HIỆN TẠI" : "GIÁ KHỞI ĐIỂM"}</small>
+                        <strong>{money(currentPrice)}</strong>
+                        <span>{auction.bid_count || 0} lượt trả giá · Bước giá tối thiểu {money(auction.min_increment || selectedPurchaseProduct.auction_min_increment)}</span>
+                      </div>
+                      <div className="auction-fee-note">Phí sàn 5% được khấu trừ từ tiền người bán nhận khi đơn hoàn tất. Người thắng thanh toán đúng mức giá trúng.</div>
+                      <div className="auction-bid-timer">
+                        {auction.auction_status === "waiting_first_bid"
+                          ? "ĐỒNG HỒ CHƯA CHẠY · CHỜ LƯỢT ĐẤU GIÁ ĐẦU TIÊN"
+                          : timeLeft > 0
+                            ? "THỜI GIAN CÒN LẠI · " + formatAuctionCountdown(timeLeft)
+                            : "ĐÃ HẾT GIỜ · ĐANG CHỐT PHIÊN"}
+                      </div>
+                      <label className="auction-bid-input">
+                        Mức giá muốn đấu (VNĐ)
+                        <input type="number" min={minimumBid} step="1" value={auctionBidAmount} onChange={e=>setAuctionBidAmount(e.target.value)}/>
+                        <small>Giá thấp nhất có thể đặt lúc này: {money(minimumBid)}.</small>
+                      </label>
+                      {selectedPurchaseProduct.seller_id === user.id
+                        ? <div className="callout">Đây là tin của bạn. Bạn không thể tự đấu giá sản phẩm của mình.</div>
+                        : wallet.available_balance < bidAmount
+                          ? <div className="callout">Số dư khả dụng chưa đủ để tạm giữ {money(bidAmount)}. Bạn còn thiếu {money(Math.max(0,bidAmount-Number(wallet.available_balance||0)))}.</div>
+                          : <div className="callout">Khi đặt giá thành công, {money(bidAmount)} sẽ được tạm giữ trong ví. Nếu bị trả giá cao hơn, tiền sẽ tự hoàn lại số dư khả dụng.</div>}
+                      <button type="button" className="primary full"
+                        disabled={auctionBidBusy || !purchasePolicyAgreed || !Number.isSafeInteger(bidAmount) || bidAmount<minimumBid || wallet.available_balance<bidAmount || selectedPurchaseProduct.seller_id===user.id || auction.auction_status==="ended" || (auction.auction_status==="active" && timeLeft<=0)}
+                        onClick={()=>placeAuctionBid(selectedPurchaseProduct)}>
+                        {auctionBidBusy ? "Đang ghi nhận giá..." : !purchasePolicyAgreed ? "Đọc và đồng ý chính sách để đấu" : "Đặt giá " + money(bidAmount)}
+                      </button>
+                      {wallet.available_balance < bidAmount && <button type="button" className="wallet-topup-cta" onClick={async()=>{setSelectedPurchaseProduct(null);setTab("account");setAccountSection("wallet");await loadWallet(user);}}>
+                        <Wallet size={17}/> Nạp tiền vào ví để đấu giá
+                      </button>}
+                      <div className="auction-bid-history">
+                        <b>LỊCH SỬ TRẢ GIÁ GẦN NHẤT</b>
+                        {auctionBidHistoryLoading ? <small>Đang tải lịch sử...</small>
+                          : auctionBidHistory.length
+                            ? auctionBidHistory.map((bid,index)=><div key={bid.created_at+"-"+index}><span>{money(bid.amount)}</span><small>{new Date(bid.created_at).toLocaleString("vi-VN")}</small></div>)
+                            : <small>Chưa có lượt trả giá nào.</small>}
+                      </div>
+                    </>;
+                  })()}
+                </div>
+              )
             ) : (
-              <>
-                {selectedPurchaseProduct.seller_id === user.id
-                  ? <div className="callout">Đây là sản phẩm của chính Gmail đang đăng nhập. Bạn không thể tự mua tin của mình; hãy đổi sang tài khoản mua hàng khác.</div>
-                  : Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)
-                    ? <div className="callout">Số dư ví chưa đủ. Bạn cần nạp thêm {money(Number(selectedPurchaseProduct.price || 0) - Number(wallet.available_balance || 0))}. Mở Ví & nạp/rút để tạo phiếu QR; Admin sẽ kiểm tra tiền thực nhận rồi cộng ví thủ công.</div>
-                    : <div className="callout">Thanh toán bằng số dư ví CHỢGAME. Tiền sẽ được giữ cho đến khi bàn giao hoàn tất.</div>}
-                <button
-                  type="button"
-                  className="primary full"
-                  disabled={busy || !purchasePolicyAgreed || selectedPurchaseProduct.seller_id === user.id || Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)}
-                  onClick={()=>createOrder(selectedPurchaseProduct)}
-                >
-                  {busy ? "Đang thanh toán..." : !purchasePolicyAgreed ? "Đọc và đồng ý chính sách để thanh toán" : "Thanh toán bằng ví · " + money(selectedPurchaseProduct.price)}
-                </button>
-                {Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0) &&
-                  <button type="button" className="wallet-topup-cta" onClick={async()=>{setSelectedPurchaseProduct(null);setTab("account");setAccountSection("wallet");await loadWallet(user);}}>
-                    <Wallet size={17}/> Nạp tiền vào ví để mua
-                  </button>}
-              </>
+              !user ? (
+                <button type="button" className="primary full" onClick={()=>{setSelectedPurchaseProduct(null);signIn();}}>Đăng nhập để thanh toán</button>
+              ) : (
+                <>
+                  {selectedPurchaseProduct.seller_id === user.id
+                    ? <div className="callout">Đây là sản phẩm của chính Gmail đang đăng nhập. Bạn không thể tự mua tin của mình; hãy đổi sang tài khoản mua hàng khác.</div>
+                    : Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0)
+                      ? <div className="callout">Số dư ví chưa đủ. Bạn cần nạp thêm {money(Number(selectedPurchaseProduct.price || 0) - Number(wallet.available_balance || 0))}. Mở Ví & nạp/rút để tạo phiếu QR; Admin sẽ kiểm tra tiền thực nhận rồi cộng ví thủ công.</div>
+                      : <div className="callout">Thanh toán bằng số dư ví CHỢGAME. Tiền sẽ được giữ cho đến khi bàn giao hoàn tất.</div>}
+                  <button type="button" className="primary full"
+                    disabled={busy || !purchasePolicyAgreed || selectedPurchaseProduct.seller_id===user.id || Number(wallet.available_balance||0)<Number(selectedPurchaseProduct.price||0)}
+                    onClick={()=>createOrder(selectedPurchaseProduct)}>
+                    {busy ? "Đang thanh toán..." : !purchasePolicyAgreed ? "Đọc và đồng ý chính sách để thanh toán" : "Thanh toán bằng ví · " + money(selectedPurchaseProduct.price)}
+                  </button>
+                  {Number(wallet.available_balance || 0) < Number(selectedPurchaseProduct.price || 0) &&
+                    <button type="button" className="wallet-topup-cta" onClick={async()=>{setSelectedPurchaseProduct(null);setTab("account");setAccountSection("wallet");await loadWallet(user);}}>
+                      <Wallet size={17}/> Nạp tiền vào ví để mua
+                    </button>}
+                </>
+              )
             )}
           </section>
         </div>
@@ -3667,7 +3887,8 @@ function App() {
                 <h2 id="admin-product-modal-title">{row.product_code||row.id}</h2>
                 <div className="admin-product-detail-grid">
                   <div><small>TÊN GAME</small><b>{row.game_name||"Chưa cập nhật"}</b></div>
-                  <div><small>GIÁ ĐĂNG BÁN</small><b>{money(row.price)}</b></div>
+                  <div><small>{row.listing_type==="auction" ? "GIÁ KHỞI ĐIỂM" : "GIÁ ĐĂNG BÁN"}</small><b>{money(row.price)}</b></div>
+                  {row.listing_type==="auction" && <div><small>HÌNH THỨC</small><b>Đấu giá · bước giá {money(row.auction_min_increment)} · đồng hồ đặt lại {row.auction_countdown_minutes} phút</b></div>}
                   <div><small>TRẠNG THÁI</small><b>{row.status==="pending"?"Chờ duyệt":row.status==="approved"?"Đã duyệt":row.status==="rejected"?"Đã từ chối":row.status}</b></div>
                   <div><small>NGÀY ĐĂNG</small><b>{row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):"Không rõ"}</b></div>
                 </div>
