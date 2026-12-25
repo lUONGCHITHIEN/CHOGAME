@@ -52,3 +52,9 @@ npm install
 npm run build
 ```
 Build marker: `CHOGAME_GOOGLE_LOGIN_V13_20261222`.
+
+## Native Android / iOS app (Capacitor 8)
+
+CHỢGAME now includes a Capacitor wrapper and native Google OAuth callback handling. See [NATIVE-APP-SETUP.md](./NATIVE-APP-SETUP.md) for Android/iOS setup, Supabase deep links, push prerequisites, and the store-review blockers. The native folders are generated locally with `npm run cap:add:android` and `npm run cap:add:ios`; do not hand-create them.
+
+The native app is not yet store-ready. Game-account transactions and the current bank-transfer wallet flow require policy review before any Google Play/App Store submission. Native push also needs Firebase/APNs credentials and a token-delivery backend.
