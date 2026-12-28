@@ -1986,7 +1986,7 @@ function App() {
 
   async function openAdminSection(section) {
     setAdminSearch("");
-    setAdminStatusFilter(section === "products" ? "approved" : "pending");
+    setAdminStatusFilter(section === "products" ? "approved" : section === "deposits" ? "awaiting_review" : "pending");
     setAdminSection(section);
     if (section === "notifications") setNotificationFilter("all");
     setSelectedMember(null);
