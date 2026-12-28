@@ -5,7 +5,7 @@ import { Capacitor } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import {
-  Home, PlusCircle, ClipboardList, UserRound, Search,
+  Home, PlusCircle, ClipboardList, UserRound, Search, Gavel,
   ShieldCheck, Menu, X, Upload, LogIn, LogOut, Bell, MessageCircle, Send, CheckCheck, Headphones, Paperclip, Image as ImageIcon,
   Package, ChevronRight, Info, Filter, Wallet, Store, RefreshCw, Eye, Pencil,
   CheckCircle2, AlertCircle, Trash2
@@ -37,7 +37,7 @@ const clearGoogleOAuthLock = () => {
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
 const MIN_LISTING_PRICE = 50000;
-const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V66_20261228";
+const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V67_20261228";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -129,6 +129,11 @@ function App() {
     platform_settings: [], support_tickets: [], support_archives: [], completed_products: []
   });
   const [adminLoading, setAdminLoading] = useState(false);
+  const [adminAuctions, setAdminAuctions] = useState([]);
+  const [adminAuctionsLoading, setAdminAuctionsLoading] = useState(false);
+  const [adminAuctionsError, setAdminAuctionsError] = useState("");
+  const [adminAuctionFilter, setAdminAuctionFilter] = useState("all");
+  const [expandedAdminAuctionId, setExpandedAdminAuctionId] = useState(null);
   const [violationBusy, setViolationBusy] = useState(false);
   const [adminErrors, setAdminErrors] = useState({});
   const [selectedMember, setSelectedMember] = useState(null);
@@ -697,6 +702,12 @@ function App() {
     const timer = window.setInterval(refreshActiveOrder, 5000);
     return () => window.clearInterval(timer);
   }, [activeOrderChatId, user?.id, profile.role]);
+
+  useEffect(() => {
+    if (!supabase || !user || !isAdminRoute || profile.role !== "admin" || adminSection !== "auctions") return undefined;
+    const timer = window.setInterval(() => loadAdminAuctions(), 10000);
+    return () => window.clearInterval(timer);
+  }, [user?.id, isAdminRoute, profile.role, adminSection]);
 
   useEffect(() => {
     if (!supabase || !user || isAdminRoute || tab !== "orders") return undefined;
@@ -2004,13 +2015,38 @@ function App() {
     return updates;
   }
 
+  async function loadAdminAuctions() {
+    if (!supabase || profile.role !== "admin") {
+      setAdminAuctionsError("Tài khoản này không có quyền xem đấu giá.");
+      return [];
+    }
+    setAdminAuctionsLoading(true);
+    setAdminAuctionsError("");
+    try {
+      // Finalize sessions whose countdown has elapsed, then read the Admin-only auction ledger.
+      await supabase.rpc("chogame_finalize_expired_auctions");
+      const { data, error } = await supabase.rpc("chogame_admin_list_auctions");
+      if (error) throw error;
+      const rows = data || [];
+      setAdminAuctions(rows);
+      return rows;
+    } catch (error) {
+      setAdminAuctionsError(error?.message || "Không tải được dữ liệu đấu giá.");
+      return [];
+    } finally {
+      setAdminAuctionsLoading(false);
+    }
+  }
+
   async function openAdminSection(section) {
     setAdminSearch("");
     setAdminStatusFilter(section === "products" ? "approved" : section === "deposits" ? "awaiting_review" : section === "orders" ? "handover" : "pending");
+    if (section === "auctions") setAdminAuctionFilter("all");
     setAdminSection(section);
     if (section === "notifications") setNotificationFilter("all");
     setSelectedMember(null);
     await loadAdminData();
+    if (section === "auctions") await loadAdminAuctions();
     if (section === "notifications") await loadNotifications("admin");
   }
 
@@ -2783,6 +2819,7 @@ function App() {
     { label: "SÀN GIAO DỊCH", items: [
       ["products", "Quản lý sản phẩm", Store],
       ["orders", "Đơn hàng mua bán", ClipboardList],
+      ["auctions", "Đơn hàng đấu giá", Gavel],
       ["escrows", "Tiền giữ & chi trả", Wallet]
     ]},
     { label: "TÀI CHÍNH", items: [
@@ -2909,6 +2946,7 @@ function App() {
                     <Icon size={18}/><span>{label}</span>
                     {key==="support" && adminUnreadSupport>0 && <em>{adminUnreadSupport>99?"99+":adminUnreadSupport}</em>}
                     {key==="notifications" && adminUnreadNotifications>0 && <em>{adminUnreadNotifications>99?"99+":adminUnreadNotifications}</em>}
+                    {key==="auctions" && adminAuctions.filter(row=>["waiting_first_bid","active"].includes(row.auction_status)).length>0 && <em>{adminAuctions.filter(row=>["waiting_first_bid","active"].includes(row.auction_status)).length}</em>}
                   </button>
                 ))}
               </div>
@@ -3478,8 +3516,8 @@ function App() {
                 <small data-build={CHOGAME_BUILD_ID}>Hệ thống quản trị · {CHOGAME_BUILD_ID}</small>
               </div>
               <div className="admin-page-actions">
-                <button type="button" onClick={loadAdminData} disabled={adminLoading}>
-                  <RefreshCw size={15}/> {adminLoading?"Đang tải...":"Làm mới"}
+                <button type="button" onClick={()=>{loadAdminData();if(adminSection==="auctions")loadAdminAuctions();}} disabled={adminLoading||adminAuctionsLoading}>
+                  <RefreshCw size={15}/> {adminLoading||adminAuctionsLoading?"Đang tải...":"Làm mới"}
                 </button>
                 <button type="button" className="admin-home-action" onClick={()=>window.location.assign("/")}>
                   <Home size={15}/> Trang thành viên
@@ -3761,7 +3799,88 @@ function App() {
                   </article>;
                 })}</div> : <div className="empty">{adminStatusFilter==="handover"?"Hiện không có đơn nào đang chat và chờ bàn giao. Khi người mua thanh toán, đơn sẽ tự xuất hiện tại đây để Admin theo dõi.":adminStatusFilter==="awaiting_admin_release"?"Chưa có đơn nào mà cả hai bên đã xác nhận và đang chờ Admin quyết toán.":adminStatusFilter==="disputed"?"Hiện không có đơn tranh chấp cần xử lý.":"Không có đơn hàng trong mục này."}</div>}
               </>
-              : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : <>
+              : adminSection==="auctions" ? (
+                <div className="admin-auction-workspace">
+                  <div className="admin-auction-head">
+                    <div>
+                      <div className="eyebrow">THEO DÕI PHIÊN & ĐƠN TRÚNG ĐẤU GIÁ</div>
+                      <h3>Đấu giá đang hoạt động và lịch sử chốt phiên</h3>
+                      <p>Theo dõi lượt trả giá, người đang dẫn đầu và thời gian kết thúc. Khi hết giờ, hệ thống tự tạo đơn bàn giao; đơn đó vẫn được xử lý ở mục Đơn hàng mua bán.</p>
+                    </div>
+                    <button type="button" onClick={loadAdminAuctions} disabled={adminAuctionsLoading}><RefreshCw size={15}/>{adminAuctionsLoading?"Đang tải...":"Làm mới đấu giá"}</button>
+                  </div>
+                  {adminAuctionsError ? <div className="empty">Không tải được dữ liệu đấu giá: {adminAuctionsError}</div> : <>
+                    <div className="admin-auction-metrics">
+                      <div><small>ĐANG MỞ</small><b>{adminAuctions.filter(row=>["waiting_first_bid","active"].includes(row.auction_status)).length}</b></div>
+                      <div><small>ĐANG CÓ LƯỢT ĐẤU</small><b>{adminAuctions.filter(row=>row.auction_status==="active").length}</b></div>
+                      <div><small>CHỜ LƯỢT ĐẦU</small><b>{adminAuctions.filter(row=>row.auction_status==="waiting_first_bid").length}</b></div>
+                      <div><small>ĐÃ CHỐT PHIÊN</small><b>{adminAuctions.filter(row=>row.auction_status==="ended").length}</b></div>
+                    </div>
+                    <div className="admin-auction-tabs">
+                      {[
+                        ["open","Đang mở",adminAuctions.filter(row=>["waiting_first_bid","active"].includes(row.auction_status)).length],
+                        ["waiting_first_bid","Chờ lượt đầu",adminAuctions.filter(row=>row.auction_status==="waiting_first_bid").length],
+                        ["active","Đang đấu",adminAuctions.filter(row=>row.auction_status==="active").length],
+                        ["ended","Đã chốt",adminAuctions.filter(row=>row.auction_status==="ended").length],
+                        ["cancelled","Đã hủy",adminAuctions.filter(row=>row.auction_status==="cancelled").length],
+                        ["all","Tất cả",adminAuctions.length]
+                      ].map(([value,label,count])=><button type="button" key={value} className={adminAuctionFilter===value?"active":""} onClick={()=>setAdminAuctionFilter(value)}>{label}<b>{count}</b></button>)}
+                    </div>
+                    {adminAuctionsLoading && !adminAuctions.length ? <div className="empty">Đang tải các phiên đấu giá...</div> : (() => {
+                      const rows=adminAuctions.filter(row=>adminAuctionFilter==="all"
+                        || (adminAuctionFilter==="open"&&["waiting_first_bid","active"].includes(row.auction_status))
+                        || row.auction_status===adminAuctionFilter);
+                      return rows.length ? <div className="admin-auction-list">{rows.map(row=>{
+                        const isExpanded=expandedAdminAuctionId===row.auction_id;
+                        const remaining=row.ends_at?new Date(row.ends_at).getTime()-auctionClockNow:null;
+                        const statusLabel=row.auction_status==="waiting_first_bid"?"CHỜ LƯỢT ĐẦU TIÊN":row.auction_status==="active"?(remaining>0?"ĐANG ĐẤU GIÁ":"ĐÃ HẾT GIỜ · ĐANG CHỐT"):row.auction_status==="ended"?"ĐÃ CHỐT PHIÊN":"ĐÃ HỦY";
+                        const bidHistory=Array.isArray(row.bid_history)?row.bid_history:[];
+                        const linkedOrder=row.order_id?adminData.orders.find(order=>order.id===row.order_id):null;
+                        return <article className="admin-auction-card" key={row.auction_id}>
+                          <div className="admin-auction-cover">{row.image_urls?.[0]?<img src={productImageUrl(row.image_urls[0])} alt={row.game_name||"Ảnh sản phẩm"}/>:<Gavel size={25}/>}</div>
+                          <div className="admin-auction-main">
+                            <div className="admin-auction-topline"><b>{row.product_code||row.auction_id}</b><span className={"admin-auction-status "+(row.auction_status==="active"?"live":row.auction_status==="waiting_first_bid"?"waiting":row.auction_status==="ended"?"ended":"cancelled")}>{statusLabel}</span></div>
+                            <h4>{row.game_name||"Sản phẩm đấu giá"}</h4>
+                            <div className="admin-auction-price-grid">
+                              <div><small>GIÁ KHỞI ĐIỂM</small><b>{money(row.starting_price)}</b></div>
+                              <div><small>{row.bid_count>0?"GIÁ ĐANG DẪN ĐẦU":"GIÁ HIỆN TẠI"}</small><b>{money(row.current_price)}</b></div>
+                              <div><small>LƯỢT TRẢ GIÁ</small><b>{row.bid_count||0}</b></div>
+                            </div>
+                            <div className="admin-auction-detail-line"><span>Người bán: <b>{row.seller_name||"Chưa cập nhật"}</b></span>{row.highest_bidder_name&&<span>Đang dẫn đầu: <b>{row.highest_bidder_name}</b></span>}</div>
+                            <div className="admin-auction-timing">
+                              <span>Bước giá: <b>{money(row.min_increment)}</b></span>
+                              <span>Đếm ngược: <b>{row.countdown_minutes} phút</b></span>
+                              {row.auction_status==="waiting_first_bid"&&<strong>Đồng hồ chưa chạy</strong>}
+                              {row.auction_status==="active"&&<strong>{remaining>0?"Còn "+formatAuctionCountdown(remaining):"Đang chờ hệ thống chốt phiên"}</strong>}
+                              {row.auction_status==="ended"&&row.ended_at&&<span>Đã chốt: <b>{new Date(row.ended_at).toLocaleString("vi-VN")}</b></span>}
+                            </div>
+                            <div className="admin-auction-actions">
+                              <button type="button" onClick={()=>setExpandedAdminAuctionId(isExpanded?null:row.auction_id)}>{isExpanded?"Ẩn lịch sử":"Xem lượt trả giá"} <ChevronRight size={14}/></button>
+                              {row.order_id&&<button type="button" className="primary" onClick={async()=>{
+                                const refreshed=linkedOrder?null:await loadAdminData();
+                                const order=linkedOrder||(refreshed?.orders||[]).find(item=>item.id===row.order_id);
+                                if(order){
+                                  const escrowRows=refreshed?.order_escrows||adminData.order_escrows;
+                                  const escrow=escrowRows.find(item=>item.order_id===order.id);
+                                  setSelectedAdminOrder({...order,escrow});
+                                  setOrderAdminReason("");setTimeoutAdminReason("");
+                                  loadOrderChat(order.id,true);
+                                }else setNotice("Phiên đã chốt nhưng chưa tải được đơn bàn giao liên kết.");
+                              }}><ClipboardList size={14}/> Mở đơn bàn giao{row.order_code?" · "+row.order_code:""}</button>}
+                            </div>
+                            {isExpanded&&<div className="admin-auction-history">
+                              <div className="eyebrow">LỊCH SỬ TRẢ GIÁ · TỐI ĐA 20 LƯỢT GẦN NHẤT</div>
+                              {bidHistory.length?bidHistory.map((bid,index)=><div className="admin-auction-bid-row" key={row.auction_id+"-"+index}>
+                                <b>{money(bid.amount)}</b><span>{bid.bidder_name}</span><time>{bid.created_at?new Date(bid.created_at).toLocaleString("vi-VN"):""}</time>
+                              </div>):<div className="admin-auction-no-bids">Chưa có ai đặt giá. Phiên sẽ chỉ bắt đầu đếm ngược khi có lượt trả giá hợp lệ đầu tiên.</div>}
+                            </div>}
+                          </div>
+                        </article>;
+                      })}</div> : <div className="empty">Không có phiên đấu giá trong mục này.</div>;
+                    })()}
+                  </>}
+                </div>
+              ) : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : <>
                 {renderAdminStatusTabs("escrows",adminData.order_escrows)}
                 {filterAdminRows("escrows",adminData.order_escrows).length ? <div className="admin-list admin-escrow-list">{filterAdminRows("escrows",adminData.order_escrows).map(row=>{
                   const linkedOrder = adminData.orders.find(order => order.id === row.order_id);
