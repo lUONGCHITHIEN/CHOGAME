@@ -124,7 +124,7 @@ function App() {
   const [adminData, setAdminData] = useState({
     profiles: [], products: [], orders: [], transactions: [],
     wallet_accounts: [], wallet_ledger: [], deposit_requests: [],
-    withdrawal_requests: [], order_escrows: [], order_payouts: [], platform_fee_ledger: [], account_penalties: [],
+    withdrawal_requests: [], order_escrows: [], order_payouts: [], order_refunds: [], platform_fee_ledger: [], account_penalties: [],
     revenue_summary: {},
     platform_settings: [], support_tickets: [], support_archives: [], completed_products: []
   });
@@ -214,6 +214,9 @@ function App() {
   const [timeoutAdminReason, setTimeoutAdminReason] = useState("");
   const [escrowActionBusy, setEscrowActionBusy] = useState(false);
   const [payoutProofFiles, setPayoutProofFiles] = useState({});
+  const [depositProofFiles, setDepositProofFiles] = useState({});
+  const [withdrawalProofFiles, setWithdrawalProofFiles] = useState({});
+  const [orderRefundProofFiles, setOrderRefundProofFiles] = useState({});
 
   const games = useMemo(
     () => [
@@ -453,16 +456,36 @@ function App() {
 
   async function reportWalletDeposit(ticket) {
     if (!supabase || !user || !ticket?.id) return;
-    if (!window.confirm("Chỉ xác nhận sau khi bạn đã thực hiện chuyển khoản. Admin sẽ kiểm tra tiền thực nhận trước khi cộng ví.")) return;
+    const file = depositProofFiles[ticket.id];
+    if (!file) { setNotice("Vui lòng tải ảnh biên lai chuyển khoản của bạn trước khi báo đã chuyển."); return; }
+    if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5*1024*1024) {
+      setNotice("Ảnh biên lai phải là JPG, PNG hoặc WEBP và không quá 5 MB."); return;
+    }
+    if (!window.confirm("Bạn xác nhận đã chuyển tiền thật và ảnh biên lai vừa tải lên là chứng từ của giao dịch này? Admin sẽ đối soát sao kê trước khi cộng ví.")) return;
     setWalletBusy(true);
-    const { error } = await supabase.rpc("chogame_report_deposit_paid", { p_deposit_id: ticket.id });
-    setWalletBusy(false);
-    if (error) { setNotice(error.message); return; }
-    setDepositTicket(current => current?.id === ticket.id
-      ? { ...current, status: "reported", reported_at: new Date().toISOString() }
-      : current);
-    setNotice("Đã báo chuyển khoản. Phiếu đang chờ Admin đối soát ngân hàng.");
-    await loadWallet(user);
+    let proofPath = "";
+    try {
+      const extension = file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+      const randomPart = window.crypto?.randomUUID?.() || (Date.now()+"-"+Math.random().toString(36).slice(2));
+      proofPath = user.id+"/"+ticket.id+"/"+randomPart+"."+extension;
+      const {error:uploadError} = await supabase.storage.from("chogame-deposit-proofs").upload(proofPath,file,{
+        cacheControl:"3600",contentType:file.type,upsert:false
+      });
+      if(uploadError) throw uploadError;
+      const {error} = await supabase.rpc("chogame_report_deposit_paid",{
+        p_deposit_id:ticket.id,p_proof_path:proofPath
+      });
+      if(error) throw error;
+      setDepositProofFiles(current=>{const next={...current};delete next[ticket.id];return next;});
+      setDepositTicket(current=>current?.id===ticket.id
+        ? {...current,status:"reported",reported_at:new Date().toISOString(),proof_path:proofPath}
+        : current);
+      setNotice("Đã gửi phiếu nạp kèm ảnh biên lai. Chờ Admin kiểm tra tiền thực nhận.");
+      await loadWallet(user);
+    } catch(error) {
+      if(proofPath) { try { await supabase.storage.from("chogame-deposit-proofs").remove([proofPath]); } catch {} }
+      setNotice("Không gửi được biên lai nạp tiền: "+(error?.message||"Lỗi không xác định."));
+    } finally { setWalletBusy(false); }
   }
 
   async function requestWalletWithdrawal(e) {
@@ -1950,7 +1973,7 @@ function App() {
   async function loadAdminData() {
     if (!supabase || profile.role !== "admin") { setNotice("Tài khoản này không có quyền quản trị."); return; }
     setAdminLoading(true);
-    const names = ["profiles","products","completed_products","orders","transactions","wallet_accounts","wallet_ledger","account_penalties","deposit_requests","withdrawal_requests","order_escrows","order_payouts","platform_fee_ledger","support_tickets","support_archives","revenue_summary"];
+    const names = ["profiles","products","completed_products","orders","transactions","wallet_accounts","wallet_ledger","account_penalties","deposit_requests","withdrawal_requests","order_escrows","order_payouts","order_refunds","platform_fee_ledger","support_tickets","support_archives","revenue_summary"];
     const queries = [
       supabase.rpc("chogame_admin_list_members"),
       supabase.from("products").select("*").order("created_at",{ascending:false}).limit(500),
@@ -1960,10 +1983,11 @@ function App() {
       supabase.from("wallet_accounts").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("wallet_ledger").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("chogame_account_penalties").select("*").order("created_at",{ascending:false}).limit(500),
-      supabase.rpc("chogame_admin_list_deposits"),
-      supabase.rpc("chogame_admin_list_withdrawals"),
+      supabase.rpc("chogame_admin_list_deposits_with_proof"),
+      supabase.rpc("chogame_admin_list_withdrawals_with_proof"),
       supabase.from("order_escrows").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("chogame_order_payouts").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("chogame_order_refunds").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("platform_fee_ledger").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.rpc("chogame_admin_list_support_tickets"),
       supabase.rpc("chogame_admin_list_support_archives"),
@@ -1991,6 +2015,19 @@ function App() {
           .from("chogame-payout-proofs")
           .createSignedUrl(payout.proof_path, 3600);
         return { ...payout, proof_url: error ? "" : (data?.signedUrl || "") };
+      }));
+    }
+    const signedFiles = [
+      ["deposit_requests","chogame-deposit-proofs"],
+      ["withdrawal_requests","chogame-payout-proofs"],
+      ["order_refunds","chogame-payout-proofs"]
+    ];
+    for (const [key,bucket] of signedFiles) {
+      if (errorMap[key] || !Array.isArray(updates[key])) continue;
+      updates[key] = await Promise.all(updates[key].map(async row => {
+        if (!row.proof_path) return row;
+        const {data,error}=await supabase.storage.from(bucket).createSignedUrl(row.proof_path,3600);
+        return {...row,proof_url:error?"":(data?.signedUrl||"")};
       }));
     }
     if (settingsResult.error) {
@@ -2162,7 +2199,8 @@ function App() {
   }
 
   async function adminConfirmDeposit(row) {
-    if (!window.confirm("Bạn đã kiểm tra tài khoản ngân hàng, mã chuyển khoản và số tiền thực nhận khớp với phiếu này? Hệ thống sẽ cộng đúng " + money(row.amount) + " vào ví thành viên.")) return;
+    if (!row?.proof_path || !row?.proof_url) { setNotice("Phiếu nạp chưa có ảnh biên lai để Admin đối soát. Không thể cộng tiền."); return; }
+    if (!window.confirm("Bạn đã xem ảnh biên lai, kiểm tra sao kê ngân hàng, mã chuyển khoản và số tiền thực nhận khớp với phiếu này? Hệ thống sẽ cộng đúng " + money(row.amount) + " vào ví thành viên.")) return;
     const { error } = await supabase.rpc("chogame_admin_confirm_deposit", { p_deposit_id: row.id, p_provider_reference: null });
     if (error) { setNotice(error.message); return; }
     setNotice("Đã xác nhận khoản nạp và cộng đúng số tiền trên phiếu vào ví."); await loadAdminData();
@@ -2185,12 +2223,35 @@ function App() {
   }
 
   async function adminCompleteWithdrawal(row) {
-    const providerRef = window.prompt("Nhập mã tham chiếu giao dịch ngân hàng SAU KHI bạn đã chuyển tiền thành công:");
+    const file = withdrawalProofFiles[row.id];
+    if(!file){setNotice("Tải ảnh giao dịch chuyển tiền của CHỢGAME lên trước khi xác nhận rút tiền.");return;}
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){
+      setNotice("Ảnh giao dịch phải là JPG, PNG hoặc WEBP và không quá 5 MB.");return;
+    }
+    const providerRef = window.prompt("Nhập mã tham chiếu giao dịch ngân hàng sau khi đã chuyển tiền thành công:");
     if (providerRef === null) return;
     if (!providerRef.trim()) { setNotice("Cần nhập mã tham chiếu giao dịch ngân hàng."); return; }
-    const { error } = await supabase.rpc("chogame_admin_complete_withdrawal", { p_withdrawal_id: row.id, p_provider_reference: providerRef.trim() });
-    if (error) { setNotice(error.message); return; }
-    setNotice("Đã ghi nhận chuyển khoản và hoàn tất yêu cầu rút."); await loadAdminData();
+    setEscrowActionBusy(true);
+    let proofPath="";
+    try{
+      const extension=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+      const randomPart=window.crypto?.randomUUID?.()||(Date.now()+"-"+Math.random().toString(36).slice(2));
+      proofPath="withdrawals/"+row.id+"/"+randomPart+"."+extension;
+      const {error:uploadError}=await supabase.storage.from("chogame-payout-proofs").upload(proofPath,file,{
+        cacheControl:"3600",contentType:file.type,upsert:false
+      });
+      if(uploadError) throw uploadError;
+      const {error}=await supabase.rpc("chogame_admin_complete_withdrawal",{
+        p_withdrawal_id:row.id,p_provider_reference:providerRef.trim(),p_proof_path:proofPath
+      });
+      if(error) throw error;
+      setWithdrawalProofFiles(current=>{const next={...current};delete next[row.id];return next;});
+      setNotice("Đã lưu ảnh giao dịch của CHỢGAME, xác nhận chuyển tiền và hoàn tất yêu cầu rút.");
+      await loadAdminData();
+    }catch(error){
+      if(proofPath){try{await supabase.storage.from("chogame-payout-proofs").remove([proofPath]);}catch{}}
+      setNotice("Không xác nhận được khoản rút: "+(error?.message||"Lỗi không xác định."));
+    }finally{setEscrowActionBusy(false);}
   }
 
   async function adminRejectWithdrawal(row) {
@@ -2204,8 +2265,8 @@ function App() {
 
   async function adminReleaseEscrow(row) {
     if (!supabase || profile.role !== "admin" || !row?.order_id) return false;
-    if (row.status !== "awaiting_admin_release" || !row.buyer_confirmed || !row.seller_confirmed) {
-      setNotice("Chỉ xác nhận chuyển tiền khi cả người mua và người bán đã xác nhận bàn giao.");
+    if (row.status !== "awaiting_admin_release") {
+      setNotice("Đơn chưa ở trạng thái chờ Admin chuyển tiền.");
       return false;
     }
     const payout = adminData.order_payouts.find(item => item.order_id === row.order_id);
