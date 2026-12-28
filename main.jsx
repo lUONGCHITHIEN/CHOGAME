@@ -37,7 +37,7 @@ const clearGoogleOAuthLock = () => {
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
 const MIN_LISTING_PRICE = 50000;
-const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V64_20261228";
+const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V65_20261228";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -170,6 +170,7 @@ function App() {
   const [selectedPurchaseProduct, setSelectedPurchaseProduct] = useState(null);
   const [auctionWinnerNotice, setAuctionWinnerNotice] = useState(null);
   const [handoverSuccessNotice, setHandoverSuccessNotice] = useState(null);
+  const handoverStateRef = useRef({ userId: null, initialized: false, states: new Map() });
   const [selectedPurchaseImageIndex, setSelectedPurchaseImageIndex] = useState(0);
   const [purchasePolicyAgreed, setPurchasePolicyAgreed] = useState(false);
   const [adminSearch, setAdminSearch] = useState("");
@@ -702,56 +703,64 @@ function App() {
 
   useEffect(() => {
     if (!user || isAdminRoute || !profileReady || !orders.length) return;
-    const isSeen = key => {
-      try { return window.localStorage.getItem(key) === "1"; } catch { return false; }
-    };
-    const markSeen = key => {
-      try { window.localStorage.setItem(key, "1"); } catch {}
-    };
-    const now = Date.now();
-    const winner = orders.find(order => {
-      const createdAt = new Date(order.created_at || 0).getTime();
-      const key = "chogame_auction_winner_" + user.id + "_" + order.id;
-      return order.buyer_id === user.id
-        && order.product?.listing_type === "auction"
-        && order.escrow?.status === "held"
-        && createdAt > 0 && now - createdAt >= 0 && now - createdAt <= 30 * 60 * 1000
-        && !isSeen(key);
-    });
-    if (winner) {
-      markSeen("chogame_auction_winner_" + user.id + "_" + winner.id);
+
+    // Establish a baseline on page load. Historical completed orders must never
+    // open a "success" popup just because the member visits the website.
+    if (handoverStateRef.current.userId !== user.id) {
+      handoverStateRef.current = { userId: user.id, initialized: false, states: new Map() };
+    }
+
+    const previous = handoverStateRef.current.states;
+    const next = new Map();
+    for (const order of orders) {
+      next.set(order.id, {
+        escrowStatus: order.escrow?.status || "",
+        listingType: order.product?.listing_type || "",
+        createdAt: order.created_at || null
+      });
+    }
+
+    if (!handoverStateRef.current.initialized) {
+      handoverStateRef.current.states = next;
+      handoverStateRef.current.initialized = true;
+      return;
+    }
+
+    let winnerNotice = null;
+    let successNotice = null;
+    for (const order of orders) {
+      const before = previous.get(order.id);
+      const after = next.get(order.id);
+      if (!after) continue;
+
+      // A new auction order only triggers when it appears during this active
+      // session, not when old orders are loaded on first visit.
+      if (!before && order.buyer_id === user.id
+          && after.listingType === "auction" && after.escrowStatus === "held") {
+        winnerNotice = order;
+        break;
+      }
+
+      if (!before) continue;
+      if (before.escrowStatus === "awaiting_admin_release"
+          && after.escrowStatus === "released") {
+        successNotice = { type: "completed", order };
+        break;
+      }
+      if (before.escrowStatus === "held"
+          && after.escrowStatus === "awaiting_admin_release") {
+        successNotice = { type: "awaiting", order };
+        break;
+      }
+    }
+
+    handoverStateRef.current.states = next;
+    if (winnerNotice) {
       setTab("orders");
-      setAuctionWinnerNotice(winner);
-      loadOrderChat(winner.id, false, winner.moderation_warning || "");
-      return;
-    }
-
-    const completed = orders.find(order => {
-      const releasedAt = new Date(order.escrow?.released_at || 0).getTime();
-      const key = "chogame_handover_done_" + user.id + "_" + order.id;
-      return order.escrow?.status === "released"
-        && releasedAt > 0 && now - releasedAt >= 0 && now - releasedAt <= 7 * 24 * 60 * 60 * 1000
-        && !isSeen(key);
-    });
-    if (completed) {
-      markSeen("chogame_handover_done_" + user.id + "_" + completed.id);
-      setHandoverSuccessNotice({ type: "completed", order: completed });
-      return;
-    }
-
-    const bothConfirmed = orders.find(order => {
-      const confirmedAt = Math.max(
-        new Date(order.escrow?.buyer_confirmed_at || 0).getTime(),
-        new Date(order.escrow?.seller_confirmed_at || 0).getTime()
-      );
-      const key = "chogame_handover_wait_" + user.id + "_" + order.id;
-      return order.escrow?.status === "awaiting_admin_release"
-        && confirmedAt > 0 && now - confirmedAt >= 0 && now - confirmedAt <= 30 * 60 * 1000
-        && !isSeen(key);
-    });
-    if (bothConfirmed) {
-      markSeen("chogame_handover_wait_" + user.id + "_" + bothConfirmed.id);
-      setHandoverSuccessNotice({ type: "awaiting", order: bothConfirmed });
+      setAuctionWinnerNotice(winnerNotice);
+      loadOrderChat(winnerNotice.id, false, winnerNotice.moderation_warning || "");
+    } else if (successNotice) {
+      setHandoverSuccessNotice(successNotice);
     }
   }, [orders, user?.id, isAdminRoute, profileReady]);
 
@@ -2242,9 +2251,17 @@ function App() {
     if (!row) return null;
     const payout = adminData.order_payouts.find(item => item.order_id === row.order_id);
     const selectedFile = payoutProofFiles[row.order_id];
+    if (payout?.status === "wallet_credited") {
+      return <div className="admin-payout-legacy">
+        <b>ĐÃ CỘNG VÀO VÍ NGƯỜI BÁN · LUỒNG CŨ</b>
+        <strong>{money(payout.seller_amount)}</strong>
+        <small>{payout.settled_at ? "Ghi nhận cộng ví: " + new Date(payout.settled_at).toLocaleString("vi-VN") : "Đã có bút toán cộng tiền vào ví nội bộ."}</small>
+        <p>Khoản này đã được ghi có vào ví CHỢGAME theo cơ chế cũ. Đây không phải chứng từ chuyển khoản ngân hàng; không được chuyển lại khoản tiền này.</p>
+      </div>;
+    }
     if (payout?.status === "paid") {
       return <div className="admin-payout-paid">
-        <div><b>ĐÃ XÁC NHẬN ĐÃ CHUYỂN TIỀN</b><small>Người bán nhận thực tế: {money(payout.seller_amount)} · Phí sàn: {money(payout.commission_amount)}</small></div>
+        <div><b>{payout.settlement_method === "bank_transfer" ? "ĐÃ XÁC NHẬN CHUYỂN KHOẢN NGÂN HÀNG" : "ĐÃ QUYẾT TOÁN"}</b><small>Người bán nhận: {money(payout.seller_amount)} · Phí sàn: {money(payout.commission_amount)}</small></div>
         {payout.confirmed_at && <small>Admin xác nhận: {new Date(payout.confirmed_at).toLocaleString("vi-VN")}</small>}
         {payout.proof_url
           ? <a href={payout.proof_url} target="_blank" rel="noreferrer"><img src={payout.proof_url} alt="Ảnh chứng từ chuyển tiền"/></a>
