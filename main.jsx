@@ -37,7 +37,7 @@ const clearGoogleOAuthLock = () => {
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
 const MIN_LISTING_PRICE = 50000;
-const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V65_20261228";
+const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V66_20261228";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
