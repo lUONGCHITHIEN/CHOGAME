@@ -3463,12 +3463,7 @@ function App() {
                         ? "Trao đổi với người bán trong chat. Chỉ xác nhận sau khi đã đăng nhập và kiểm tra đúng tài khoản."
                         : "Dùng chat riêng để gửi hướng dẫn và bàn giao đúng tài khoản game. Chỉ xác nhận sau khi đã bàn giao.")}</p>
                   </div>}
-                  {isBuyer && order.credentials ? <div className="order-game-credentials">
-                    <b>{isAuction?"Thông tin tài khoản đấu giá":"Thông tin đăng nhập game"}</b>
-                    <p><span>Tên đăng nhập:</span> <strong>{order.credentials.login_name}</strong></p>
-                    <p><span>Mật khẩu:</span> <strong>{order.credentials.login_password}</strong></p>
-                    {order.credentials.delivery_note && <p><span>Ghi chú:</span> {order.credentials.delivery_note}</p>}
-                  </div> : isBuyer && order.status !== "cancelled" && <small className="muted" style={{display:"block"}}>Người bán chưa bổ sung thông tin đăng nhập game cho sản phẩm này.</small>}
+
                   {escrow && <div className="order-handover-policy">
                     <b>{isAuction?"QUY ĐỊNH KIỂM TRA TÀI KHOẢN ĐẤU GIÁ":"CHÍNH SÁCH BÀN GIAO ĐƠN GIÁ CỐ ĐỊNH"}</b>
                     <p>{isAuction
