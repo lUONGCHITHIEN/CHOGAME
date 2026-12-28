@@ -1846,7 +1846,12 @@ function App() {
     setSupportLoading(false);
     setSupportReply("");
     setSupportReplyAttachment(null);
-    await loadSupportMessages(supportTicketId);
+    const repliedTicketId = supportTicketId;
+    if (profile.role === "admin" && selectedMember?.user_id && adminSection === "profiles") {
+      await openAdminMember(selectedMember, { tab: "support", ticketId: repliedTicketId, focusId: repliedTicketId });
+    } else {
+      await loadSupportMessages(repliedTicketId);
+    }
     setNotice("Đã gửi tin nhắn chăm sóc khách hàng.");
   }
 
