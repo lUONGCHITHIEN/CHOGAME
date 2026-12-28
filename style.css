@@ -1407,3 +1407,9 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
  .member-dossier-unified-messages .support-message{width:96%;max-width:96%;padding:10px}
  .member-dossier-open-support,.member-dossier-reply{padding:10px}
 }
+
+.admin-payout-legacy{display:grid;gap:7px;margin-top:10px;padding:12px;border:1px solid #92703a;border-radius:10px;background:linear-gradient(140deg,#2d2110,#1c140c)}
+.admin-payout-legacy>b{color:#f3cf82;font-size:11px;letter-spacing:.4px}
+.admin-payout-legacy>strong{color:#ffe0a0;font-size:20px;font-variant-numeric:tabular-nums}
+.admin-payout-legacy>small{color:#c4aa7f;font-size:10px}
+.admin-payout-legacy>p{margin:0;color:#e5c999;font-size:10px;line-height:1.5}

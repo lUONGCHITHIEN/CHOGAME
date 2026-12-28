@@ -37,7 +37,7 @@ const clearGoogleOAuthLock = () => {
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
 const MIN_LISTING_PRICE = 50000;
-const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V64_20261228";
+const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V65_20261228";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -170,6 +170,7 @@ function App() {
   const [selectedPurchaseProduct, setSelectedPurchaseProduct] = useState(null);
   const [auctionWinnerNotice, setAuctionWinnerNotice] = useState(null);
   const [handoverSuccessNotice, setHandoverSuccessNotice] = useState(null);
+  const handoverStateRef = useRef({ userId: null, initialized: false, states: new Map() });
   const [selectedPurchaseImageIndex, setSelectedPurchaseImageIndex] = useState(0);
   const [purchasePolicyAgreed, setPurchasePolicyAgreed] = useState(false);
   const [adminSearch, setAdminSearch] = useState("");
@@ -702,56 +703,64 @@ function App() {
 
   useEffect(() => {
     if (!user || isAdminRoute || !profileReady || !orders.length) return;
-    const isSeen = key => {
-      try { return window.localStorage.getItem(key) === "1"; } catch { return false; }
-    };
-    const markSeen = key => {
-      try { window.localStorage.setItem(key, "1"); } catch {}
-    };
-    const now = Date.now();
-    const winner = orders.find(order => {
-      const createdAt = new Date(order.created_at || 0).getTime();
-      const key = "chogame_auction_winner_" + user.id + "_" + order.id;
-      return order.buyer_id === user.id
-        && order.product?.listing_type === "auction"
-        && order.escrow?.status === "held"
-        && createdAt > 0 && now - createdAt >= 0 && now - createdAt <= 30 * 60 * 1000
-        && !isSeen(key);
-    });
-    if (winner) {
-      markSeen("chogame_auction_winner_" + user.id + "_" + winner.id);
+
+    // Establish a baseline on page load. Historical completed orders must never
+    // open a "success" popup just because the member visits the website.
+    if (handoverStateRef.current.userId !== user.id) {
+      handoverStateRef.current = { userId: user.id, initialized: false, states: new Map() };
+    }
+
+    const previous = handoverStateRef.current.states;
+    const next = new Map();
+    for (const order of orders) {
+      next.set(order.id, {
+        escrowStatus: order.escrow?.status || "",
+        listingType: order.product?.listing_type || "",
+        createdAt: order.created_at || null
+      });
+    }
+
+    if (!handoverStateRef.current.initialized) {
+      handoverStateRef.current.states = next;
+      handoverStateRef.current.initialized = true;
+      return;
+    }
+
+    let winnerNotice = null;
+    let successNotice = null;
+    for (const order of orders) {
+      const before = previous.get(order.id);
+      const after = next.get(order.id);
+      if (!after) continue;
+
+      // A new auction order only triggers when it appears during this active
+      // session, not when old orders are loaded on first visit.
+      if (!before && order.buyer_id === user.id
+          && after.listingType === "auction" && after.escrowStatus === "held") {
+        winnerNotice = order;
+        break;
+      }
+
+      if (!before) continue;
+      if (before.escrowStatus === "awaiting_admin_release"
+          && after.escrowStatus === "released") {
+        successNotice = { type: "completed", order };
+        break;
+      }
+      if (before.escrowStatus === "held"
+          && after.escrowStatus === "awaiting_admin_release") {
+        successNotice = { type: "awaiting", order };
+        break;
+      }
+    }
+
+    handoverStateRef.current.states = next;
+    if (winnerNotice) {
       setTab("orders");
-      setAuctionWinnerNotice(winner);
-      loadOrderChat(winner.id, false, winner.moderation_warning || "");
-      return;
-    }
-
-    const completed = orders.find(order => {
-      const releasedAt = new Date(order.escrow?.released_at || 0).getTime();
-      const key = "chogame_handover_done_" + user.id + "_" + order.id;
-      return order.escrow?.status === "released"
-        && releasedAt > 0 && now - releasedAt >= 0 && now - releasedAt <= 7 * 24 * 60 * 60 * 1000
-        && !isSeen(key);
-    });
-    if (completed) {
-      markSeen("chogame_handover_done_" + user.id + "_" + completed.id);
-      setHandoverSuccessNotice({ type: "completed", order: completed });
-      return;
-    }
-
-    const bothConfirmed = orders.find(order => {
-      const confirmedAt = Math.max(
-        new Date(order.escrow?.buyer_confirmed_at || 0).getTime(),
-        new Date(order.escrow?.seller_confirmed_at || 0).getTime()
-      );
-      const key = "chogame_handover_wait_" + user.id + "_" + order.id;
-      return order.escrow?.status === "awaiting_admin_release"
-        && confirmedAt > 0 && now - confirmedAt >= 0 && now - confirmedAt <= 30 * 60 * 1000
-        && !isSeen(key);
-    });
-    if (bothConfirmed) {
-      markSeen("chogame_handover_wait_" + user.id + "_" + bothConfirmed.id);
-      setHandoverSuccessNotice({ type: "awaiting", order: bothConfirmed });
+      setAuctionWinnerNotice(winnerNotice);
+      loadOrderChat(winnerNotice.id, false, winnerNotice.moderation_warning || "");
+    } else if (successNotice) {
+      setHandoverSuccessNotice(successNotice);
     }
   }, [orders, user?.id, isAdminRoute, profileReady]);
 
@@ -2242,9 +2251,17 @@ function App() {
     if (!row) return null;
     const payout = adminData.order_payouts.find(item => item.order_id === row.order_id);
     const selectedFile = payoutProofFiles[row.order_id];
+    if (payout?.status === "wallet_credited") {
+      return <div className="admin-payout-legacy">
+        <b>ĐÃ CỘNG VÀO VÍ NGƯỜI BÁN · LUỒNG CŨ</b>
+        <strong>{money(payout.seller_amount)}</strong>
+        <small>{payout.settled_at ? "Ghi nhận cộng ví: " + new Date(payout.settled_at).toLocaleString("vi-VN") : "Đã có bút toán cộng tiền vào ví nội bộ."}</small>
+        <p>Khoản này đã được ghi có vào ví CHỢGAME theo cơ chế cũ. Đây không phải chứng từ chuyển khoản ngân hàng; không được chuyển lại khoản tiền này.</p>
+      </div>;
+    }
     if (payout?.status === "paid") {
       return <div className="admin-payout-paid">
-        <div><b>ĐÃ XÁC NHẬN ĐÃ CHUYỂN TIỀN</b><small>Người bán nhận thực tế: {money(payout.seller_amount)} · Phí sàn: {money(payout.commission_amount)}</small></div>
+        <div><b>{payout.settlement_method === "bank_transfer" ? "ĐÃ XÁC NHẬN CHUYỂN KHOẢN NGÂN HÀNG" : "ĐÃ QUYẾT TOÁN"}</b><small>Người bán nhận: {money(payout.seller_amount)} · Phí sàn: {money(payout.commission_amount)}</small></div>
         {payout.confirmed_at && <small>Admin xác nhận: {new Date(payout.confirmed_at).toLocaleString("vi-VN")}</small>}
         {payout.proof_url
           ? <a href={payout.proof_url} target="_blank" rel="noreferrer"><img src={payout.proof_url} alt="Ảnh chứng từ chuyển tiền"/></a>
@@ -3772,33 +3789,10 @@ function App() {
                       const resolutionDueAt = ticket?.status==="answered" && ticket?.updated_at
                         ? new Date(new Date(ticket.updated_at).getTime() + 24 * 60 * 60 * 1000)
                         : null;
-                      const memberRelatedOrders = ticket
-                        ? adminData.orders.filter(row => row.buyer_id === ticket.user_id || row.seller_id === ticket.user_id).slice(0, 5)
-                        : [];
+
                       return <>
                         <div className="row-between"><div><div className="eyebrow">{archive?(archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":archive.outcome==="auto_confirmed"?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"):"KIỂM TRA PHẢN ÁNH"}</div><h3>{archive?.ticket_code || ticket?.ticket_code || "Phiếu CSKH"}</h3><p>{archive?.subject || ticket?.subject || ""}</p><small>{archive?.full_name || ticket?.full_name || "Thành viên"} · {archive?.phone || ticket?.phone || "Chưa có SĐT"}</small></div></div>
-                        {ticket && <section className="support-related-orders">
-                          <div className="support-related-orders-head">
-                            <div><b>ĐƠN HÀNG CỦA THÀNH VIÊN</b><small>Đối chiếu giao dịch riêng với phiếu CSKH</small></div>
-                            <span>{memberRelatedOrders.length} đơn</span>
-                          </div>
-                          {memberRelatedOrders.length ? memberRelatedOrders.map(order => {
-                            const orderEscrow = adminData.order_escrows.find(row => row.order_id === order.id);
-                            return <div className="support-related-order" key={order.id}>
-                              <div><b>{order.order_code} · {order.game_name || "Sản phẩm"}</b>
-                                <small>{money(order.amount)} · {order.buyer_id === ticket.user_id ? "Thành viên là người mua" : "Thành viên là người bán"}</small>
-                                <small>Trạng thái: {orderEscrow?.status || order.status}</small>
-                              </div>
-                              <button type="button" onClick={() => {
-                                setSelectedAdminOrder({...order,escrow:orderEscrow});
-                                setOrderAdminReason("");
-                                setTimeoutAdminReason("");
-                                loadOrderChat(order.id,true);
-                              }}><Eye size={14}/> Mở chat đơn</button>
-                            </div>;
-                          }) : <div className="empty">Thành viên chưa có đơn hàng.</div>}
-                          <small className="support-related-orders-note">Phiếu CSKH là một yêu cầu riêng. Hệ thống không tự gán mã đơn nếu thành viên chưa chọn hoặc ghi rõ mã đơn trong phiếu.</small>
-                        </section>}
+
                         <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")}><small>{message.sender_role==="admin"?"Quản trị viên":"Thành viên"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p>{message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh minh họa phản ánh"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh đính kèm"}</span></a>}{message.attachment_path && !message.attachment_url && <small>Không tải được ảnh đính kèm.</small>}</div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
                         {archive ? <div className="support-resolved-archive"><div className="eyebrow">{archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":archive.outcome==="auto_confirmed"?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{archive.resolution_code}</b><p>{archive.outcome==="rejected"?(archive.rejection_reason||archive.resolution_summary):archive.resolution_summary}</p><small>{archive.outcome==="rejected"?"Từ chối lúc: ":archive.outcome==="auto_confirmed"?"Tự động xác nhận lúc: ":"Xác nhận lúc: "}{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small></div>
                           : ticket?.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">{ticket.resolution_code?.startsWith("CG-XULY-AUTO-")?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{ticket.resolution_code}</b><p>{ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small></div>
