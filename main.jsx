@@ -124,7 +124,7 @@ function App() {
   const [adminData, setAdminData] = useState({
     profiles: [], products: [], orders: [], transactions: [],
     wallet_accounts: [], wallet_ledger: [], deposit_requests: [],
-    withdrawal_requests: [], order_escrows: [], platform_fee_ledger: [], account_penalties: [],
+    withdrawal_requests: [], order_escrows: [], order_payouts: [], platform_fee_ledger: [], account_penalties: [],
     revenue_summary: {},
     platform_settings: [], support_tickets: [], support_archives: [], completed_products: []
   });
@@ -159,6 +159,8 @@ function App() {
   const [selectedAdminOrder, setSelectedAdminOrder] = useState(null);
   const [selectedCompletedProduct, setSelectedCompletedProduct] = useState(null);
   const [selectedPurchaseProduct, setSelectedPurchaseProduct] = useState(null);
+  const [auctionWinnerNotice, setAuctionWinnerNotice] = useState(null);
+  const [handoverSuccessNotice, setHandoverSuccessNotice] = useState(null);
   const [selectedPurchaseImageIndex, setSelectedPurchaseImageIndex] = useState(0);
   const [purchasePolicyAgreed, setPurchasePolicyAgreed] = useState(false);
   const [adminSearch, setAdminSearch] = useState("");
@@ -193,6 +195,7 @@ function App() {
   const [timeoutDefaultingParty, setTimeoutDefaultingParty] = useState("");
   const [timeoutAdminReason, setTimeoutAdminReason] = useState("");
   const [escrowActionBusy, setEscrowActionBusy] = useState(false);
+  const [payoutProofFiles, setPayoutProofFiles] = useState({});
 
   const games = useMemo(
     () => [
@@ -333,7 +336,7 @@ function App() {
     }
     const rows = await Promise.all(orderRows.map(async order => {
       const { data: product } = await supabase.from("products")
-        .select("game_name,price,product_code").eq("id", order.product_id).maybeSingle();
+        .select("game_name,price,product_code,listing_type").eq("id", order.product_id).maybeSingle();
       let credentials = null;
       if (order.product_id) {
         const { data: credentialRows, error: credentialError } = await supabase.rpc("chogame_get_product_credentials", {
@@ -662,11 +665,84 @@ function App() {
 
   useEffect(() => {
     if (!activeOrderChatId || !user || !supabase) return;
-    const timer = window.setInterval(() => {
+    const refreshActiveOrder = async () => {
       loadOrderChat(activeOrderChatId, profile.role === "admin");
-    }, 5000);
+      if (profile.role !== "admin") {
+        const [{ data: escrow }, { data: orderStatus }] = await Promise.all([
+          supabase.from("order_escrows").select("*").eq("order_id", activeOrderChatId).maybeSingle(),
+          supabase.from("orders").select("status").eq("id", activeOrderChatId).maybeSingle()
+        ]);
+        if (escrow) {
+          setOrders(current => current.map(order => order.id === activeOrderChatId
+            ? { ...order, escrow, status: orderStatus?.status || order.status }
+            : order));
+        }
+      }
+    };
+    const timer = window.setInterval(refreshActiveOrder, 5000);
     return () => window.clearInterval(timer);
   }, [activeOrderChatId, user?.id, profile.role]);
+
+  useEffect(() => {
+    if (!supabase || !user || isAdminRoute || tab !== "orders") return undefined;
+    const timer = window.setInterval(() => loadOrders(user), 10000);
+    return () => window.clearInterval(timer);
+  }, [user?.id, isAdminRoute, tab]);
+
+  useEffect(() => {
+    if (!user || isAdminRoute || !profileReady || !orders.length) return;
+    const isSeen = key => {
+      try { return window.localStorage.getItem(key) === "1"; } catch { return false; }
+    };
+    const markSeen = key => {
+      try { window.localStorage.setItem(key, "1"); } catch {}
+    };
+    const now = Date.now();
+    const winner = orders.find(order => {
+      const createdAt = new Date(order.created_at || 0).getTime();
+      const key = "chogame_auction_winner_" + user.id + "_" + order.id;
+      return order.buyer_id === user.id
+        && order.product?.listing_type === "auction"
+        && order.escrow?.status === "held"
+        && createdAt > 0 && now - createdAt >= 0 && now - createdAt <= 30 * 60 * 1000
+        && !isSeen(key);
+    });
+    if (winner) {
+      markSeen("chogame_auction_winner_" + user.id + "_" + winner.id);
+      setTab("orders");
+      setAuctionWinnerNotice(winner);
+      loadOrderChat(winner.id, false, winner.moderation_warning || "");
+      return;
+    }
+
+    const completed = orders.find(order => {
+      const releasedAt = new Date(order.escrow?.released_at || 0).getTime();
+      const key = "chogame_handover_done_" + user.id + "_" + order.id;
+      return order.escrow?.status === "released"
+        && releasedAt > 0 && now - releasedAt >= 0 && now - releasedAt <= 7 * 24 * 60 * 60 * 1000
+        && !isSeen(key);
+    });
+    if (completed) {
+      markSeen("chogame_handover_done_" + user.id + "_" + completed.id);
+      setHandoverSuccessNotice({ type: "completed", order: completed });
+      return;
+    }
+
+    const bothConfirmed = orders.find(order => {
+      const confirmedAt = Math.max(
+        new Date(order.escrow?.buyer_confirmed_at || 0).getTime(),
+        new Date(order.escrow?.seller_confirmed_at || 0).getTime()
+      );
+      const key = "chogame_handover_wait_" + user.id + "_" + order.id;
+      return order.escrow?.status === "awaiting_admin_release"
+        && confirmedAt > 0 && now - confirmedAt >= 0 && now - confirmedAt <= 30 * 60 * 1000
+        && !isSeen(key);
+    });
+    if (bothConfirmed) {
+      markSeen("chogame_handover_wait_" + user.id + "_" + bothConfirmed.id);
+      setHandoverSuccessNotice({ type: "awaiting", order: bothConfirmed });
+    }
+  }, [orders, user?.id, isAdminRoute, profileReady]);
 
   async function confirmOrderHandover(order) {
     const isBuyer = order?.buyer_id === user?.id;
@@ -679,8 +755,8 @@ function App() {
     setWalletBusy(false);
     if (error) { setNotice(error.message); return; }
     setNotice(data === "awaiting_admin_release"
-      ? "Hai bên đã xác nhận. Đơn đang chờ Admin duyệt quyết toán."
-      : "Đã ghi nhận xác nhận bàn giao của mày.");
+      ? "CẢ HAI BÊN ĐÃ XÁC NHẬN BÀN GIAO. Đơn chuyển sang CHỢGAME tạm giữ, chờ Admin chuyển tiền cho người bán."
+      : "Đã ghi nhận xác nhận của bạn. Hệ thống đang chờ phía còn lại xác nhận bàn giao.");
     await Promise.all([loadOrders(user), loadWallet(user)]);
   }
 
@@ -1213,11 +1289,17 @@ function App() {
     const amount = Number(auctionBidAmount);
     const minimum = auction.bid_count ? Number(auction.current_price)+Number(auction.min_increment) : Number(auction.starting_price);
     if (!Number.isSafeInteger(amount) || amount < minimum) { setNotice("Mức đấu giá phải từ "+money(minimum)+" trở lên."); return; }
-    if (Number(wallet.available_balance || 0) < amount) { setNotice("Số dư khả dụng chưa đủ để giữ mức đấu giá này. Vui lòng nạp thêm vào ví trước khi đấu."); return; }
+    if (Number(wallet.available_balance || 0) < amount) { setNotice("SỐ DƯ VÍ KHÔNG ĐỦ. Mức đấu giá này vượt quá số tiền khả dụng trong ví; hãy nạp thêm trước khi trả giá."); return; }
     setAuctionBidBusy(true);
     const { data, error } = await supabase.rpc("chogame_place_auction_bid",{p_product_id:product.id,p_amount:amount});
     setAuctionBidBusy(false);
-    if (error) { setNotice("Không đặt được giá: "+error.message); await Promise.all([loadProducts(),loadWallet(user)]); return; }
+    if (error) {
+      setNotice(error.message?.includes("Số dư khả dụng")
+        ? "SỐ DƯ VÍ KHÔNG ĐỦ để giữ mức đấu giá này. Vui lòng nạp thêm tiền vào ví rồi thử lại."
+        : "Không đặt được giá: " + error.message);
+      await Promise.all([loadProducts(),loadWallet(user)]);
+      return;
+    }
     setAuctionBidAmount(String(Number(data?.current_price||amount)+Number(auction.min_increment||0)));
     await Promise.all([loadProducts(),loadWallet(user),loadAuctionBidHistory(product.id)]);
     setNotice("Đã đặt giá "+money(amount)+" thành công. Số tiền này đang được tạm giữ trong ví; nếu bị trả giá cao hơn, tiền sẽ được hoàn lại số dư khả dụng.");
@@ -1254,8 +1336,13 @@ function App() {
     setSelectedPurchaseProduct(null);
     setPurchasePolicyAgreed(false);
     setNotice("Thanh toán thành công! Người bán đã được báo. Hai bên trao đổi trong Chat riêng của đơn hàng; thông tin liên hệ cá nhân được ẩn.");
-    await Promise.all([loadOrders(user), loadWallet(user)]);
+    const [freshOrders] = await Promise.all([loadOrders(user), loadWallet(user)]);
     setTab("orders");
+    const recentPaidOrder = (freshOrders || []).find(order =>
+      order.buyer_id === user.id && order.escrow?.status === "held"
+      && Date.now() - new Date(order.created_at).getTime() < 2 * 60 * 1000
+    );
+    if (recentPaidOrder) loadOrderChat(recentPaidOrder.id, false, recentPaidOrder.moderation_warning || "");
   }
 
   async function saveProfile() {
@@ -1775,7 +1862,7 @@ function App() {
   async function loadAdminData() {
     if (!supabase || profile.role !== "admin") { setNotice("Tài khoản này không có quyền quản trị."); return; }
     setAdminLoading(true);
-    const names = ["profiles","products","completed_products","orders","transactions","wallet_accounts","wallet_ledger","account_penalties","deposit_requests","withdrawal_requests","order_escrows","platform_fee_ledger","support_tickets","support_archives","revenue_summary"];
+    const names = ["profiles","products","completed_products","orders","transactions","wallet_accounts","wallet_ledger","account_penalties","deposit_requests","withdrawal_requests","order_escrows","order_payouts","platform_fee_ledger","support_tickets","support_archives","revenue_summary"];
     const queries = [
       supabase.rpc("chogame_admin_list_members"),
       supabase.from("products").select("*").order("created_at",{ascending:false}).limit(500),
@@ -1788,6 +1875,7 @@ function App() {
       supabase.rpc("chogame_admin_list_deposits"),
       supabase.rpc("chogame_admin_list_withdrawals"),
       supabase.from("order_escrows").select("*").order("created_at",{ascending:false}).limit(500),
+      supabase.from("chogame_order_payouts").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.from("platform_fee_ledger").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.rpc("chogame_admin_list_support_tickets"),
       supabase.rpc("chogame_admin_list_support_archives"),
@@ -1808,6 +1896,15 @@ function App() {
         updates[names[index]] = names[index] === "revenue_summary" ? (result.data || {}) : (result.data || []);
       }
     });
+    if (!errorMap.order_payouts && Array.isArray(updates.order_payouts)) {
+      updates.order_payouts = await Promise.all(updates.order_payouts.map(async payout => {
+        if (!payout.proof_path) return payout;
+        const { data, error } = await supabase.storage
+          .from("chogame-payout-proofs")
+          .createSignedUrl(payout.proof_path, 3600);
+        return { ...payout, proof_url: error ? "" : (data?.signedUrl || "") };
+      }));
+    }
     if (settingsResult.error) {
       errors.push("platform_settings: " + settingsResult.error.message);
       errorMap.platform_settings = settingsResult.error.message;
@@ -1902,37 +1999,131 @@ function App() {
   async function adminReleaseEscrow(row) {
     if (!supabase || profile.role !== "admin" || !row?.order_id) return false;
     if (row.status !== "awaiting_admin_release" || !row.buyer_confirmed || !row.seller_confirmed) {
-      setNotice("Chỉ quyết toán khi cả người mua và người bán đã xác nhận bàn giao.");
+      setNotice("Chỉ xác nhận chuyển tiền khi cả người mua và người bán đã xác nhận bàn giao.");
       return false;
     }
+    const payout = adminData.order_payouts.find(item => item.order_id === row.order_id);
+    const file = payoutProofFiles[row.order_id];
+    if (!payout) {
+      setNotice("Chưa tải được hồ sơ chuyển tiền của đơn. Hãy làm mới dữ liệu quản trị.");
+      return false;
+    }
+    if (!payout.bank_name || !payout.bank_account || !payout.bank_holder) {
+      setNotice("Người bán chưa cập nhật đủ ngân hàng, số tài khoản và tên chủ tài khoản. Chưa thể xác nhận chuyển tiền.");
+      return false;
+    }
+    if (!file) {
+      setNotice("Vui lòng tải ảnh biên lai/chứng từ giao dịch ngân hàng trước khi xác nhận.");
+      return false;
+    }
+    if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setNotice("Ảnh chứng từ phải là JPG, PNG hoặc WEBP và không quá 5 MB.");
+      return false;
+    }
+
     const gross = Number(row.gross_amount || 0);
     const fee = Number(row.commission_amount || 0);
     const sellerNet = Number(row.seller_amount || 0);
     const confirmed = window.confirm(
-      "XÁC NHẬN HOÀN TẤT GIAO DỊCH?\n\n" +
-      "Tổng tiền đang giữ: " + money(gross) + "\n" +
-      "Phí sàn (" + row.commission_percent + "%): " + money(fee) + "\n" +
-      "Chuyển vào ví người bán: " + money(sellerNet) + "\n\n" +
-      "Chỉ tiếp tục khi đã kiểm tra hội thoại và xác nhận của hai bên."
+      "CHỈ XÁC NHẬN SAU KHI ĐÃ CHUYỂN KHOẢN THỰC TẾ.\\n\\n" +
+      "Mã đơn: " + (row.order_code || row.order_id) + "\\n" +
+      "Tổng tiền giữ: " + money(gross) + "\\n" +
+      "Phí sàn (" + row.commission_percent + "%): " + money(fee) + "\\n" +
+      "SỐ TIỀN CHUYỂN CHO NGƯỜI BÁN: " + money(sellerNet) + "\\n\\n" +
+      "Ngân hàng: " + payout.bank_name + "\\n" +
+      "Số tài khoản: " + payout.bank_account + "\\n" +
+      "Chủ tài khoản: " + payout.bank_holder + "\\n\\n" +
+      "Ảnh chứng từ sẽ được lưu riêng trong khu vực Admin. Tiền người bán KHÔNG được cộng thêm vào ví để tránh thanh toán trùng."
     );
     if (!confirmed) return false;
 
     setEscrowActionBusy(true);
+    let uploadedPath = "";
     try {
-      const { error } = await supabase.rpc("chogame_admin_release_escrow", { p_order_id: row.order_id });
+      const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+      const randomPart = window.crypto?.randomUUID?.() || (Date.now() + "-" + Math.random().toString(36).slice(2));
+      uploadedPath = row.order_id + "/" + randomPart + "." + extension;
+      const { error: uploadError } = await supabase.storage
+        .from("chogame-payout-proofs")
+        .upload(uploadedPath, file, {
+          cacheControl: "3600",
+          contentType: file.type,
+          upsert: false
+        });
+      if (uploadError) throw uploadError;
+
+      const { error } = await supabase.rpc("chogame_admin_release_escrow", {
+        p_order_id: row.order_id,
+        p_proof_path: uploadedPath
+      });
       if (error) throw error;
-      setNotice("Đã quyết toán thành công. " + money(sellerNet) + " đã được cộng vào ví người bán; " + money(fee) + " được ghi nhận là phí sàn.");
-      setAdminSection("products");
-      setAdminStatusFilter("completed");
-      await Promise.all([loadAdminData(), loadOrders(user), loadWallet(user)]);
+
+      setPayoutProofFiles(current => {
+        const next = { ...current };
+        delete next[row.order_id];
+        return next;
+      });
+      setNotice("Đã ghi nhận CHUYỂN KHOẢN " + money(sellerNet) + " cho người bán. Phí sàn " + money(fee) + " đã được hạch toán; đơn hoàn tất và ảnh chứng từ đã lưu.");
+      setAdminStatusFilter("all");
+      await Promise.all([loadAdminData(), loadOrders(user), loadProducts()]);
       return true;
     } catch (error) {
-      setNotice("Không thể quyết toán đơn: " + (error?.message || "Lỗi không xác định."));
+      if (uploadedPath) {
+        try { await supabase.storage.from("chogame-payout-proofs").remove([uploadedPath]); } catch {}
+      }
+      setNotice("Không thể xác nhận chuyển tiền: " + (error?.message || "Lỗi không xác định."));
       return false;
     } finally {
       setEscrowActionBusy(false);
     }
   }
+
+  const renderAdminPayoutPanel = row => {
+    if (!row) return null;
+    const payout = adminData.order_payouts.find(item => item.order_id === row.order_id);
+    const selectedFile = payoutProofFiles[row.order_id];
+    if (payout?.status === "paid") {
+      return <div className="admin-payout-paid">
+        <div><b>ĐÃ XÁC NHẬN ĐÃ CHUYỂN TIỀN</b><small>Người bán nhận thực tế: {money(payout.seller_amount)} · Phí sàn: {money(payout.commission_amount)}</small></div>
+        {payout.confirmed_at && <small>Admin xác nhận: {new Date(payout.confirmed_at).toLocaleString("vi-VN")}</small>}
+        {payout.proof_url
+          ? <a href={payout.proof_url} target="_blank" rel="noreferrer"><img src={payout.proof_url} alt="Ảnh chứng từ chuyển tiền"/></a>
+          : <small>Chứng từ đã lưu riêng; hãy làm mới để tải ảnh xem trước.</small>}
+      </div>;
+    }
+    if (row.status !== "awaiting_admin_release") return null;
+    const bankReady = Boolean(payout?.bank_name && payout?.bank_account && payout?.bank_holder);
+    return <div className="admin-payout-panel">
+      <div className="admin-payout-panel-head"><b>CHUYỂN TIỀN CHO NGƯỜI BÁN</b><small>Chỉ thao tác sau khi đã chuyển khoản ngân hàng thực tế.</small></div>
+      <div className="admin-payout-breakdown">
+        <span>Tổng tiền đang giữ <b>{money(row.gross_amount)}</b></span>
+        <span>Phí sàn ({row.commission_percent}%) <b>{money(row.commission_amount)}</b></span>
+        <span>SỐ TIỀN CẦN CHUYỂN <b>{money(row.seller_amount)}</b></span>
+      </div>
+      {bankReady
+        ? <div className="admin-payout-bank"><span>{payout.bank_name}</span><b>{payout.bank_account}</b><strong>{payout.bank_holder}</strong></div>
+        : <div className="admin-payout-warning">Người bán chưa cập nhật đủ thông tin nhận tiền. Yêu cầu người bán bổ sung ngân hàng và số tài khoản trước khi chuyển.</div>}
+      <label className="admin-payout-upload">
+        <span><ImageIcon size={16}/> {selectedFile ? selectedFile.name : "Chọn ảnh biên lai / chứng từ giao dịch (JPG, PNG, WEBP · tối đa 5 MB)"}</span>
+        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={!bankReady || escrowActionBusy}
+          onChange={event => {
+            const file = event.target.files?.[0] || null;
+            if (!file) return;
+            if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+              setNotice("Ảnh chứng từ phải là JPG, PNG hoặc WEBP và không quá 5 MB.");
+              event.target.value = "";
+              return;
+            }
+            setPayoutProofFiles(current => ({ ...current, [row.order_id]: file }));
+          }}/>
+      </label>
+      <button type="button" className="admin-payout-submit" disabled={!bankReady || !selectedFile || escrowActionBusy}
+        onClick={() => adminReleaseEscrow(row)}>
+        <CheckCircle2 size={17}/>{escrowActionBusy ? "Đang lưu chứng từ..." : "XÁC NHẬN ĐÃ CHUYỂN " + money(row.seller_amount)}
+      </button>
+      {!payout && <small className="admin-payout-warning">Thiếu hồ sơ payout. Hãy tải lại dữ liệu hoặc liên hệ kỹ thuật.</small>}
+    </div>;
+  };
 
   async function adminRefundEscrow(row) {
     if (!supabase || profile.role !== "admin" || !row?.order_id) return false;
@@ -2829,6 +3020,7 @@ function App() {
                   <b>{order.order_code || order.code}</b>
                   <p>{order.product?.game_name || "Đơn hàng"} · {money(order.amount)}</p>
                   <small>Mã đơn: {order.order_code || order.code}</small>
+                  {order.product?.listing_type === "auction" && <small className="order-auction-tag">ĐẤU GIÁ · NGƯỜI THẮNG</small>}
                   {order.transfer_content && <small style={{display:"block"}}>Thông tin đơn: {order.transfer_content}</small>}
                   <small>Trạng thái: <strong className={handoverCompleted?"order-status-success":orderRefunded?"order-status-refunded":"order-status-pending"}>{orderStatusLabel}</strong></small>
                   {escrow && <small style={{display:"block"}}>Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}
@@ -3103,7 +3295,7 @@ function App() {
                     </div>
                     <div className="admin-actions">
                       <button type="button" className="primary" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");setViolationDefaultingParty("");setTimeoutDefaultingParty("");loadOrderChat(order.id,true);}}><Eye size={15}/> Mở chat đơn</button>
-                      {escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>adminReleaseEscrow(escrow)}>Quyết toán</button>}
+                      {escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>{setAdminSection("escrows");setAdminStatusFilter("all");loadAdminData();}}>Mở mục chuyển tiền</button>}
                       {escrow&&escrow.status==="held"&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn tiền sớm</button>}
                     </div>
                   </article>;
@@ -3132,10 +3324,11 @@ function App() {
                       </div>
                       <p className="admin-escrow-amounts">Giá trị: <b>{money(row.gross_amount)}</b> <i>·</i> Phí sàn {row.commission_percent}%: <b>{money(row.commission_amount)}</b> <i>·</i> Người bán nhận: <b>{money(row.seller_amount)}</b></p>
                       <small className="admin-escrow-confirmations">Người mua: {row.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>
+                      {renderAdminPayoutPanel(row)}
                     </div>
                     <div className="admin-actions admin-escrow-actions">
                       {linkedOrder && <button type="button" onClick={()=>{setSelectedAdminOrder({...linkedOrder,escrow:row});setOrderAdminReason("");setTimeoutAdminReason("");setTimeoutResolution("refund_full");loadOrderChat(linkedOrder.id,true);}}><Eye size={14}/> Xem đơn / chat</button>}
-                      {row.status==="awaiting_admin_release"&&<button type="button" className="primary" onClick={()=>adminReleaseEscrow(row)}>Ghi có ví người bán</button>}
+                      {row.status==="awaiting_admin_release"&&<span className="admin-payout-ready-note">Chờ Admin chuyển khoản và lưu chứng từ bên trên</span>}
                       {row.status==="held"&&<button type="button" onClick={()=>adminRefundEscrow(row)}>Hoàn tiền sớm</button>}
                     </div>
                   </article>;
@@ -4035,22 +4228,7 @@ function App() {
               {selectedAdminOrder.handover_deadline_at && <p><b>Hạn xác nhận bàn giao:</b> {new Date(selectedAdminOrder.handover_deadline_at).toLocaleString("vi-VN")}</p>}
             </div>
             {selectedAdminOrder.escrow && <div className="admin-product-review-actions admin-escrow-decision-actions">
-              {selectedAdminOrder.escrow.status==="awaiting_admin_release" &&
-                selectedAdminOrder.escrow.buyer_confirmed && selectedAdminOrder.escrow.seller_confirmed && (
-                  <div className="admin-settlement-confirm">
-                    <div className="admin-settlement-confirm-title">HAI BÊN ĐÃ XÁC NHẬN BÀN GIAO</div>
-                    <p>Đơn đã đủ điều kiện quyết toán. Khi xác nhận, hệ thống tự động chuyển tiền thực nhận vào ví người bán và ghi nhận 5% phí sàn.</p>
-                    <div className="admin-settlement-breakdown">
-                      <span>Giá trị đơn <b>{money(selectedAdminOrder.escrow.gross_amount)}</b></span>
-                      <span>Phí sàn ({selectedAdminOrder.escrow.commission_percent}%) <b>{money(selectedAdminOrder.escrow.commission_amount)}</b></span>
-                      <span>Người bán nhận <b>{money(selectedAdminOrder.escrow.seller_amount)}</b></span>
-                    </div>
-                    <button type="button" className="admin-settlement-submit" disabled={escrowActionBusy}
-                      onClick={async()=>{const done=await adminReleaseEscrow(selectedAdminOrder.escrow);if(done)setSelectedAdminOrder(null);}}>
-                      <CheckCircle2 size={19}/>{escrowActionBusy?"Đang quyết toán...":"Xác nhận hoàn tất & chuyển tiền vào ví người bán"}
-                    </button>
-                  </div>
-                )}
+              {renderAdminPayoutPanel(selectedAdminOrder.escrow)}
               {selectedAdminOrder.escrow.status==="held" && (
                 <button type="button" className="danger" onClick={async()=>{const done=await adminRefundEscrow(selectedAdminOrder.escrow);if(done)setSelectedAdminOrder(null);}}>Hoàn tiền sớm cho người mua</button>
               )}
@@ -4058,6 +4236,48 @@ function App() {
                 <small className="admin-timeout-footer-note">Đơn quá hạn chưa đủ hai xác nhận: chọn một trong hai phương án hoàn tiền ở khung xử lý phía trên.</small>
               )}
             </div>}
+          </section>
+        </div>
+      )}
+
+      {auctionWinnerNotice && !isAdminRoute && (
+        <div className="modal-back chogame-flow-modal-back" role="presentation">
+          <section className="modal chogame-flow-modal" role="dialog" aria-modal="true" aria-labelledby="auction-winner-title">
+            <div className="chogame-flow-modal-icon"><CheckCircle2 size={34}/></div>
+            <div className="eyebrow">KẾT QUẢ PHIÊN ĐẤU GIÁ</div>
+            <h2 id="auction-winner-title">CHÚC MỪNG BẠN ĐÃ ĐẤU GIÁ THÀNH CÔNG!</h2>
+            <p>Bạn là người trả giá cao nhất. Vui lòng kết nối người bán trong Chat riêng của đơn để thực hiện giao dịch và bàn giao tài khoản. Tiền trúng đấu giá đang được CHỢGAME tạm giữ.</p>
+            <div className="chogame-flow-modal-summary">
+              <span>{auctionWinnerNotice.product?.game_name || "Tài khoản game"}</span>
+              <b>{money(auctionWinnerNotice.amount)}</b>
+              <small>Mã đơn: {auctionWinnerNotice.order_code || auctionWinnerNotice.id}</small>
+            </div>
+            <button type="button" className="primary full" onClick={() => {
+              setTab("orders");
+              loadOrderChat(auctionWinnerNotice.id, false, auctionWinnerNotice.moderation_warning || "");
+              setAuctionWinnerNotice(null);
+            }}><MessageCircle size={17}/> Mở chat bàn giao ngay</button>
+            <button type="button" className="secondary full" onClick={() => setAuctionWinnerNotice(null)}>Đóng thông báo</button>
+          </section>
+        </div>
+      )}
+
+      {handoverSuccessNotice && !isAdminRoute && (
+        <div className="modal-back chogame-flow-modal-back" role="presentation">
+          <section className="modal chogame-flow-modal" role="dialog" aria-modal="true" aria-labelledby="handover-success-title">
+            <div className="chogame-flow-modal-icon"><CheckCircle2 size={34}/></div>
+            <div className="eyebrow">{handoverSuccessNotice.type === "completed" ? "CHỢGAME · GIAO DỊCH HOÀN TẤT" : "CHỢGAME · HAI BÊN ĐÃ XÁC NHẬN"}</div>
+            <h2 id="handover-success-title">{handoverSuccessNotice.type === "completed" ? "CHÚC MỪNG GIAO DỊCH THÀNH CÔNG!" : "CHÚC MỪNG HAI BÊN ĐÃ XÁC NHẬN BÀN GIAO!"}</h2>
+            <p>{handoverSuccessNotice.type === "completed"
+              ? "CHỢGAME đã ghi nhận Admin chuyển tiền cho người bán và lưu ảnh chứng từ. Giao dịch hoàn tất, cảm ơn hai bên đã sử dụng sàn."
+              : "Cả người mua và người bán đã xác nhận. Tiền vẫn được CHỢGAME tạm giữ; Admin sẽ kiểm tra và thực hiện chuyển khoản cho người bán trước khi đánh dấu hoàn tất."}</p>
+            <div className="chogame-flow-modal-summary">
+              <span>{handoverSuccessNotice.order.product?.game_name || "Tài khoản game"}</span>
+              <b>{money(handoverSuccessNotice.order.escrow?.seller_amount)}</b>
+              <small>Tiền người bán nhận · Phí sàn {handoverSuccessNotice.order.escrow?.commission_percent}%: {money(handoverSuccessNotice.order.escrow?.commission_amount)}</small>
+              <small>Mã đơn: {handoverSuccessNotice.order.order_code || handoverSuccessNotice.order.id}</small>
+            </div>
+            <button type="button" className="primary full" onClick={() => setHandoverSuccessNotice(null)}>Đã hiểu</button>
           </section>
         </div>
       )}
