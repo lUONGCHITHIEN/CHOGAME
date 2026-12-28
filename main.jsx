@@ -783,12 +783,12 @@ function App() {
     const isAuction = order?.product?.listing_type === "auction";
     const confirmationText = isBuyer
       ? (isAuction
-        ? "Bạn xác nhận đã đăng nhập và kiểm soát được tài khoản đấu giá của đơn " + (order.order_code || order.code) + "?"
+        ? "CẢNH BÁO RỦI RO ĐẤU GIÁ\n\nBạn chỉ xác nhận khi đã đăng nhập được và kiểm soát đúng tài khoản, thông tin khớp với tin đăng. Nếu thông tin sai hoặc có lỗi tồn tại trước bàn giao, KHÔNG xác nhận; hãy báo trong chat và gửi bằng chứng trong 24 giờ. Nếu Admin xác minh người bán cung cấp sai thông tin, tiền trúng đấu giá được hoàn lại 100% cho bạn.\n\nKhi bạn bấm xác nhận đã kiểm soát tài khoản, bạn xác nhận tài khoản đúng như mô tả tại thời điểm bàn giao và tự chịu trách nhiệm với rủi ro phát sinh sau đó do việc sử dụng, thay đổi hoặc để lộ thông tin từ phía bạn (trừ gian lận có trước của người bán được chứng minh).\n\nBạn có chắc chắn xác nhận đơn " + (order.order_code || order.code) + "?"
         : "Bạn xác nhận đã đăng nhập và nhận được đúng tài khoản game của đơn " + (order.order_code || order.code) + "?")
       : (isAuction
-        ? "Bạn xác nhận đã bàn giao đầy đủ thông tin và quyền truy cập tài khoản đấu giá của đơn " + (order.order_code || order.code) + "?"
+        ? "Bạn xác nhận đã cung cấp đúng thông tin đăng nhập, quyền truy cập và hướng dẫn cho người thắng đấu giá của đơn " + (order.order_code || order.code) + "? Bạn chịu trách nhiệm nếu thông tin đăng không đúng hoặc đã bị thay đổi/thu hồi trước khi người thắng xác nhận."
         : "Bạn xác nhận đã bàn giao đầy đủ tài khoản game cho người mua của đơn " + (order.order_code || order.code) + "?");
-    if (!window.confirm(confirmationText + "\\n\\nChỉ xác nhận khi việc bàn giao thực tế đã hoàn tất.")) return;
+    if (!window.confirm(confirmationText + "\n\nCHỢGAME tiếp tục tạm giữ tiền trong thời gian kiểm tra; chỉ xác nhận khi nội dung trên đúng với thực tế.")) return;
     setWalletBusy(true);
     const { data, error } = await supabase.rpc("chogame_confirm_order_handover", { p_order_id: order.id });
     setWalletBusy(false);
@@ -1171,6 +1171,7 @@ function App() {
       return;
     }
 
+    setAgreed(false);
     setShowPolicy(true);
   }
 
@@ -3298,7 +3299,9 @@ function App() {
                   Ghi chú bàn giao (nếu có)
                   <textarea maxLength="2000" rows="2" value={form.deliveryNote} onChange={e=>update("deliveryNote",e.target.value)} placeholder="Ví dụ: server, máy chủ, lưu ý khi đăng nhập..."/>
                 </label>
-                <small>Thông tin này được lưu riêng, không xuất hiện trên gian hàng công khai. Chỉ người bán, Admin và người mua sau khi thanh toán mới được xem.</small>
+                <small>{form.listingType==="auction"
+                  ? "Thông tin đăng nhập không hiển thị công khai. Khi phiên đấu giá kết thúc, thông tin được cung cấp riêng cho người thắng và Admin để kiểm tra, xử lý giao dịch."
+                  : "Thông tin này được lưu riêng, không xuất hiện trên gian hàng công khai. Chỉ người bán, Admin và người mua sau khi thanh toán mới được xem."}</small>
               </div>
 
               <label>
@@ -3335,7 +3338,7 @@ function App() {
               </div>
 
               <button className="primary full" type="submit">
-                Chốt đăng bán
+                {form.listingType==="auction"?"Chốt đăng đấu giá":"Chốt đăng bán"}
                 <ChevronRight size={18} />
               </button>
             </form>
@@ -3465,23 +3468,21 @@ function App() {
                     <p><span>Tên đăng nhập:</span> <strong>{order.credentials.login_name}</strong></p>
                     <p><span>Mật khẩu:</span> <strong>{order.credentials.login_password}</strong></p>
                     {order.credentials.delivery_note && <p><span>Ghi chú:</span> {order.credentials.delivery_note}</p>}
-                    <small>Thông tin riêng của đơn hàng · Chỉ {isAuction?"người thắng và người bán":"người mua và người bán"} trong giao dịch này được xem.</small>
-                    {!isBuyer && ["held","awaiting_admin_release","disputed"].includes(escrow?.status) && (
-                      <div className="order-chat-warning seller-disclosure-warning">
-                        <strong>⚠ LƯU Ý SAU KHI TIẾT LỘ THÔNG TIN TÀI KHOẢN</strong>
-                        <span>Nếu người mua có hành vi gian lận, khoản thanh toán vẫn được CHỢGAME giữ trong thời gian xử lý giao dịch. Nếu phát hiện người bán vi phạm, đơn có thể bị kết thúc và tiền hoàn cho người mua theo kết quả phân xử. Trường hợp bạn đã tiết lộ thông tin nhưng chính bạn vi phạm, bạn tự chịu trách nhiệm nếu phát sinh sự cố liên quan.</span>
-                      </div>
-                    )}
+
                   </div> : order.status !== "cancelled" && <small className="muted" style={{display:"block"}}>Người bán chưa bổ sung thông tin đăng nhập game cho sản phẩm này.</small>}
                   {escrow && <div className="order-handover-policy">
                     <b>{isAuction?"QUY ĐỊNH KIỂM TRA TÀI KHOẢN ĐẤU GIÁ":"CHÍNH SÁCH BÀN GIAO ĐƠN GIÁ CỐ ĐỊNH"}</b>
                     <p>{isAuction
                       ? (isBuyer
-                        ? "Người thắng có 24 giờ để kiểm tra đăng nhập và quyền kiểm soát tài khoản. Nếu phát hiện sai mật khẩu, khóa tài khoản hoặc thông tin không đúng mô tả, hãy ghi nhận sự cố trong chat trước khi hết hạn. Không xác nhận khi chưa kiểm tra thực tế."
-                        : "Người bán phải cung cấp đầy đủ thông tin đăng nhập và hướng dẫn cần thiết. Sau khi thông tin được công bố, không được thu hồi hoặc tự ý thay đổi quyền truy cập. Mọi trao đổi trong đơn được Admin giám sát.")
+                        ? "NGƯỜI THẮNG: Có 24 giờ để đăng nhập, kiểm tra thông tin, quyền kiểm soát và tình trạng tài khoản. Nếu mật khẩu sai, tài khoản bị khóa hoặc nội dung khác tin đăng, không bấm xác nhận; hãy báo ngay trong chat và gửi bằng chứng trước khi hết hạn. CHỢGAME tiếp tục giữ tiền. Nếu Admin xác minh thông tin của người bán sai hoặc không đúng mô tả, người thắng được hoàn lại 100% tiền trúng đấu giá."
+                        : "NGƯỜI ĐĂNG ĐẤU GIÁ: Cam kết tên game, máy chủ, nhân vật, cấp độ, vật phẩm, tình trạng, ảnh, tên đăng nhập và mật khẩu đều chính xác. Người bán phải duy trì quyền truy cập, không thu hồi hoặc thay đổi thông tin trong thời gian kiểm tra. Nếu người thắng báo sai lệch trước khi xác nhận và Admin xác minh có lỗi từ tin đăng/bàn giao, tiền được hoàn 100% cho người thắng; người bán chịu trách nhiệm và chế tài theo quy định CHỢGAME.")
                       : (isBuyer
-                        ? "Chỉ xác nhận đã nhận sau khi đăng nhập và kiểm tra đúng tài khoản, đúng thông tin mô tả. Nếu có vấn đề, trao đổi trong chat và báo sàn trước khi xác nhận."
-                        : "Chỉ xác nhận đã bàn giao sau khi đã cung cấp đầy đủ thông tin đăng nhập và hướng dẫn cho người mua. Mọi trao đổi cần thực hiện trong chat của đơn.")}</p>
+                        ? "NGƯỜI MUA: Chỉ xác nhận đã nhận sau khi đăng nhập và kiểm tra đúng tài khoản, đúng thông tin mô tả. Nếu có vấn đề, trao đổi trong chat và báo sàn trước khi xác nhận."
+                        : "NGƯỜI BÁN: Chỉ xác nhận đã bàn giao sau khi đã cung cấp đầy đủ thông tin đăng nhập và hướng dẫn cho người mua. Mọi trao đổi cần thực hiện trong chat của đơn.")}</p>
+                    {isAuction && <div className="order-auction-risk-note">
+                      <b>⚠ CẢNH BÁO RỦI RO SAU KHI XÁC NHẬN</b>
+                      <span>Tiền trúng đấu giá được CHỢGAME tạm giữ trong thời gian kiểm tra. Khi người thắng đã đăng nhập, kiểm soát được tài khoản và bấm xác nhận, người thắng xác nhận thông tin phù hợp tại thời điểm bàn giao và tự chịu trách nhiệm với rủi ro phát sinh sau đó do việc sử dụng, thay đổi hoặc để lộ thông tin từ phía mình. Quy định này không miễn trách nhiệm cho hành vi gian lận có trước của người bán nếu có bằng chứng.</span>
+                    </div>}
                     <small>Hội thoại được lưu trên CHỢGAME để đối chiếu khi phát sinh tranh chấp. Không chia sẻ thông tin liên hệ ngoài sàn.</small>
                   </div>}
                   {showConfirmReminder && <div className="order-confirm-reminder"><small>⏳ Còn {Math.floor(reminderMinutes/60)>0 ? Math.floor(reminderMinutes/60)+" giờ " : ""}{reminderMinutes%60>0 ? reminderMinutes%60+" phút" : ""} trước khi hết hạn 24 giờ. Vui lòng kiểm tra bàn giao và xác nhận đúng thực tế.</small></div>}
@@ -5003,34 +5004,23 @@ function App() {
             </button>
 
             <div className="eyebrow">ĐỌC TRƯỚC KHI GỬI</div>
-            <h2>Chính sách đăng bán</h2>
+            <h2>{form.listingType==="auction"?"Chính sách đăng đấu giá":"Chính sách đăng bán"}</h2>
 
             <div className="policy-text">
-              <p>
-                1. Người bán cam kết có quyền chuyển nhượng tài khoản
-                và cung cấp thông tin chính xác.
-              </p>
-              <p>
-                2. Không đăng mật khẩu, OTP, thông tin liên hệ hoặc
-                dữ liệu riêng tư trong nội dung công khai.
-              </p>
-              <p>
-                3. Người bán phối hợp với người mua và quản trị viên
-                để bàn giao tài khoản, không tự ý thu hồi hoặc thay
-                đổi trong thời gian giao dịch.
-              </p>
-              <p>
-                4. CHỢGAME dự kiến thu phí 5% trên giao dịch thành
-                công; mức phí phải được công bố trước khi áp dụng.
-              </p>
-              <p>
-                5. Tranh chấp được quản trị viên xem xét theo bằng
-                chứng và chính sách hoàn tiền công bố.
-              </p>
-              <p>
-                6. Việc chuyển nhượng phải tuân thủ điều khoản của
-                nhà phát hành game và nhà cung cấp tài khoản.
-              </p>
+              <p>1. Người đăng cam kết có quyền chuyển nhượng tài khoản và chịu trách nhiệm về toàn bộ nội dung, hình ảnh, tên game, máy chủ, nhân vật, cấp độ, vật phẩm, tình trạng, tên đăng nhập và mật khẩu đã cung cấp.</p>
+              <p>2. Thông tin phải đúng thực tế, đầy đủ, không che giấu tài khoản bị khóa, hạn chế, tranh chấp, thiếu vật phẩm hoặc bất kỳ lỗi nào đã biết. Không dùng ảnh cũ, ảnh chỉnh sửa gây hiểu nhầm hoặc mô tả sai.</p>
+              <p>3. Không đăng mật khẩu, OTP, mã khôi phục, thông tin liên hệ hoặc dữ liệu riêng tư trong nội dung công khai. Thông tin đăng nhập được lưu riêng và chỉ cấp cho người có quyền trong giao dịch cùng Admin phục vụ kiểm tra.</p>
+              <p>4. Người đăng phải duy trì quyền truy cập, không thu hồi, đổi mật khẩu, đổi email bảo mật hoặc can thiệp khiến người thắng không thể kiểm soát tài khoản trong thời gian kiểm tra 24 giờ.</p>
+              {form.listingType==="auction" ? <>
+                <p><b>5. Trách nhiệm người đăng đấu giá:</b> Khi phiên kết thúc, thông tin tài khoản được hiển thị riêng cho người thắng để kiểm tra. Nếu người thắng báo sai lệch trước khi xác nhận và Admin xác minh thông tin đăng/bàn giao không đúng, CHỢGAME hoàn lại 100% tiền trúng đấu giá cho người thắng; người đăng chịu trách nhiệm và chế tài theo quy định sàn.</p>
+                <p><b>6. Giữ tiền và thời hạn kiểm tra:</b> CHỢGAME tạm giữ toàn bộ tiền trúng đấu giá, không chuyển cho người đăng trong thời gian người thắng kiểm tra. Người thắng có 24 giờ để đăng nhập, kiểm soát tài khoản hoặc báo sự cố kèm bằng chứng trong chat của đơn. Chỉ xử lý giải ngân sau khi việc bàn giao được xác nhận và không còn tranh chấp.</p>
+                <p><b>7. Trách nhiệm người thắng:</b> Người thắng phải kiểm tra tài khoản trong 24 giờ. Nếu thông tin sai hoặc tài khoản có lỗi tồn tại trước bàn giao, không bấm xác nhận; hãy báo sàn trước khi hết hạn. Khi đã xác nhận kiểm soát được tài khoản, người thắng chấp nhận tình trạng tài khoản tại thời điểm bàn giao và tự chịu rủi ro phát sinh sau đó do việc sử dụng, thay đổi hoặc để lộ thông tin từ phía mình, trừ gian lận có trước của người đăng được chứng minh.</p>
+              </> : <>
+                <p>5. Người mua phải kiểm tra tài khoản trước khi xác nhận. Nếu phát hiện thông tin sai, cần báo trong chat và gửi bằng chứng để Admin xem xét.</p>
+                <p>6. Tranh chấp được Admin xem xét theo bằng chứng và chính sách hoàn tiền công bố; phí sàn 5% chỉ áp dụng theo quy định giao dịch đã công bố.</p>
+              </>}
+              <p>{form.listingType==="auction"?"8. Phí sàn 5% được khấu trừ từ khoản người đăng nhận khi giao dịch được quyết toán thành công.":"7. CHỢGAME áp dụng phí sàn 5% theo quy định giao dịch đã công bố."}</p>
+              <p>Việc chuyển nhượng phải tuân thủ điều khoản của nhà phát hành game và nhà cung cấp tài khoản.</p>
             </div>
 
             <label className="agree">
@@ -5039,7 +5029,7 @@ function App() {
                 checked={agreed}
                 onChange={e => setAgreed(e.target.checked)}
               />
-              Tôi đã đọc và đồng ý chính sách đăng bán.
+              {form.listingType==="auction"?"Tôi đã đọc, cam kết đăng đúng thông tin và đồng ý chịu trách nhiệm theo chính sách đăng đấu giá của CHỢGAME.":"Tôi đã đọc và đồng ý chính sách đăng bán."}
             </label>
 
             <button
