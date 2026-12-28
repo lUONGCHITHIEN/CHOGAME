@@ -2749,21 +2749,30 @@ function App() {
         </aside>
       )}
 
-      {!isAdminRoute && mobileMenu && (
-        <div className="mobile-menu">
-          {memberSideGroups.map(group => (
-            <div className="mobile-menu-group" key={group.label}>
-              <small>{group.label}</small>
-              {group.items.map(item => {
-                const Icon = item.icon;
-                return <button type="button" key={item.id} onClick={() => {
-                  openMemberSideItem(item.id);
+      {mobileMenu && (isAdminRoute ? canAccessAdmin : true) && (
+        <div className={"mobile-menu " + (isAdminRoute ? "mobile-admin-menu" : "mobile-member-menu")}>
+          {isAdminRoute
+            ? adminSidebarGroups.map(group => (
+              <div className="mobile-menu-group" key={group.label}>
+                <small>{group.label}</small>
+                {group.items.map(([id,label,Icon]) => <button type="button" key={id} onClick={() => {
+                  openAdminSection(id);
                   setMobileMenu(false);
-                }}><Icon size={17}/>{item.label}</button>;
-              })}
-            </div>
-          ))}
-          {isAdminRoute && canAccessAdmin && <span className="admin-route-label"><ShieldCheck size={17}/> KHU VỰC ADMIN</span>}
+                }}><Icon size={17}/>{label}</button>)}
+              </div>
+            ))
+            : memberSideGroups.map(group => (
+              <div className="mobile-menu-group" key={group.label}>
+                <small>{group.label}</small>
+                {group.items.map(item => {
+                  const Icon = item.icon;
+                  return <button type="button" key={item.id} onClick={() => {
+                    openMemberSideItem(item.id);
+                    setMobileMenu(false);
+                  }}><Icon size={17}/>{item.label}</button>;
+                })}
+              </div>
+            ))}
         </div>
       )}
 
