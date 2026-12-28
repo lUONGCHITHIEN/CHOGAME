@@ -3664,13 +3664,14 @@ function App() {
               </>
               : adminSection==="notifications" ? (
                 <div className="wallet-panel notification-page">
-                  <div className="row-between"><div><div className="eyebrow">TRUNG TÂM THÔNG BÁO · ADMIN</div><h3>Thông báo quản trị</h3><small>{adminUnreadNotifications} thông báo chưa đọc</small></div><button type="button" onClick={markAllNotificationsRead}><CheckCheck size={15}/> Đánh dấu tất cả đã đọc</button></div>
-                  <div className="notification-filter-tabs">
-                    {notificationFilterOptions.map(option=><button type="button" key={option.value} className={notificationFilter===option.value?"active":""} onClick={()=>setNotificationFilter(option.value)}>{option.label}<b>{option.value==="all"?notifications.length:notifications.filter(item=>notificationCategory(item)===option.value).length}</b></button>)}
-                  </div>
-                  {visibleNotifications.length ? visibleNotifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
+                  <div className="row-between"><div><div className="eyebrow">NHẬT KÝ HOẠT ĐỘNG · TOÀN HỆ THỐNG</div><h3>Tất cả thông báo</h3><small>{notifications.length} thông báo đã tải · {adminUnreadNotifications} chưa đọc</small></div><button type="button" onClick={()=>loadNotifications("admin")}><RefreshCw size={15}/> Làm mới</button></div>
+                  <p className="muted">Một dòng thời gian liên tục theo thời gian phát sinh. Chọn thông báo để mở đúng thành viên, hồ sơ giao dịch hoặc cuộc trò chuyện CSKH liên quan.</p>
+                  <div className="notification-feed-actions"><button type="button" onClick={markAllNotificationsRead}><CheckCheck size={15}/> Đánh dấu tất cả đã đọc</button></div>
+                  {notifications.length ? notifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
                     <span className="notification-page-icon"><Bell size={17}/></span><span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at).toLocaleString("vi-VN")}</time></span><ChevronRight size={17}/>
-                  </button>) : <div className="empty">Chưa có thông báo cần xử lý.</div>}
+                  </button>) : <div className="empty">Chưa có thông báo nào.</div>}
+                  {adminNotificationHasMore && <button type="button" className="notification-load-more" disabled={adminNotificationLoadingMore} onClick={loadMoreAdminNotifications}>{adminNotificationLoadingMore?"Đang tải...":"Tải thêm thông báo cũ"}</button>}
+                  {!adminNotificationHasMore && notifications.length>0 && <div className="notification-history-end">Đã tải hết lịch sử thông báo.</div>}
                 </div>
               )  : adminSection==="support" ? (
                 <div className="admin-support-layout">
