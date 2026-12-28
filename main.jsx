@@ -125,7 +125,7 @@ function App() {
     profiles: [], products: [], orders: [], transactions: [],
     wallet_accounts: [], wallet_ledger: [], deposit_requests: [],
     withdrawal_requests: [], order_escrows: [], order_payouts: [], order_refunds: [], platform_fee_ledger: [], account_penalties: [],
-    revenue_summary: {},
+    revenue_summary: {}, bank_transactions: [], platform_withdrawals: [], finance_overview: {},
     platform_settings: [], support_tickets: [], support_archives: [], completed_products: []
   });
   const [adminLoading, setAdminLoading] = useState(false);
@@ -158,6 +158,11 @@ function App() {
   const [depositBankCode, setDepositBankCode] = useState("MBBank");
   const [depositBankAccount, setDepositBankAccount] = useState("5881075688888");
   const [depositAccountName, setDepositAccountName] = useState("LUONG CHI THIEN");
+  const [payoutBankCode, setPayoutBankCode] = useState("MBBank");
+  const [payoutBankAccount, setPayoutBankAccount] = useState("");
+  const [payoutAccountName, setPayoutAccountName] = useState("");
+  const [platformWithdrawAmount, setPlatformWithdrawAmount] = useState("");
+  const [platformWithdrawalProofFiles, setPlatformWithdrawalProofFiles] = useState({});
   const [walletBusy, setWalletBusy] = useState(false);
   const [adminSection, setAdminSection] = useState("overview");
   const [adminStatusFilter, setAdminStatusFilter] = useState("pending");
@@ -1972,7 +1977,7 @@ function App() {
   async function loadAdminData() {
     if (!supabase || profile.role !== "admin") { setNotice("Tài khoản này không có quyền quản trị."); return; }
     setAdminLoading(true);
-    const names = ["profiles","products","completed_products","orders","transactions","wallet_accounts","wallet_ledger","account_penalties","deposit_requests","withdrawal_requests","order_escrows","order_payouts","order_refunds","platform_fee_ledger","support_tickets","support_archives","revenue_summary"];
+    const names = ["profiles","products","completed_products","orders","transactions","wallet_accounts","wallet_ledger","account_penalties","deposit_requests","withdrawal_requests","order_escrows","order_payouts","order_refunds","platform_fee_ledger","support_tickets","support_archives","revenue_summary","bank_transactions","platform_withdrawals","finance_overview"];
     const queries = [
       supabase.rpc("chogame_admin_list_members"),
       supabase.from("products").select("*").order("created_at",{ascending:false}).limit(500),
@@ -1990,7 +1995,10 @@ function App() {
       supabase.from("platform_fee_ledger").select("*").order("created_at",{ascending:false}).limit(500),
       supabase.rpc("chogame_admin_list_support_tickets"),
       supabase.rpc("chogame_admin_list_support_archives"),
-      supabase.rpc("chogame_admin_get_revenue_summary")
+      supabase.rpc("chogame_admin_get_revenue_summary"),
+      supabase.from("chogame_bank_transactions").select("*").order("received_at",{ascending:false}).limit(300),
+      supabase.from("chogame_platform_withdrawals").select("*").order("created_at",{ascending:false}).limit(200),
+      supabase.rpc("chogame_admin_get_finance_overview")
     ];
     const [results, settingsResult] = await Promise.all([
       Promise.all(queries),
@@ -2019,7 +2027,8 @@ function App() {
     const signedFiles = [
       ["deposit_requests","chogame-deposit-proofs"],
       ["withdrawal_requests","chogame-payout-proofs"],
-      ["order_refunds","chogame-payout-proofs"]
+      ["order_refunds","chogame-payout-proofs"],
+      ["platform_withdrawals","chogame-payout-proofs"]
     ];
     for (const [key,bucket] of signedFiles) {
       if (errorMap[key] || !Array.isArray(updates[key])) continue;
@@ -2039,6 +2048,9 @@ function App() {
         setDepositBankCode(settingsResult.data.deposit_bank_code || "MBBank");
         setDepositBankAccount(settingsResult.data.deposit_bank_account || "");
         setDepositAccountName(settingsResult.data.deposit_account_name || "");
+        setPayoutBankCode(settingsResult.data.payout_bank_code || "MBBank");
+        setPayoutBankAccount(settingsResult.data.payout_bank_account || "");
+        setPayoutAccountName(settingsResult.data.payout_account_name || "");
       }
     }
     setAdminErrors(errorMap);
@@ -2198,6 +2210,88 @@ function App() {
     });
     if (error) { setNotice("Không lưu được tài khoản nhận tiền: " + error.message); return; }
     setNotice("Đã lưu tài khoản nhận QR động. Nạp tự động vẫn khóa đến khi cấu hình và kiểm thử webhook SePay.");
+    await loadAdminData();
+  }
+
+  async function adminSavePayoutBank() {
+    if (!supabase || profile.role !== "admin") return;
+    const { error } = await supabase.rpc("chogame_admin_save_payout_bank", {
+      p_bank_code: payoutBankCode.trim(),
+      p_bank_account: payoutBankAccount.trim(),
+      p_account_name: payoutAccountName.trim()
+    });
+    if (error) { setNotice("Không lưu được tài khoản nhận doanh thu: " + error.message); return; }
+    setNotice("Đã lưu tài khoản nhận doanh thu sàn.");
+    await loadAdminData();
+  }
+
+  async function adminRequestPlatformWithdrawal() {
+    if (!supabase || profile.role !== "admin") return;
+    const amount = Number(platformWithdrawAmount);
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      setNotice("Nhập số tiền rút là số nguyên lớn hơn 0.");
+      return;
+    }
+    const available = Number(adminData.finance_overview?.platform_available || 0);
+    if (amount > available) {
+      setNotice("Số tiền vượt doanh thu sàn có thể rút hiện tại.");
+      return;
+    }
+    if (!window.confirm("Tạo yêu cầu rút " + money(amount) + " từ doanh thu thuộc sàn về tài khoản đã cấu hình? Tiền đang giữ cho thành viên và đơn hàng không bị đưa vào yêu cầu này.")) return;
+    const { data, error } = await supabase.rpc("chogame_admin_request_platform_withdrawal", { p_amount: amount });
+    if (error) { setNotice("Không tạo được yêu cầu rút doanh thu sàn: " + error.message); return; }
+    setPlatformWithdrawAmount("");
+    setNotice("Đã tạo lệnh " + (data?.request_code || "") + ". Hãy thực hiện một giao dịch chuyển khoản đến tài khoản nhận, sau đó lưu chứng từ tại lệnh này.");
+    await loadAdminData();
+  }
+
+  async function adminCompletePlatformWithdrawal(row) {
+    const file = platformWithdrawalProofFiles[row.id];
+    if (!file) { setNotice("Tải ảnh chứng từ chuyển khoản doanh thu sàn trước khi xác nhận."); return; }
+    if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5*1024*1024) {
+      setNotice("Ảnh chứng từ phải là JPG, PNG hoặc WEBP và không quá 5 MB.");
+      return;
+    }
+    const providerRef = window.prompt("Nhập mã tham chiếu giao dịch ngân hàng sau khi đã chuyển tiền thành công:");
+    if (providerRef === null) return;
+    if (!providerRef.trim()) { setNotice("Cần nhập mã tham chiếu giao dịch ngân hàng."); return; }
+    setEscrowActionBusy(true);
+    let proofPath = "";
+    try {
+      const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+      const randomPart = window.crypto?.randomUUID?.() || (Date.now()+"-"+Math.random().toString(36).slice(2));
+      proofPath = "platform-withdrawals/" + row.id + "/" + randomPart + "." + extension;
+      const { error: uploadError } = await supabase.storage.from("chogame-payout-proofs").upload(proofPath,file,{
+        cacheControl:"3600",contentType:file.type,upsert:false
+      });
+      if (uploadError) throw uploadError;
+      const { error } = await supabase.rpc("chogame_admin_complete_platform_withdrawal", {
+        p_withdrawal_id: row.id,
+        p_provider_reference: providerRef.trim(),
+        p_proof_path: proofPath
+      });
+      if (error) throw error;
+      setPlatformWithdrawalProofFiles(current => { const next={...current}; delete next[row.id]; return next; });
+      setNotice("Đã ghi nhận rút doanh thu sàn và lưu mã giao dịch cùng chứng từ.");
+      await loadAdminData();
+    } catch (error) {
+      if (proofPath) { try { await supabase.storage.from("chogame-payout-proofs").remove([proofPath]); } catch {} }
+      setNotice("Không hoàn tất được lệnh rút: " + (error?.message || "Lỗi không xác định."));
+    } finally {
+      setEscrowActionBusy(false);
+    }
+  }
+
+  async function adminRejectPlatformWithdrawal(row) {
+    const note = window.prompt("Nhập lý do hủy/từ chối lệnh rút doanh thu sàn:");
+    if (note === null) return;
+    if (!note.trim()) { setNotice("Cần nhập lý do từ chối."); return; }
+    const { error } = await supabase.rpc("chogame_admin_reject_platform_withdrawal", {
+      p_withdrawal_id: row.id,
+      p_note: note.trim()
+    });
+    if (error) { setNotice(error.message); return; }
+    setNotice("Đã từ chối lệnh rút. Số tiền được trả lại vào doanh thu sàn có thể rút.");
     await loadAdminData();
   }
 
@@ -2919,10 +3013,11 @@ function App() {
       ["auctions", "Đơn hàng đấu giá", Gavel],
       ["escrows", "Tiền giữ & chi trả", Wallet]
     ]},
-    { label: "TÀI CHÍNH", items: [
+    { label: "THANH TOÁN & TÀI CHÍNH", items: [
+      ["payments", "Thanh toán", Wallet],
       ["revenue", "Doanh thu sàn", Wallet],
-      ["deposits", "Duyệt nạp tiền", PlusCircle],
-      ["withdrawals", "Duyệt rút tiền", RefreshCw],
+      ["deposits", "Nạp tiền thành viên", PlusCircle],
+      ["withdrawals", "Rút tiền thành viên", RefreshCw],
       ["wallets", "Số dư thành viên", Wallet],
       ["transactions", "Giao dịch thanh toán", ClipboardList],
       ["wallet_ledger", "Sổ biến động ví", Info]
@@ -3707,6 +3802,131 @@ function App() {
                   ))}
                 </div>
                 </>
+              ) : adminSection==="payments" ? (
+                <div className="admin-payments-hub">
+                  <div className="admin-payments-intro">
+                    <div>
+                      <div className="eyebrow">TRUNG TÂM DÒNG TIỀN CHỢGAME</div>
+                      <h3>Thanh toán & giao dịch</h3>
+                      <p>Tiền người mua nạp được ghi nhận tự động qua SePay. Tiền người bán giữ trong ví nội bộ; doanh thu phí sàn được theo dõi riêng để rút về tài khoản của chủ sàn.</p>
+                    </div>
+                    <button type="button" onClick={loadAdminData}><RefreshCw size={15}/> Làm mới</button>
+                  </div>
+
+                  <div className="admin-payments-kpis">
+                    <article className="admin-payments-kpi primary">
+                      <span>DOANH THU SÀN CÓ THỂ RÚT</span>
+                      <strong>{money(adminData.finance_overview?.platform_available || 0)}</strong>
+                      <small>Hoa hồng + phí phạt đã thu, trừ các lệnh rút đã tạo và đã thanh toán.</small>
+                    </article>
+                    <article className="admin-payments-kpi">
+                      <span>TỔNG DOANH THU ĐÃ GHI NHẬN</span>
+                      <strong>{money(adminData.finance_overview?.platform_earned || 0)}</strong>
+                      <small>Hoa hồng giao dịch: {money(adminData.finance_overview?.commission_revenue || 0)} · Phí phạt đã thu: {money(adminData.finance_overview?.collected_penalties || 0)}</small>
+                    </article>
+                    <article className="admin-payments-kpi">
+                      <span>SỐ DƯ THUỘC THÀNH VIÊN</span>
+                      <strong>{money(adminData.finance_overview?.member_wallet_liability || 0)}</strong>
+                      <small>Gồm số dư khả dụng, số dư đang giữ và khoản chờ rút của thành viên.</small>
+                    </article>
+                    <article className="admin-payments-kpi">
+                      <span>TIỀN ĐANG GIỮ THEO ĐƠN</span>
+                      <strong>{money(adminData.finance_overview?.active_escrow_gross || 0)}</strong>
+                      <small>Đang chờ bàn giao, xác nhận hoặc xử lý khiếu nại. Đã nằm trong sổ ví thành viên.</small>
+                    </article>
+                  </div>
+
+                  <div className="admin-payments-shortcuts">
+                    <button type="button" onClick={()=>openAdminSection("deposits")}><PlusCircle size={17}/> Nạp tiền thành viên <small>{adminData.deposit_requests.length} phiếu</small></button>
+                    <button type="button" onClick={()=>openAdminSection("withdrawals")}><RefreshCw size={17}/> Rút tiền thành viên <small>{adminData.withdrawal_requests.filter(row=>["pending","approved"].includes(row.status)).length} đang xử lý</small></button>
+                    <button type="button" onClick={()=>openAdminSection("escrows")}><Wallet size={17}/> Tiền giữ đơn hàng <small>{adminData.order_escrows.filter(row=>["held","awaiting_admin_release","disputed"].includes(row.status)).length} đơn</small></button>
+                    <button type="button" onClick={()=>openAdminSection("wallet_ledger")}><ClipboardList size={17}/> Sổ giao dịch ví</button>
+                  </div>
+
+                  <div className="admin-payments-columns">
+                    <section className="wallet-panel admin-platform-cashout">
+                      <div className="eyebrow">RÚT DOANH THU CỦA SÀN</div>
+                      <h3>Rút về tài khoản chủ sàn</h3>
+                      <p className="muted">Chỉ rút phần doanh thu CHỢGAME đã ghi nhận. Không lấy tiền nạp còn nằm trong ví thành viên, tiền đơn hàng đang giữ hoặc khoản cần hoàn.</p>
+                      <div className="admin-platform-bank-card">
+                        <div><small>TÀI KHOẢN NHẬN DOANH THU</small><b>{payoutBankCode || "Chưa cấu hình"}</b></div>
+                        <div><small>SỐ TÀI KHOẢN</small><b>{payoutBankAccount ? "•••• " + payoutBankAccount.slice(-4) : "Chưa cấu hình"}</b></div>
+                        <div><small>CHỦ TÀI KHOẢN</small><b>{payoutAccountName || "Chưa cấu hình"}</b></div>
+                        <button type="button" onClick={()=>openAdminSection("payment_settings")}>Cấu hình tài khoản</button>
+                      </div>
+                      <form className="admin-platform-cashout-form" onSubmit={event=>{event.preventDefault();adminRequestPlatformWithdrawal();}}>
+                        <label>Số tiền muốn rút (VNĐ)
+                          <input type="number" min="1" step="1" required value={platformWithdrawAmount} onChange={event=>setPlatformWithdrawAmount(event.target.value)} placeholder="Nhập số tiền muốn rút"/>
+                        </label>
+                        <button type="submit" className="primary" disabled={!Number(adminData.finance_overview?.platform_available || 0) || !payoutBankAccount || !payoutAccountName || escrowActionBusy}>
+                          Tạo lệnh rút doanh thu
+                        </button>
+                      </form>
+                      <div className="callout"><Info size={16}/> Phiên bản hiện tại tạo lệnh và ghi nhận chứng từ sau khi chuyển khoản. API chi tiền tự động chưa được kết nối với MBBank.</div>
+                    </section>
+
+                    <section className="wallet-panel admin-sepay-activity">
+                      <div className="row-between">
+                        <div><div className="eyebrow">GIAO DỊCH TIỀN VÀO</div><h3>SePay · Tài khoản nhận</h3></div>
+                        <span className={adminData.platform_settings[0]?.deposits_enabled ? "admin-payment-status is-on" : "admin-payment-status"}>{adminData.platform_settings[0]?.deposits_enabled ? "Đang bật" : "Đang khóa"}</span>
+                      </div>
+                      <div className="admin-sepay-stats">
+                        <div><small>SePay ghi nhận</small><b>{money(adminData.finance_overview?.sepay_inbound_recorded || 0)}</b></div>
+                        <div><small>Chưa đối soát</small><b>{Number(adminData.finance_overview?.sepay_unmatched_count || 0)}</b></div>
+                      </div>
+                      {adminData.bank_transactions.length ? (
+                        <div className="admin-payment-event-list">
+                          {adminData.bank_transactions.slice(0,8).map(row=>(
+                            <article key={row.sepay_transaction_id}>
+                              <div><b>{money(row.transfer_amount)} · {row.transfer_content || "Không có nội dung"}</b><small>{row.reference_code || ("SePay #" + row.sepay_transaction_id)} · {row.received_at ? new Date(row.received_at).toLocaleString("vi-VN") : "Không rõ thời gian"}</small></div>
+                              <span className={"admin-event-state " + (row.status==="matched"?"success":row.status==="unmatched"?"warning":"danger")}>{row.status==="matched"?"Đã khớp":row.status==="unmatched"?"Chưa khớp":row.status==="amount_mismatch"?"Sai số tiền":row.status==="account_mismatch"?"Sai tài khoản":row.status}</span>
+                            </article>
+                          ))}
+                        </div>
+                      ) : <div className="empty">Chưa có sự kiện giao dịch SePay trong hệ thống.</div>}
+                      <button type="button" className="admin-payment-link" onClick={()=>openAdminSection("deposits")}>Mở danh sách phiếu nạp <ChevronRight size={15}/></button>
+                    </section>
+                  </div>
+
+                  <section className="wallet-panel admin-platform-withdrawals">
+                    <div className="row-between"><div><div className="eyebrow">LỊCH SỬ RÚT DOANH THU SÀN</div><h3>Các lệnh rút về chủ sàn</h3></div><small>{adminData.platform_withdrawals.length} lệnh</small></div>
+                    {adminData.platform_withdrawals.length ? (
+                      <div className="admin-list">
+                        {adminData.platform_withdrawals.map(row=>(
+                          <article className="order" key={row.id}>
+                            <div>
+                              <b>{row.request_code} · {money(row.amount)}</b>
+                              <p>{row.bank_code} · •••• {String(row.bank_account || "").slice(-4)} · {row.account_name}</p>
+                              <small>{row.status==="pending"?"Chờ chuyển khoản":row.status==="processing"?"Đang xử lý":row.status==="paid"?"Đã rút":row.status==="rejected"?"Đã từ chối":"Đã hủy"} · {new Date(row.created_at).toLocaleString("vi-VN")}</small>
+                              {row.provider_reference && <small style={{display:"block"}}>Mã giao dịch: {row.provider_reference}</small>}
+                              {row.admin_note && <small style={{display:"block"}}>Ghi chú: {row.admin_note}</small>}
+                              {row.proof_url && <a className="admin-proof-preview" href={row.proof_url} target="_blank" rel="noreferrer"><img src={row.proof_url} alt="Chứng từ rút doanh thu sàn"/>Xem chứng từ</a>}
+                            </div>
+                            {row.status==="pending" && <div className="admin-actions withdrawal-proof-actions">
+                              <label className="admin-payout-upload">
+                                <span><ImageIcon size={16}/> {platformWithdrawalProofFiles[row.id]?.name || "Tải chứng từ chuyển khoản"}</span>
+                                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={escrowActionBusy} onChange={event=>{
+                                  const picked=event.target.files?.[0] || null;
+                                  if(!picked) return;
+                                  if(!["image/jpeg","image/png","image/webp"].includes(picked.type) || picked.size>5*1024*1024){
+                                    setNotice("Ảnh chứng từ phải là JPG, PNG hoặc WEBP và không quá 5 MB.");event.target.value="";return;
+                                  }
+                                  setPlatformWithdrawalProofFiles(current=>({...current,[row.id]:picked}));
+                                }}/>
+                              </label>
+                              <button className="primary" type="button" disabled={!platformWithdrawalProofFiles[row.id] || escrowActionBusy} onClick={()=>adminCompletePlatformWithdrawal(row)}>Xác nhận đã rút</button>
+                              <button type="button" onClick={()=>adminRejectPlatformWithdrawal(row)}>Hủy lệnh</button>
+                            </div>}
+                          </article>
+                        ))}
+                      </div>
+                    ) : <div className="empty">Chưa có lệnh rút doanh thu sàn.</div>}
+                  </section>
+
+                  <div className="admin-payments-footnote">
+                    <b>Nguyên tắc hạch toán:</b> Phần 95% của người bán được ghi vào ví thành viên; 5% hoa hồng và khoản phạt thực thu mới là doanh thu sàn. Tiền đang giữ hoặc số dư thành viên không thể rút bằng chức năng này.
+                  </div>
+                </div>
               ) : adminSection==="revenue" ? (
                 <div className="admin-revenue-page">
                   <div className="admin-revenue-cards">
