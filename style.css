@@ -1380,3 +1380,7 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
  .member-dossier-tabs{flex-wrap:nowrap}
  .member-dossier-support-layout .support-chat-panel{padding:10px}
 }
+
+.admin-member-history-link{display:inline-flex;align-items:center;justify-content:center;min-height:34px;margin-top:8px;padding:7px 11px;border:1px solid #80582e;border-radius:8px;background:#291b10;color:#f2d09a;font-size:10px;font-weight:800}
+.admin-member-history-link:hover{border-color:#d3a45a;background:#3a2615}
+@media(max-width:650px){.admin-member-history-link{width:100%}}
