@@ -3871,23 +3871,19 @@ function App() {
                   <div className="admin-payments-columns">
                     <section className="wallet-panel admin-platform-cashout">
                       <div className="eyebrow">RÚT DOANH THU CỦA SÀN</div>
-                      <h3>Rút về tài khoản chủ sàn</h3>
-                      <p className="muted">Chỉ rút phần doanh thu CHỢGAME đã ghi nhận. Không lấy tiền nạp còn nằm trong ví thành viên, tiền đơn hàng đang giữ hoặc khoản cần hoàn.</p>
+                      <h3>Doanh thu tích lũy của CHỢGAME</h3>
+                      <p className="muted">Doanh thu khả dụng hiện tại được tính sau khi bảo đảm số dư ví thành viên và các khoản tiền đang giữ. Chức năng chuyển tiền tự động chỉ mở khi kết nối được API chi hộ hợp lệ.</p>
                       <div className="admin-platform-bank-card">
                         <div><small>TÀI KHOẢN NHẬN DOANH THU</small><b>{payoutBankCode || "Chưa cấu hình"}</b></div>
                         <div><small>SỐ TÀI KHOẢN</small><b>{payoutBankAccount ? "•••• " + payoutBankAccount.slice(-4) : "Chưa cấu hình"}</b></div>
                         <div><small>CHỦ TÀI KHOẢN</small><b>{payoutAccountName || "Chưa cấu hình"}</b></div>
-                        <button type="button" onClick={()=>openAdminSection("payment_settings")}>Cấu hình tài khoản</button>
+                        <button type="button" onClick={()=>openAdminSection("payment_settings")}>Cấu hình tài khoản nhận</button>
                       </div>
-                      <form className="admin-platform-cashout-form" onSubmit={event=>{event.preventDefault();adminRequestPlatformWithdrawal();}}>
-                        <label>Số tiền muốn rút (VNĐ)
-                          <input type="number" min="1" step="1" required value={platformWithdrawAmount} onChange={event=>setPlatformWithdrawAmount(event.target.value)} placeholder="Nhập số tiền muốn rút"/>
-                        </label>
-                        <button type="submit" className="primary" disabled={!Number(adminData.finance_overview?.platform_available || 0) || !!adminErrors.finance_overview || Number(adminData.finance_overview?.cash_shortfall || 0)>0 || !payoutBankAccount || !payoutAccountName || escrowActionBusy}>
-                          Tạo lệnh rút doanh thu
-                        </button>
-                      </form>
-                      <div className="callout"><Info size={16}/> Phiên bản hiện tại tạo lệnh và ghi nhận chứng từ sau khi chuyển khoản. API chi tiền tự động chưa được kết nối với MBBank.</div>
+                      <div className="admin-platform-cashout-balance">
+                        <small>SỐ DƯ DOANH THU ĐƯỢC PHÉP RÚT THEO SỔ</small>
+                        <strong>{money(adminData.finance_overview?.platform_available || 0)}</strong>
+                      </div>
+                      <div className="callout admin-payments-danger"><ShieldCheck size={17}/> Tạm khóa rút tự động: CHỢGAME chưa có API chi hộ đã xác thực với ngân hàng/đối tác. Không tạo lệnh chuyển tay hoặc đánh dấu đã rút khi chưa có giao dịch thật được xác nhận.</div>
                     </section>
 
                     <section className="wallet-panel admin-sepay-activity">
@@ -3916,7 +3912,7 @@ function App() {
                   </div>
 
                   <section className="wallet-panel admin-platform-withdrawals">
-                    <div className="row-between"><div><div className="eyebrow">LỊCH SỬ RÚT DOANH THU SÀN</div><h3>Các lệnh rút về chủ sàn</h3></div><small>{adminData.platform_withdrawals.length} lệnh</small></div>
+                    <div className="row-between"><div><div className="eyebrow">NHẬT KÝ RÚT DOANH THU SÀN</div><h3>Lịch sử yêu cầu rút</h3></div><small>{adminData.platform_withdrawals.length} lệnh</small></div>
                     {adminData.platform_withdrawals.length ? (
                       <div className="admin-list">
                         {adminData.platform_withdrawals.map(row=>(
@@ -3924,30 +3920,15 @@ function App() {
                             <div>
                               <b>{row.request_code} · {money(row.amount)}</b>
                               <p>{row.bank_code} · •••• {String(row.bank_account || "").slice(-4)} · {row.account_name}</p>
-                              <small>{row.status==="pending"?"Chờ chuyển khoản":row.status==="processing"?"Đang xử lý":row.status==="paid"?"Đã rút":row.status==="rejected"?"Đã từ chối":row.status==="failed"?"Chuyển khoản thất bại":row.status==="reconcile_required"?"Cần đối soát":"Đã hủy"} · {new Date(row.created_at).toLocaleString("vi-VN")}</small>
+                              <small>{row.status==="pending"?"Đang chờ API chi hộ":row.status==="processing"?"Đang xử lý qua đối tác":row.status==="paid"?"Đã rút":row.status==="rejected"?"Đã hủy/từ chối":row.status==="failed"?"Đối tác báo thất bại":row.status==="reconcile_required"?"Cần đối soát":"Đã hủy"} · {new Date(row.created_at).toLocaleString("vi-VN")}</small>
                               {row.provider_reference && <small style={{display:"block"}}>Mã giao dịch: {row.provider_reference}</small>}
                               {row.admin_note && <small style={{display:"block"}}>Ghi chú: {row.admin_note}</small>}
                               {row.proof_url && <a className="admin-proof-preview" href={row.proof_url} target="_blank" rel="noreferrer"><img src={row.proof_url} alt="Chứng từ rút doanh thu sàn"/>Xem chứng từ</a>}
                             </div>
-                            {row.status==="pending" && <div className="admin-actions withdrawal-proof-actions">
-                              <label className="admin-payout-upload">
-                                <span><ImageIcon size={16}/> {platformWithdrawalProofFiles[row.id]?.name || "Tải chứng từ chuyển khoản"}</span>
-                                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={escrowActionBusy} onChange={event=>{
-                                  const picked=event.target.files?.[0] || null;
-                                  if(!picked) return;
-                                  if(!["image/jpeg","image/png","image/webp"].includes(picked.type) || picked.size>5*1024*1024){
-                                    setNotice("Ảnh chứng từ phải là JPG, PNG hoặc WEBP và không quá 5 MB.");event.target.value="";return;
-                                  }
-                                  setPlatformWithdrawalProofFiles(current=>({...current,[row.id]:picked}));
-                                }}/>
-                              </label>
-                              <button className="primary" type="button" disabled={!platformWithdrawalProofFiles[row.id] || escrowActionBusy} onClick={()=>adminCompletePlatformWithdrawal(row)}>Xác nhận đã rút</button>
-                              <button type="button" onClick={()=>adminRejectPlatformWithdrawal(row)}>Hủy lệnh</button>
-                            </div>}
                           </article>
                         ))}
                       </div>
-                    ) : <div className="empty">Chưa có lệnh rút doanh thu sàn.</div>}
+                    ) : <div className="empty">Chưa có lệnh rút. Hệ thống không tạo lệnh cho đến khi API chi hộ được tích hợp và kiểm thử.</div>}
                   </section>
 
                   <div className="admin-payments-footnote">
@@ -4452,23 +4433,12 @@ function App() {
                 </div>
               ): adminSection==="withdrawals" ? adminErrors.withdrawal_requests ? <div className="empty">Không tải được yêu cầu rút: {adminErrors.withdrawal_requests}</div> : <>
                 {renderAdminStatusTabs("withdrawals",adminData.withdrawal_requests)}
-                {filterAdminRows("withdrawals",adminData.withdrawal_requests).length ? <div className="admin-list">{filterAdminRows("withdrawals",adminData.withdrawal_requests).map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT · CHỜ CHUYỂN":row.status==="paid"?"ĐÃ CHUYỂN TIỀN":"ĐÃ TỪ CHỐI"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.phone||"Chưa có SĐT"}</p><small>Ngân hàng: {row.bank_name} · STK: {row.bank_account}</small><small style={{display:"block"}}>Chủ tài khoản: {row.bank_holder} · Zalo: {row.zalo_phone||"Chưa có"}</small><small style={{display:"block"}}>Gửi lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Duyệt lúc: {row.approved_at?new Date(row.approved_at).toLocaleString("vi-VN"):"Chưa duyệt"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã giao dịch chuyển: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {row.admin_note}</small>}{row.proof_url&&<a className="admin-proof-preview" href={row.proof_url} target="_blank" rel="noreferrer"><img src={row.proof_url} alt="Ảnh chứng từ giao dịch rút tiền"/>Xem ảnh chứng từ sàn đã chuyển</a>}</div>{row.status==="pending"&&<div className="admin-actions"><button className="primary" onClick={()=>adminApproveWithdrawal(row)}>Duyệt yêu cầu</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}{row.status==="approved"&&<div className="admin-actions withdrawal-proof-actions">
-                  <label className="admin-payout-upload">
-                    <span><ImageIcon size={16}/> {withdrawalProofFiles[row.id]?.name||"Tải ảnh giao dịch chuyển tiền của CHỢGAME"}</span>
-                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={escrowActionBusy}
-                      onChange={event=>{
-                        const file=event.target.files?.[0]||null;if(!file)return;
-                        if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){
-                          setNotice("Ảnh chứng từ phải là JPG, PNG hoặc WEBP và không quá 5 MB.");event.target.value="";return;
-                        }
-                        setWithdrawalProofFiles(current=>({...current,[row.id]:file}));
-                      }}/>
-                  </label>
-                  <button className="primary" disabled={!withdrawalProofFiles[row.id]||escrowActionBusy} onClick={()=>adminCompleteWithdrawal(row)}>{escrowActionBusy?"Đang lưu chứng từ...":"Xác nhận đã chuyển tiền"}</button>
-                  <button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button>
-                </div>}<button type="button" className="admin-member-history-link" onClick={()=>{const member=adminData.profiles.find(person=>person.user_id===row.user_id);if(member)openAdminMember(member,{tab:"finance",focusId:row.id});else setNotice("Không tìm thấy hồ sơ thành viên.");}}>Mở hồ sơ & lịch sử</button></article>)}</div> : <div className="empty">Không có yêu cầu rút trong mục này.</div>}
+                {filterAdminRows("withdrawals",adminData.withdrawal_requests).length ? <div className="admin-list">{filterAdminRows("withdrawals",adminData.withdrawal_requests).map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="pending"?"CHỜ API CHI HỘ":row.status==="approved"?"ĐÃ DUYỆT CŨ · CHƯA CHUYỂN":row.status==="paid"?"ĐÃ CHUYỂN TIỀN":"ĐÃ TỪ CHỐI"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.phone||"Chưa có SĐT"}</p><small>Ngân hàng: {row.bank_name} · STK: {row.bank_account}</small><small style={{display:"block"}}>Chủ tài khoản: {row.bank_holder} · Zalo: {row.zalo_phone||"Chưa có"}</small><small style={{display:"block"}}>Gửi lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Duyệt lúc: {row.approved_at?new Date(row.approved_at).toLocaleString("vi-VN"):"Chưa duyệt"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã giao dịch chuyển: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>Ghi chú: {row.admin_note}</small>}{row.proof_url&&<a className="admin-proof-preview" href={row.proof_url} target="_blank" rel="noreferrer"><img src={row.proof_url} alt="Ảnh chứng từ giao dịch rút tiền"/>Xem ảnh chứng từ</a>}</div>
+                  {["pending","approved"].includes(row.status)&&<div className="admin-actions"><span className="muted">Đang khóa chi tiền tự động; không chuyển tay từ màn hình này.</span><button type="button" onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn lại ví</button></div>}
+                  <button type="button" className="admin-member-history-link" onClick={()=>{const member=adminData.profiles.find(person=>person.user_id===row.user_id);if(member)openAdminMember(member,{tab:"finance",focusId:row.id});else setNotice("Không tìm thấy hồ sơ thành viên.");}}>Mở hồ sơ & lịch sử</button></article>)}</div> : <div className="empty">Không có yêu cầu rút tiền.</div>}
+                <div className="callout admin-payments-danger"><ShieldCheck size={17}/> API chi hộ chưa được kết nối. Yêu cầu rút mới đang bị khóa ở database; Admin chỉ có thể từ chối và hoàn lại số dư đối với yêu cầu cũ đang chờ.</div>
               </>
-              : adminSection==="wallets" ? adminErrors.wallet_accounts ? <div className="empty">Không tải được số dư ví: {adminErrors.wallet_accounts}</div> : adminData.wallet_accounts.length ? <div className="admin-list">{adminData.wallet_accounts.map(row=><article className="order" key={row.user_id}><div><b>{row.user_id}</b><p>Khả dụng: {money(row.available_balance)} · Đang giữ: {money(row.held_balance)} · Chờ rút: {money(row.withdrawal_pending_balance)}</p></div></article>)}</div> : <div className="empty">Chưa có tài khoản ví phát sinh số dư.</div>
+               adminErrors.wallet_accounts ? <div className="empty">Không tải được số dư ví: {adminErrors.wallet_accounts}</div> : adminData.wallet_accounts.length ? <div className="admin-list">{adminData.wallet_accounts.map(row=><article className="order" key={row.user_id}><div><b>{row.user_id}</b><p>Khả dụng: {money(row.available_balance)} · Đang giữ: {money(row.held_balance)} · Chờ rút: {money(row.withdrawal_pending_balance)}</p></div></article>)}</div> : <div className="empty">Chưa có tài khoản ví phát sinh số dư.</div>
               : adminSection==="payment_settings" ? <div className="wallet-panel admin-bank-settings"><div className="eyebrow">CẤU HÌNH NHẬN TIỀN CHỢGAME</div><h3>Tài khoản nhận QR động</h3><p>Thông tin tài khoản nhận tiền được lấy từ QR mày gửi. Mỗi phiếu nạp sẽ có số tiền và mã chuyển khoản riêng.</p><label>Mã ngân hàng VietQR<input value={depositBankCode} onChange={e=>setDepositBankCode(e.target.value)} placeholder="Ví dụ: MBBank"/></label><label>Số tài khoản nhận<input value={depositBankAccount} onChange={e=>setDepositBankAccount(e.target.value)} placeholder="Số tài khoản"/></label><label>Tên chủ tài khoản<input value={depositAccountName} onChange={e=>setDepositAccountName(e.target.value)} placeholder="Tên chủ tài khoản"/></label><button className="primary" onClick={adminSaveDepositBank}>Lưu thông tin nhận tiền</button><div className="admin-payout-bank-settings"><div className="eyebrow">TÀI KHOẢN NHẬN DOANH THU SÀN</div><p>Đây là tài khoản chủ sàn dùng để nhận phần doanh thu đã đủ điều kiện rút, không dùng để thay thế số dư của người bán.</p><label>Mã ngân hàng<input value={payoutBankCode} onChange={event=>setPayoutBankCode(event.target.value)} placeholder="Ví dụ: MBBank"/></label><label>Số tài khoản<input value={payoutBankAccount} onChange={event=>setPayoutBankAccount(event.target.value)} placeholder="Số tài khoản chủ sàn"/></label><label>Tên chủ tài khoản<input value={payoutAccountName} onChange={event=>setPayoutAccountName(event.target.value)} placeholder="Tên chủ tài khoản"/></label><button type="button" className="primary" onClick={adminSavePayoutBank}>Lưu tài khoản nhận doanh thu</button></div><div className="callout"><Info size={18}/> Webhook SePay: https://ifjicfjtvcebvdhgmuku.supabase.co/functions/v1/chogame-sepay-webhook</div><p className="muted">Nạp tự động: {adminData.platform_settings[0]?.deposits_enabled?"Đang bật":"Đang khóa"} · Provider: {adminData.platform_settings[0]?.deposit_provider||"chưa cấu hình"}.</p><p className="muted">Còn phải liên kết tài khoản này với SePay, tạo webhook sự kiện tiền vào bằng xác thực API Key và đặt bí mật SEPAY_WEBHOOK_API_KEY trong Supabase Edge Function Secrets. Chưa bật nạp thật đến khi webhook được kiểm thử.</p></div>
               : adminSection==="fees" ? <div className="wallet-panel"><div className="eyebrow">CẤU HÌNH PHÍ SÀN</div><h3>Phí nền tảng cho đơn mới</h3><label>Tỷ lệ hoa hồng (%)<input type="number" min="0" max="100" step="0.01" value={feePercent} onChange={e=>setFeePercent(e.target.value)}/></label><p>Phí được khóa tại thời điểm người mua thanh toán. Đổi tỷ lệ không làm thay đổi đơn cũ.</p><button className="primary" onClick={adminSaveCommission}>Lưu tỷ lệ phí</button><p className="muted">Thanh toán mua hàng bằng ví: {adminData.platform_settings[0]?.wallet_enabled?"Đã bật":"Đang khóa"} · Nạp tự động: {adminData.platform_settings[0]?.deposits_enabled?"Đã bật":"Đang khóa"} · Rút tự động qua đối tác: {adminData.platform_settings[0]?.withdrawals_enabled?"Đã bật":"Đang khóa"}. Yêu cầu nạp/rút thủ công vẫn được Admin đối soát và xử lý theo quy trình riêng.</p><p className="muted">Không tự bật các công tắc thanh toán tự động nếu chưa kết nối và kiểm thử đối tác.</p></div>
               : adminSection==="transactions" ? adminErrors.transactions ? <div className="empty">Không tải được giao dịch: {adminErrors.transactions}</div> : <>
@@ -4715,16 +4685,11 @@ function App() {
                     {walletView === "withdrawal" && (
                     <div className="wallet-panel">
                       <div className="eyebrow">RÚT TIỀN VỀ NGÂN HÀNG</div>
-                      <p>Nhập số tiền muốn rút. Yêu cầu sẽ được gửi cho Admin duyệt; số tiền sẽ tạm giữ, không thể dùng để mua hàng trong lúc chờ.</p>
-                      <p className="muted">Tài khoản nhận: {profile.bank_name || "Chưa cập nhật ngân hàng"} · {profile.bank_account || "Chưa có số tài khoản"} · {profile.bank_holder || "Chưa có tên chủ tài khoản"}. Vào mục Hồ sơ để cập nhật trước khi gửi yêu cầu.</p>
-                      <form className="listing-form" onSubmit={requestWalletWithdrawal}>
-                        <label>Số tiền muốn rút (VNĐ)<input type="number" min="1" step="1" required value={withdrawalAmount} onChange={e=>setWithdrawalAmount(e.target.value)} placeholder="Nhập số tiền"/></label>
-                        <div className="callout"><ShieldCheck size={17}/> Quy trình: Bạn gửi yêu cầu → Admin duyệt hoặc từ chối. Nếu được duyệt, Admin sẽ chuyển khoản vào tài khoản đã đăng ký. Trạng thái chỉ hoàn tất sau khi Admin xác nhận đã chuyển tiền.</div>
-                        <button className="primary" disabled={walletBusy}>{walletBusy?"Đang gửi yêu cầu...":"Tạo yêu cầu rút tiền"}</button>
-                      </form>
+                      <div className="callout admin-payments-danger"><ShieldCheck size={17}/> Rút tiền hiện tạm khóa vì CHỢGAME chưa kết nối API chi hộ ngân hàng. Số dư của bạn vẫn được giữ nguyên trong ví, không bị trừ hoặc chuyển sang trạng thái chờ rút.</div>
+                      <p className="muted">Tài khoản nhận đang lưu trong Hồ sơ của bạn: {profile.bank_name || "Chưa cập nhật ngân hàng"} · {profile.bank_account || "Chưa có số tài khoản"} · {profile.bank_holder || "Chưa có tên chủ tài khoản"}. Khi API chi hộ được tích hợp, hệ thống sẽ tự gửi lệnh và cập nhật kết quả giao dịch; Admin không cần chuyển khoản thủ công.</p>
                     </div>
                     )}
-                    {walletView === "history" && (
+                    
                       <>
                     <div className="wallet-panel">
                       <div className="eyebrow">LỊCH SỬ VÍ</div>
