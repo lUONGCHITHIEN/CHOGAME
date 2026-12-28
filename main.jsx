@@ -780,9 +780,14 @@ function App() {
 
   async function confirmOrderHandover(order) {
     const isBuyer = order?.buyer_id === user?.id;
+    const isAuction = order?.product?.listing_type === "auction";
     const confirmationText = isBuyer
-      ? "Bạn xác nhận đã đăng nhập và nhận được đúng tài khoản game của đơn " + (order.order_code || order.code) + "?"
-      : "Bạn xác nhận đã bàn giao đầy đủ tài khoản game cho người mua của đơn " + (order.order_code || order.code) + "?";
+      ? (isAuction
+        ? "Bạn xác nhận đã đăng nhập và kiểm soát được tài khoản đấu giá của đơn " + (order.order_code || order.code) + "?"
+        : "Bạn xác nhận đã đăng nhập và nhận được đúng tài khoản game của đơn " + (order.order_code || order.code) + "?")
+      : (isAuction
+        ? "Bạn xác nhận đã bàn giao đầy đủ thông tin và quyền truy cập tài khoản đấu giá của đơn " + (order.order_code || order.code) + "?"
+        : "Bạn xác nhận đã bàn giao đầy đủ tài khoản game cho người mua của đơn " + (order.order_code || order.code) + "?");
     if (!window.confirm(confirmationText + "\\n\\nChỉ xác nhận khi việc bàn giao thực tế đã hoàn tất.")) return;
     setWalletBusy(true);
     const { data, error } = await supabase.rpc("chogame_confirm_order_handover", { p_order_id: order.id });
@@ -3339,13 +3344,14 @@ function App() {
                 {currentTab === "orders" && (
           <section className="form-wrap">
             <div className="eyebrow">TRUNG TÂM ĐƠN HÀNG</div><h2>Đơn hàng của tôi</h2>
-            <p className="section-description">Xem nhanh đơn mua, đơn bán và trạng thái bàn giao. Mỗi đơn được thu gọn; bấm “Chi tiết” hoặc “Mở chat” khi cần thao tác.</p>
+            <p className="section-description">Xem đơn mua, đơn bán và trạng thái bàn giao. Bấm “Chi tiết đơn” để mở thông tin, hội thoại và chính sách của từng giao dịch.</p>
             <div className="workspace-filter-tabs order-filter-tabs">
               {orderViewOptions.map(option => <button type="button" key={option.value} className={orderView===option.value?"active":""} onClick={()=>setOrderView(option.value)}>{option.label}<b>{option.count}</b></button>)}
             </div>
             {visibleOrders.length ? visibleOrders.map(order => {
               const escrow = order.escrow;
               const isBuyer = order.buyer_id === user?.id;
+              const isAuction = order.product?.listing_type === "auction";
               const alreadyConfirmed = isBuyer ? escrow?.buyer_confirmed : escrow?.seller_confirmed;
               const awaitingConfirm = escrow?.status === "held";
               const handoverCompleted = escrow?.status === "released" || order.status === "completed";
@@ -3365,7 +3371,7 @@ function App() {
                         ? "ĐÃ THANH TOÁN"
                         : order.status || "ĐANG XỬ LÝ";
               const orderExpanded = expandedOrderId === order.id;
-              return <article className={"order member-order-card "+(orderExpanded?"is-expanded":"")} key={order.id || order.code}>
+              return <article className={"order member-order-card "+(isAuction?"order-auction-card ":"order-fixed-card ")+(orderExpanded?"is-expanded":"")} key={order.id || order.code}>
                 <div className="member-order-summary">
                   <div className="member-order-summary-main">
                     <div className="member-order-summary-topline">
@@ -3375,7 +3381,7 @@ function App() {
                     <h3>{order.product?.game_name || "Đơn hàng"}</h3>
                     <div className="member-order-summary-meta">
                       <span>{isBuyer ? "ĐƠN MUA" : "ĐƠN BÁN"}</span>
-                      {order.product?.listing_type === "auction" && <span className="order-auction-tag">ĐẤU GIÁ · NGƯỜI THẮNG</span>}
+                      {isAuction && <span className="order-auction-tag">{isBuyer?"ĐẤU GIÁ · NGƯỜI THẮNG":"ĐẤU GIÁ · NGƯỜI BÁN"}</span>}
                       <b>{money(order.amount)}</b>
                       <time>{order.created_at ? new Date(order.created_at).toLocaleDateString("vi-VN") : ""}</time>
                     </div>
@@ -3383,14 +3389,12 @@ function App() {
                     {escrow?.status === "awaiting_admin_release" && <small className="member-order-waiting-note">Hai bên đã xác nhận · chờ Admin xem xét và quyết toán.</small>}
                   </div>
                   <div className="member-order-summary-actions">
-                    {escrow && <button type="button" className="secondary" onClick={()=>{setExpandedOrderId(order.id);loadOrderChat(order.id,false,order.moderation_warning);}}>
-                      <MessageCircle size={15}/>{activeOrderChatId===order.id?"Tải lại chat":"Mở chat"}
-                    </button>}
-                    {awaitingConfirm && !alreadyConfirmed && <button type="button" className="primary member-order-confirm-quick" disabled={walletBusy} onClick={()=>confirmOrderHandover(order)}>
-                      <CheckCircle2 size={15}/>{isBuyer?"Xác nhận đã nhận":"Xác nhận đã bàn giao"}
-                    </button>}
-                    <button type="button" className="member-order-toggle" onClick={()=>setExpandedOrderId(orderExpanded?null:order.id)}>
-                      {orderExpanded?"Thu gọn":"Chi tiết đơn"}
+                    <button type="button" className="member-order-toggle" onClick={()=>{
+                      const shouldExpand=!orderExpanded;
+                      setExpandedOrderId(shouldExpand?order.id:null);
+                      if(shouldExpand && escrow) loadOrderChat(order.id,false,order.moderation_warning);
+                    }}>
+                      {orderExpanded?"Thu gọn":"Chi tiết đơn & chat"}
                     </button>
                   </div>
                 </div>
@@ -3400,7 +3404,7 @@ function App() {
                   <b>{order.order_code || order.code}</b>
                   <p>{order.product?.game_name || "Đơn hàng"} · {money(order.amount)}</p>
                   <small>Mã đơn: {order.order_code || order.code}</small>
-                  {order.product?.listing_type === "auction" && <small className="order-auction-tag">ĐẤU GIÁ · NGƯỜI THẮNG</small>}
+                  {isAuction && <small className="order-auction-tag">{isBuyer?"ĐẤU GIÁ · NGƯỜI THẮNG":"ĐẤU GIÁ · NGƯỜI BÁN"}</small>}
                   {order.transfer_content && <small style={{display:"block"}}>Thông tin đơn: {order.transfer_content}</small>}
                   <small>Trạng thái: <strong className={handoverCompleted?"order-status-success":orderRefunded?"order-status-refunded":"order-status-pending"}>{orderStatusLabel}</strong></small>
                   {escrow && <small style={{display:"block"}}>Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}
@@ -3419,30 +3423,42 @@ function App() {
                   {escrow?.status === "held" && alreadyConfirmed && <small className="order-confirmed-waiting">Bạn đã xác nhận. Đang chờ phía còn lại xác nhận bàn giao.</small>}
                   {escrow && <div className="order-chat-intro">
                     <div className="order-chat-intro-title"><MessageCircle size={17}/> CHAT RIÊNG CỦA ĐƠN HÀNG</div>
-                    <p>Hai bên trao đổi ngay trên CHỢGAME. Số điện thoại, Zalo, Gmail và liên kết ngoài sàn không được phép chia sẻ.</p>
-                    {order.handover_deadline_at && <small>Hạn xử lý: {new Date(order.handover_deadline_at).toLocaleString("vi-VN")}</small>}
-                    <button type="button" className="secondary" onClick={()=>loadOrderChat(order.id, false, order.moderation_warning)}>
-                      <MessageCircle size={15}/>{activeOrderChatId===order.id?"Tải lại hội thoại":"Mở chat của đơn"}
-                    </button>
+                    <p>{isAuction
+                      ? (isBuyer
+                        ? "Bạn là người thắng đấu giá. Dùng hội thoại này để trao đổi với người bán, kiểm tra quyền đăng nhập và ghi nhận mọi vấn đề trong thời hạn 24 giờ."
+                        : "Phiên đấu giá đã kết thúc. Dùng hội thoại này để hướng dẫn người thắng kiểm soát tài khoản; mọi trao đổi được CHỢGAME lưu lại để Admin giám sát.")
+                      : "Hai bên trao đổi việc thanh toán và bàn giao trực tiếp trên CHỢGAME. Số điện thoại, Zalo, Gmail và liên kết ngoài sàn không được phép chia sẻ."}</p>
+                    {order.handover_deadline_at && <small>{isAuction?"Hạn kiểm tra tài khoản:":"Hạn xử lý đơn:"} {new Date(order.handover_deadline_at).toLocaleString("vi-VN")}</small>}
                   </div>}
                   {(activeOrderChatId===order.id ? orderChatWarning : order.moderation_warning) && <div className="order-chat-warning"><strong>⚠ CẢNH BÁO TỪ CHỢGAME</strong><span>{activeOrderChatId===order.id ? orderChatWarning : order.moderation_warning}</span></div>}
-                  {activeOrderChatId===order.id && <div className="order-chat-panel">
-                    <div className="order-chat-panel-head"><b>Hội thoại · {order.order_code || order.code}</b><small>Admin có quyền giám sát và lưu nội dung trao đổi.</small></div>
-                    <div className="order-chat-messages" ref={orderChatMessagesRef}>
+                  {escrow && <div className="order-chat-panel">
+                    <div className="order-chat-panel-head">
+                      <div><b>Hội thoại · {order.order_code || order.code}</b><small>Admin có quyền giám sát, lưu nội dung và rà soát khi có tranh chấp.</small></div>
+                      <button type="button" className="secondary" onClick={()=>loadOrderChat(order.id,false,order.moderation_warning)}><RefreshCw size={14}/> Tải lại</button>
+                    </div>
+                    {activeOrderChatId===order.id ? <div className="order-chat-messages" ref={orderChatMessagesRef}>
                       {orderChatMessages.map(message=><div key={message.id} className={"order-chat-message "+(message.sender_id===user?.id?"mine":"theirs")}>
                         <small>{message.sender_id===user?.id?"Bạn":(order.buyer_id===user?.id?"Người bán":"Người mua")} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
                         <p>{message.body}</p>
                       </div>)}
                       {!orderChatMessages.length&&<div className="order-chat-empty">Chưa có tin nhắn. Hãy bắt đầu trao đổi về việc bàn giao tài khoản.</div>}
-                    </div>
-                    {["held","awaiting_admin_release","disputed"].includes(escrow?.status) ? <div className="order-chat-composer">
-                      <textarea rows="2" maxLength="1000" value={orderChatDraft} onChange={e=>setOrderChatDraft(e.target.value)} placeholder="Nhập nội dung trao đổi trong sàn..."/>
+                    </div> : <div className="order-chat-empty">{orderChatLoading?"Đang tải hội thoại...":"Chưa tải hội thoại của đơn này."}<button type="button" className="secondary" onClick={()=>loadOrderChat(order.id,false,order.moderation_warning)}><MessageCircle size={14}/> Tải hội thoại</button></div>}
+                    {activeOrderChatId===order.id && ["held","awaiting_admin_release","disputed"].includes(escrow?.status) ? <div className="order-chat-composer">
+                      <textarea rows="3" maxLength="1000" value={orderChatDraft} onChange={e=>setOrderChatDraft(e.target.value)} placeholder="Nhập nội dung trao đổi trong sàn..."/>
                       <button type="button" className="primary" disabled={orderChatBusy||!orderChatDraft.trim()} onClick={()=>sendOrderChatMessage(order)}><Send size={15}/> Gửi</button>
-                    </div> : <small className="muted">Đơn đã kết thúc. Hội thoại được lưu để tra cứu.</small>}
+                    </div> : activeOrderChatId===order.id ? <small className="muted">Đơn đã kết thúc. Hội thoại được lưu để tra cứu.</small> : null}
                   </div>}
                   {escrow?.status === "held" && !alreadyConfirmed && <div className="buyer-handover-alert">
-                    <b>{isBuyer?"ĐANG CHỜ NHẬN TÀI KHOẢN":"ĐƠN ĐÃ THANH TOÁN · VUI LÒNG BÀN GIAO"}</b>
-                    <p>{isBuyer?"Trao đổi với người bán bằng chat riêng. Kiểm tra đăng nhập thành công và thông tin bàn giao trước khi xác nhận.":"Vào chat riêng của đơn để gửi hướng dẫn và bàn giao đúng tài khoản game. Chỉ xác nhận sau khi đã bàn giao."}</p>
+                    <b>{isAuction
+                      ? (isBuyer?"BẠN ĐÃ THẮNG · HÃY KIỂM TRA TÀI KHOẢN":"ĐÃ CÓ NGƯỜI THẮNG · VUI LÒNG BÀN GIAO")
+                      : (isBuyer?"ĐANG CHỜ NHẬN TÀI KHOẢN":"ĐƠN ĐÃ THANH TOÁN · VUI LÒNG BÀN GIAO")}</b>
+                    <p>{isAuction
+                      ? (isBuyer
+                        ? "Bạn có 24 giờ kể từ thời điểm bàn giao để đăng nhập, kiểm tra và xác nhận đã kiểm soát được tài khoản. Nếu có sự cố, hãy ghi rõ trong chat trước khi hết hạn."
+                        : "Dùng chat để hướng dẫn người thắng kiểm tra tài khoản. Chỉ xác nhận bàn giao sau khi đã cung cấp đầy đủ thông tin và quyền truy cập.")
+                      : (isBuyer
+                        ? "Trao đổi với người bán trong chat. Chỉ xác nhận sau khi đã đăng nhập và kiểm tra đúng tài khoản."
+                        : "Dùng chat riêng để gửi hướng dẫn và bàn giao đúng tài khoản game. Chỉ xác nhận sau khi đã bàn giao.")}</p>
                   </div>}
                   {order.credentials ? <div className="order-game-credentials">
                     <b>Thông tin đăng nhập game</b>
@@ -3457,38 +3473,57 @@ function App() {
                       </div>
                     )}
                   </div> : order.status !== "cancelled" && <small className="muted" style={{display:"block"}}>Người bán chưa bổ sung thông tin đăng nhập game cho sản phẩm này.</small>}
+                  {escrow && <div className="order-handover-policy">
+                    <b>{isAuction?"QUY ĐỊNH KIỂM TRA TÀI KHOẢN ĐẤU GIÁ":"CHÍNH SÁCH BÀN GIAO ĐƠN GIÁ CỐ ĐỊNH"}</b>
+                    <p>{isAuction
+                      ? (isBuyer
+                        ? "Người thắng có 24 giờ để kiểm tra đăng nhập và quyền kiểm soát tài khoản. Nếu phát hiện sai mật khẩu, khóa tài khoản hoặc thông tin không đúng mô tả, hãy ghi nhận sự cố trong chat trước khi hết hạn. Không xác nhận khi chưa kiểm tra thực tế."
+                        : "Người bán phải cung cấp đầy đủ thông tin đăng nhập và hướng dẫn cần thiết. Sau khi thông tin được công bố, không được thu hồi hoặc tự ý thay đổi quyền truy cập. Mọi trao đổi trong đơn được Admin giám sát.")
+                      : (isBuyer
+                        ? "Chỉ xác nhận đã nhận sau khi đăng nhập và kiểm tra đúng tài khoản, đúng thông tin mô tả. Nếu có vấn đề, trao đổi trong chat và báo sàn trước khi xác nhận."
+                        : "Chỉ xác nhận đã bàn giao sau khi đã cung cấp đầy đủ thông tin đăng nhập và hướng dẫn cho người mua. Mọi trao đổi cần thực hiện trong chat của đơn.")}</p>
+                    <small>Hội thoại được lưu trên CHỢGAME để đối chiếu khi phát sinh tranh chấp. Không chia sẻ thông tin liên hệ ngoài sàn.</small>
+                  </div>}
+                  {showConfirmReminder && <div className="order-confirm-reminder"><small>⏳ Còn {Math.floor(reminderMinutes/60)>0 ? Math.floor(reminderMinutes/60)+" giờ " : ""}{reminderMinutes%60>0 ? reminderMinutes%60+" phút" : ""} trước khi hết hạn 24 giờ. Vui lòng kiểm tra bàn giao và xác nhận đúng thực tế.</small></div>}
+                  {awaitingConfirm && !alreadyConfirmed && <div className="order-confirm-bottom">
+                    <div className="order-confirm-note">
+                      <b>{isAuction ? (isBuyer?"Bạn xác nhận đã kiểm soát tài khoản":"Bạn xác nhận đã bàn giao tài khoản") : (isBuyer?"Bạn xác nhận đã nhận tài khoản":"Bạn xác nhận đã bàn giao tài khoản")}</b>
+                      <p>{isAuction
+                        ? (isBuyer?"Chỉ xác nhận khi bạn đã đăng nhập và kiểm soát được tài khoản.":"Chỉ xác nhận sau khi đã cung cấp đầy đủ thông tin để người thắng kiểm tra.")
+                        : (isBuyer?"Chỉ xác nhận sau khi đã đăng nhập và kiểm tra đúng tài khoản.":"Chỉ xác nhận sau khi đã bàn giao đầy đủ thông tin cho người mua.")}</p>
+                    </div>
+                    <button className="primary order-confirm-action" disabled={walletBusy} onClick={()=>confirmOrderHandover(order)}>
+                      <CheckCircle2 size={17}/>{walletBusy ? "Đang xác nhận..." : isAuction
+                        ? (isBuyer?"Xác nhận đã kiểm soát tài khoản":"Xác nhận đã bàn giao thông tin")
+                        : (isBuyer?"Xác nhận đã nhận tài khoản":"Xác nhận đã bàn giao tài khoản")}
+                    </button>
+                  </div>}
+                  {awaitingConfirm && alreadyConfirmed && <div className="order-confirmed-panel">
+                    <CheckCircle2 size={18}/>
+                    <span>Bạn đã xác nhận. Đang chờ phía còn lại hoàn tất.</span>
+                  </div>}
                 </div>
                 <aside className="order-action-panel">
                   <div className="order-progress-card">
                     <h4>Trạng thái đơn hàng</h4>
-                    <div className="order-progress-step is-done"><i>✓</i><span>Đã thanh toán</span></div>
-                    <div className={"order-progress-step " + (escrow?.seller_confirmed ? "is-done" : "is-current")}><i>{escrow?.seller_confirmed ? "✓" : "2"}</i><span>Người bán bàn giao</span></div>
-                    <div className={"order-progress-step " + (escrow?.buyer_confirmed ? "is-done" : (!escrow?.seller_confirmed ? "" : "is-current"))}><i>{escrow?.buyer_confirmed ? "✓" : "3"}</i><span>Người mua xác nhận</span></div>
+                    <div className="order-progress-step is-done"><i>✓</i><span>{isAuction?"Kết thúc phiên · giữ tiền":"Đã thanh toán"}</span></div>
+                    <div className={"order-progress-step " + (escrow?.seller_confirmed ? "is-done" : "is-current")}><i>{escrow?.seller_confirmed ? "✓" : "2"}</i><span>{isAuction?"Người bán bàn giao thông tin":"Người bán bàn giao"}</span></div>
+                    <div className={"order-progress-step " + (escrow?.buyer_confirmed ? "is-done" : (!escrow?.seller_confirmed ? "" : "is-current"))}><i>{escrow?.buyer_confirmed ? "✓" : "3"}</i><span>{isAuction?"Người thắng kiểm tra & xác nhận":"Người mua xác nhận"}</span></div>
                     <div className={"order-progress-step " + (handoverCompleted ? "is-done" : escrow?.status === "awaiting_admin_release" ? "is-current" : "")}><i>{handoverCompleted ? "✓" : "4"}</i><span>Admin quyết toán</span></div>
                   </div>
-                  {awaitingConfirm && !alreadyConfirmed ? (
-                    <>
-                      {showConfirmReminder && <div className="order-confirm-reminder"><small>⏳ Còn {Math.floor(reminderMinutes/60)>0 ? Math.floor(reminderMinutes/60)+" giờ " : ""}{reminderMinutes%60>0 ? reminderMinutes%60+" phút" : ""} trước khi hết hạn 24 giờ. Bạn chưa xác nhận; vui lòng kiểm tra bàn giao và xác nhận đúng thực tế.</small></div>}
-                      <div className="order-confirm-note">
-                        <b>{isBuyer ? "Bạn cần xác nhận nhận tài khoản" : "Bạn cần xác nhận đã bàn giao"}</b>
-                        <p>{isBuyer
-                          ? "Chỉ xác nhận sau khi đã đăng nhập và kiểm tra đúng tài khoản."
-                          : "Chỉ xác nhận sau khi đã gửi đầy đủ thông tin bàn giao cho người mua."}</p>
-                      </div>
-                      <button className="primary order-confirm-action" disabled={walletBusy} onClick={()=>confirmOrderHandover(order)}>
-                        <CheckCircle2 size={17}/>{walletBusy ? "Đang xác nhận..." : isBuyer ? "Xác nhận đã nhận tài khoản" : "Xác nhận đã bàn giao tài khoản"}
-                      </button>
-                    </>
-                  ) : awaitingConfirm && alreadyConfirmed ? (
-                    <div className="order-confirmed-panel">
-                      <CheckCircle2 size={18}/>
-                      <span>Bạn đã xác nhận. Đang chờ phía còn lại hoàn tất.</span>
-                    </div>
-                  ) : (
-                    <span className={handoverCompleted?"order-status-success":orderRefunded?"order-status-refunded":"pending"}>
-                      {handoverCompleted?"Đã bàn giao thành công":orderRefunded?"Đã từ chối / hoàn tiền":escrow?.status==="awaiting_admin_release"?"Chờ Admin quyết toán":escrow?.status || order.status}
-                    </span>
-                  )}
+                  {isAuction && order.handover_deadline_at && escrow?.status === "held" && <div className="order-auction-review-timer">
+                    <small>THỜI HẠN KIỂM TRA · 24 GIỜ</small>
+                    <b>{timeUntilDeadline>0
+                      ? Math.floor(timeUntilDeadline/3600000)+" giờ "+Math.floor((timeUntilDeadline%3600000)/60000)+" phút"
+                      : "Đã hết thời hạn kiểm tra"}</b>
+                    <span>{isBuyer?"Hãy kiểm tra tài khoản trước khi xác nhận.":"Đang chờ người thắng xác minh quyền kiểm soát tài khoản."}</span>
+                  </div>}
+                  {awaitingConfirm && alreadyConfirmed && <div className="order-confirmed-panel">
+                    <CheckCircle2 size={18}/><span>Bạn đã xác nhận. Đang chờ phía còn lại hoàn tất.</span>
+                  </div>}
+                  {handoverCompleted && <span className="order-status-success">Đã bàn giao thành công</span>}
+                  {orderRefunded && <span className="order-status-refunded">Đã từ chối / hoàn tiền</span>}
+                  {escrow?.status === "awaiting_admin_release" && <span className="order-status-pending">Chờ Admin quyết toán</span>}
                 </aside>
                 </div>}
               </article>;
@@ -4838,7 +4873,7 @@ function App() {
             <div className="chogame-flow-modal-icon"><CheckCircle2 size={34}/></div>
             <div className="eyebrow">KẾT QUẢ PHIÊN ĐẤU GIÁ</div>
             <h2 id="auction-winner-title">CHÚC MỪNG BẠN ĐÃ ĐẤU GIÁ THÀNH CÔNG!</h2>
-            <p>Bạn là người trả giá cao nhất. Vui lòng kết nối người bán trong Chat riêng của đơn để thực hiện giao dịch và bàn giao tài khoản. Tiền trúng đấu giá đang được CHỢGAME tạm giữ.</p>
+            <p>Bạn là người thắng đấu giá. Mở chi tiết đơn để trao đổi với người bán trong chat được Admin giám sát, xem thông tin bàn giao và kiểm tra quyền kiểm soát tài khoản trong 24 giờ. Tiền trúng đấu giá đang được CHỢGAME tạm giữ.</p>
             <div className="chogame-flow-modal-summary">
               <span>{auctionWinnerNotice.product?.game_name || "Tài khoản game"}</span>
               <b>{money(auctionWinnerNotice.amount)}</b>
@@ -4848,7 +4883,8 @@ function App() {
               setTab("orders");
               loadOrderChat(auctionWinnerNotice.id, false, auctionWinnerNotice.moderation_warning || "");
               setAuctionWinnerNotice(null);
-            }}><MessageCircle size={17}/> Mở chat bàn giao ngay</button>
+              setExpandedOrderId(auctionWinnerNotice.id);
+            }}><MessageCircle size={17}/> Mở chi tiết đơn & chat</button>
             <button type="button" className="secondary full" onClick={() => setAuctionWinnerNotice(null)}>Đóng thông báo</button>
           </section>
         </div>
