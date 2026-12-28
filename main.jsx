@@ -597,7 +597,7 @@ function App() {
     const sellerAmount=Math.round(Number(escrow.seller_amount||0));
     const platformFee=Math.round(Number(escrow.commission_amount||Math.max(0,gross-sellerAmount)));
     const outcomeText=defaultingParty==="seller"
-      ? "XÁC ĐỊNH NGƯỜI BÁN VI PHẠM. Hoàn 100% "+money(gross)+" cho người mua; phạt người bán 5% giá trị đơn bằng số dư khả dụng, phần thiếu ghi nhận công nợ; gỡ tin đăng."
+      ? "XÁC ĐỊNH NGƯỜI BÁN VI PHẠM. Hoàn đủ 100% "+money(gross)+" cho người mua. Người bán chịu khoản phạt riêng 5% giá trị đơn ("+money(Math.round(gross*0.05))+") nộp cho CHỢGAME; thu từ số dư khả dụng, phần thiếu ghi nhận công nợ. Khoản phạt không được trừ vào tiền hoàn của người mua; gỡ tin đăng."
       : "XÁC ĐỊNH NGƯỜI MUA VI PHẠM. Chuyển "+money(sellerAmount)+" cho người bán; sàn giữ "+money(platformFee)+" phí sàn theo đơn.";
     if(!window.confirm("CÔNG BỐ KẾT QUẢ PHÂN XỬ ĐƠN "+(order.order_code||order.id)+"?\n\n"+outcomeText+"\n\nLý do: "+reason+"\n\nChỉ tiếp tục khi đã kiểm tra hội thoại và bằng chứng."))return false;
     setViolationBusy(true);
@@ -607,7 +607,7 @@ function App() {
       const result=Array.isArray(data)?data[0]:data;
       setOrderAdminReason("");setViolationDefaultingParty("");
       setNotice(defaultingParty==="seller"
-        ?"Đã công bố: hoàn 100% cho người mua; khoản phạt người bán "+money(result?.seller_penalty||Math.round(gross*0.05))+" đã khấu trừ phần khả dụng và ghi nhận phần thiếu."
+        ?"Đã công bố: hoàn đủ 100% cho người mua; khoản phạt riêng 5% nộp cho CHỢGAME là "+money(result?.seller_penalty||Math.round(gross*0.05))+". Hệ thống thu từ số dư khả dụng, phần thiếu ghi nhận công nợ."
         :"Đã công bố: người bán nhận "+money(result?.seller_amount??sellerAmount)+" sau khi sàn giữ phí "+money(result?.platform_fee??platformFee)+".");
       await Promise.all([loadAdminData(),loadProducts(),loadOrders(user),loadWallet(user)]);
       setSelectedAdminOrder(null);return true;
@@ -3474,14 +3474,14 @@ function App() {
                     <b>{isAuction?"QUY ĐỊNH KIỂM TRA TÀI KHOẢN ĐẤU GIÁ":"CHÍNH SÁCH BÀN GIAO ĐƠN GIÁ CỐ ĐỊNH"}</b>
                     <p>{isAuction
                       ? (isBuyer
-                        ? "NGƯỜI THẮNG: Có 24 giờ để đăng nhập, kiểm tra thông tin, quyền kiểm soát và tình trạng tài khoản. Nếu mật khẩu sai, tài khoản bị khóa hoặc nội dung khác tin đăng, không bấm xác nhận; hãy báo ngay trong chat và gửi bằng chứng trước khi hết hạn. CHỢGAME tiếp tục giữ tiền. Nếu Admin xác minh thông tin của người bán sai hoặc không đúng mô tả, người thắng được hoàn lại 100% tiền trúng đấu giá."
-                        : "NGƯỜI ĐĂNG ĐẤU GIÁ: Cam kết tên game, máy chủ, nhân vật, cấp độ, vật phẩm, tình trạng, ảnh, tên đăng nhập và mật khẩu đều chính xác. Người bán phải duy trì quyền truy cập, không thu hồi hoặc thay đổi thông tin trong thời gian kiểm tra. Nếu người thắng báo sai lệch trước khi xác nhận và Admin xác minh có lỗi từ tin đăng/bàn giao, tiền được hoàn 100% cho người thắng; người bán chịu trách nhiệm và chế tài theo quy định CHỢGAME.")
+                        ? "NGƯỜI THẮNG: Có 24 giờ để đăng nhập, kiểm tra thông tin, quyền kiểm soát và tình trạng tài khoản. Nếu mật khẩu sai, tài khoản bị khóa hoặc nội dung khác tin đăng, không bấm xác nhận; hãy báo ngay trong chat và gửi bằng chứng trước khi hết hạn. CHỢGAME tiếp tục giữ tiền. Nếu Admin xác minh người bán cung cấp sai thông tin, người thắng được hoàn đủ 100% tiền trúng đấu giá; người bán bị phạt riêng 5% giá trị đơn nộp cho CHỢGAME. Khoản phạt này không bị trừ vào tiền hoàn."
+                        : "NGƯỜI ĐĂNG ĐẤU GIÁ: Cam kết tên game, máy chủ, nhân vật, cấp độ, vật phẩm, tình trạng, ảnh, tên đăng nhập và mật khẩu đều chính xác. Người bán phải duy trì quyền truy cập, không thu hồi hoặc thay đổi thông tin trong thời gian kiểm tra. Nếu Admin xác minh tin đăng/bàn giao sai, người thắng được hoàn đủ 100%; người bán chịu phạt riêng 5% giá trị đơn nộp cho CHỢGAME. Khoản phạt được trừ từ số dư khả dụng, phần thiếu ghi nhận công nợ; không lấy từ tiền hoàn của người thắng.")
                       : (isBuyer
                         ? "NGƯỜI MUA: Chỉ xác nhận đã nhận sau khi đăng nhập và kiểm tra đúng tài khoản, đúng thông tin mô tả. Nếu có vấn đề, trao đổi trong chat và báo sàn trước khi xác nhận."
                         : "NGƯỜI BÁN: Chỉ xác nhận đã bàn giao sau khi đã cung cấp đầy đủ thông tin đăng nhập và hướng dẫn cho người mua. Mọi trao đổi cần thực hiện trong chat của đơn.")}</p>
                     {isAuction && <div className="order-auction-risk-note">
                       <b>⚠ CẢNH BÁO RỦI RO SAU KHI XÁC NHẬN</b>
-                      <span>Tiền trúng đấu giá được CHỢGAME tạm giữ trong thời gian kiểm tra. Khi người thắng đã đăng nhập, kiểm soát được tài khoản và bấm xác nhận, người thắng xác nhận thông tin phù hợp tại thời điểm bàn giao và tự chịu trách nhiệm với rủi ro phát sinh sau đó do việc sử dụng, thay đổi hoặc để lộ thông tin từ phía mình. Quy định này không miễn trách nhiệm cho hành vi gian lận có trước của người bán nếu có bằng chứng.</span>
+                      <span>Tiền trúng đấu giá được CHỢGAME tạm giữ trong thời gian kiểm tra. Nếu Admin xác minh người bán đăng sai thông tin, người thắng được hoàn đủ 100% và người bán bị phạt riêng 5% giá trị đơn nộp cho sàn; khoản phạt không trừ vào tiền hoàn. Khi người thắng đã kiểm soát đúng tài khoản và bấm xác nhận, người thắng tự chịu rủi ro phát sinh sau đó do việc sử dụng, thay đổi hoặc để lộ thông tin từ phía mình; quy định này không miễn trách nhiệm cho gian lận có trước của người bán.</span>
                     </div>}
                     <small>Hội thoại được lưu trên CHỢGAME để đối chiếu khi phát sinh tranh chấp. Không chia sẻ thông tin liên hệ ngoài sàn.</small>
                   </div>}
@@ -3626,14 +3626,24 @@ function App() {
                 <div className="admin-revenue-page">
                   <div className="admin-revenue-cards">
                     <article>
-                      <span>TỔNG DOANH THU PHÍ SÀN</span>
+                      <span>TỔNG DOANH THU SÀN ĐÃ THỰC THU</span>
                       <strong>{money(adminData.revenue_summary?.total_platform_revenue || 0)}</strong>
-                      <small>Tổng phí sàn đã ghi nhận từ các giao dịch.</small>
+                      <small>Gồm hoa hồng giao dịch và tiền phạt đã thu; không tính phần công nợ chưa thu.</small>
                     </article>
                     <article>
-                      <span>TỔNG PHÍ PHẠT</span>
+                      <span>HOA HỒNG GIAO DỊCH</span>
+                      <strong>{money(adminData.revenue_summary?.total_commission_revenue || 0)}</strong>
+                      <small>Khoản phí 5% từ các đơn được quyết toán thành công.</small>
+                    </article>
+                    <article>
+                      <span>PHÍ PHẠT ĐÃ THU CHO SÀN</span>
+                      <strong>{money(adminData.revenue_summary?.total_collected_penalties || 0)}</strong>
+                      <small>Gồm khoản phạt 5% thu từ thành viên vi phạm.</small>
+                    </article>
+                    <article>
+                      <span>TỔNG PHÍ PHẠT ĐÃ GHI NHẬN</span>
                       <strong>{money(adminData.revenue_summary?.total_penalties || 0)}</strong>
-                      <small>Tổng tiền phạt đã ghi nhận, gồm phần đã thu và còn nợ.</small>
+                      <small>Đã thu: {money(adminData.revenue_summary?.total_collected_penalties || 0)} · Còn phải thu: {money(adminData.revenue_summary?.total_outstanding_penalties || 0)}.</small>
                     </article>
                   </div>
                 </div>
@@ -4817,12 +4827,12 @@ function App() {
                   <div className="admin-adjudication-choices">
                     <b>Admin xác định bên vi phạm</b>
                     <label className={violationDefaultingParty==="buyer"?"selected":""}><input type="radio" name="violation-defaulting-party" checked={violationDefaultingParty==="buyer"} onChange={()=>setViolationDefaultingParty("buyer")}/><span><strong>Người mua vi phạm</strong><small>Người bán nhận tiền sau khi trừ 5% phí sàn. Không phạt người bán.</small></span></label>
-                    <label className={violationDefaultingParty==="seller"?"selected":""}><input type="radio" name="violation-defaulting-party" checked={violationDefaultingParty==="seller"} onChange={()=>setViolationDefaultingParty("seller")}/><span><strong>Người bán vi phạm</strong><small>Hoàn 100% tiền đơn cho người mua; phạt riêng người bán 5% giá trị đơn.</small></span></label>
+                    <label className={violationDefaultingParty==="seller"?"selected":""}><input type="radio" name="violation-defaulting-party" checked={violationDefaultingParty==="seller"} onChange={()=>setViolationDefaultingParty("seller")}/><span><strong>Người bán vi phạm</strong><small>Hoàn đủ 100% cho người thắng; người bán chịu phạt riêng 5% giá trị đơn nộp cho CHỢGAME. Thu từ số dư khả dụng, thiếu ghi công nợ; không trừ vào tiền hoàn.</small></span></label>
                   </div>
                   {violationDefaultingParty==="buyer" && <div className="admin-timeout-preview"><span>Người bán nhận: <b>{money(selectedAdminOrder.escrow.seller_amount)}</b></span><span>Phí sàn 5%: <b>{money(selectedAdminOrder.escrow.commission_amount)}</b></span><span>Hoàn người mua: <b>{money(0)}</b></span></div>}
-                  {violationDefaultingParty==="seller" && <div className="admin-timeout-preview"><span>Hoàn người mua 100%: <b>{money(selectedAdminOrder.escrow.gross_amount)}</b></span><span>Khoản phạt 5%: <b>{money(Math.round(Number(selectedAdminOrder.escrow.gross_amount||0)*0.05))}</b></span><span>Số dư khả dụng hiện tại: <b>{money(adminData.wallet_accounts.find(item=>item.user_id===selectedAdminOrder.seller_id)?.available_balance||0)}</b></span></div>}
+                  {violationDefaultingParty==="seller" && <div className="admin-timeout-preview"><span>Hoàn người thắng 100%: <b>{money(selectedAdminOrder.escrow.gross_amount)}</b></span><span>Phạt riêng nộp sàn 5%: <b>{money(Math.round(Number(selectedAdminOrder.escrow.gross_amount||0)*0.05))}</b></span><span>Số dư người bán: <b>{money(adminData.wallet_accounts.find(item=>item.user_id===selectedAdminOrder.seller_id)?.available_balance||0)}</b></span><span>Thiếu sẽ ghi nhận công nợ; không trừ tiền hoàn người thắng.</span></div>}
                   <button type="button" className="danger admin-timeout-submit" disabled={violationBusy||!violationDefaultingParty||orderAdminReason.trim().length<5} onClick={()=>adminTerminateOrderViolation(selectedAdminOrder,violationDefaultingParty)}>{violationBusy?"Đang công bố...":"Công bố kết quả & xử lý vi phạm"}</button>
-                  <small className="admin-violation-panel-note">Kết quả chỉ thực hiện sau khi Admin chọn bên vi phạm, ghi lý do và công bố. Phí sàn 5% chỉ áp dụng khi giải ngân giao dịch cho người bán; tiền hoàn người mua do người bán vi phạm là 100%.</small>
+                  <small className="admin-violation-panel-note">Nếu người bán vi phạm: người thắng nhận lại đủ 100% giá trị đơn; người bán chịu phạt riêng 5% giá trị đơn nộp cho CHỢGAME. Khoản phạt được thu từ số dư khả dụng, thiếu thì ghi nhận công nợ. Đơn bị hoàn không tính thêm phí hoa hồng giao dịch 5%.</small>
                 </div>
               </>}
               {selectedAdminOrder.escrow?.status==="disputed" && <div className="admin-timeout-panel">
@@ -5012,14 +5022,14 @@ function App() {
               <p>3. Không đăng mật khẩu, OTP, mã khôi phục, thông tin liên hệ hoặc dữ liệu riêng tư trong nội dung công khai. Thông tin đăng nhập được lưu riêng và chỉ cấp cho người có quyền trong giao dịch cùng Admin phục vụ kiểm tra.</p>
               <p>4. Người đăng phải duy trì quyền truy cập, không thu hồi, đổi mật khẩu, đổi email bảo mật hoặc can thiệp khiến người thắng không thể kiểm soát tài khoản trong thời gian kiểm tra 24 giờ.</p>
               {form.listingType==="auction" ? <>
-                <p><b>5. Trách nhiệm người đăng đấu giá:</b> Khi phiên kết thúc, thông tin tài khoản được hiển thị riêng cho người thắng để kiểm tra. Nếu người thắng báo sai lệch trước khi xác nhận và Admin xác minh thông tin đăng/bàn giao không đúng, CHỢGAME hoàn lại 100% tiền trúng đấu giá cho người thắng; người đăng chịu trách nhiệm và chế tài theo quy định sàn.</p>
+                <p><b>5. Trách nhiệm người đăng đấu giá:</b> Khi phiên kết thúc, thông tin tài khoản được hiển thị riêng cho người thắng để kiểm tra. Nếu Admin xác minh thông tin đăng/bàn giao sai hoặc không đúng mô tả, CHỢGAME hoàn đủ 100% tiền trúng đấu giá cho người thắng; người đăng bị phạt riêng 5% giá trị đơn nộp cho sàn. Khoản phạt được khấu trừ từ số dư khả dụng, phần thiếu ghi nhận công nợ; tuyệt đối không trừ vào khoản 100% hoàn cho người thắng.</p>
                 <p><b>6. Giữ tiền và thời hạn kiểm tra:</b> CHỢGAME tạm giữ toàn bộ tiền trúng đấu giá, không chuyển cho người đăng trong thời gian người thắng kiểm tra. Người thắng có 24 giờ để đăng nhập, kiểm soát tài khoản hoặc báo sự cố kèm bằng chứng trong chat của đơn. Chỉ xử lý giải ngân sau khi việc bàn giao được xác nhận và không còn tranh chấp.</p>
                 <p><b>7. Trách nhiệm người thắng:</b> Người thắng phải kiểm tra tài khoản trong 24 giờ. Nếu thông tin sai hoặc tài khoản có lỗi tồn tại trước bàn giao, không bấm xác nhận; hãy báo sàn trước khi hết hạn. Khi đã xác nhận kiểm soát được tài khoản, người thắng chấp nhận tình trạng tài khoản tại thời điểm bàn giao và tự chịu rủi ro phát sinh sau đó do việc sử dụng, thay đổi hoặc để lộ thông tin từ phía mình, trừ gian lận có trước của người đăng được chứng minh.</p>
               </> : <>
                 <p>5. Người mua phải kiểm tra tài khoản trước khi xác nhận. Nếu phát hiện thông tin sai, cần báo trong chat và gửi bằng chứng để Admin xem xét.</p>
                 <p>6. Tranh chấp được Admin xem xét theo bằng chứng và chính sách hoàn tiền công bố; phí sàn 5% chỉ áp dụng theo quy định giao dịch đã công bố.</p>
               </>}
-              <p>{form.listingType==="auction"?"8. Phí sàn 5% được khấu trừ từ khoản người đăng nhận khi giao dịch được quyết toán thành công.":"7. CHỢGAME áp dụng phí sàn 5% theo quy định giao dịch đã công bố."}</p>
+              <p>{form.listingType==="auction"?"8. Giao dịch đấu giá thành công: sàn thu hoa hồng 5% từ khoản người đăng nhận. Trường hợp người đăng bị xác định vi phạm và đơn phải hoàn 100%, không thu hoa hồng giao dịch; thay vào đó người đăng chịu khoản phạt riêng 5% giá trị đơn nộp cho sàn.":"7. CHỢGAME áp dụng phí sàn 5% theo quy định giao dịch đã công bố."}</p>
               <p>Việc chuyển nhượng phải tuân thủ điều khoản của nhà phát hành game và nhà cung cấp tài khoản.</p>
             </div>
 
