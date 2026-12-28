@@ -151,6 +151,10 @@ function App() {
   const [adminSection, setAdminSection] = useState("overview");
   const [adminStatusFilter, setAdminStatusFilter] = useState("pending");
   const [accountSection, setAccountSection] = useState("profile");
+  const [walletView, setWalletView] = useState("overview");
+  const [notificationFilter, setNotificationFilter] = useState("all");
+  const [orderView, setOrderView] = useState("all");
+  const [myProductTypeFilter, setMyProductTypeFilter] = useState("all");
   const [myProducts, setMyProducts] = useState([]);
   const [myProductsLoading, setMyProductsLoading] = useState(false);
   const [myProductsFilter, setMyProductsFilter] = useState("approved");
@@ -2473,16 +2477,25 @@ function App() {
 
   const currentTab = isAdminRoute ? "admin" : tab;
 
-  const memberSideItems = [
-    { id: "home", label: "Tổng quan", icon: Home },
-    { id: "orders", label: "Đơn hàng", icon: ClipboardList },
-    { id: "sell", label: "Đăng bán", icon: PlusCircle },
-    { id: "listings", label: "Sản phẩm của tôi", icon: Store },
-    { id: "wallet", label: "Ví của tôi", icon: Wallet },
-    { id: "notifications", label: "Thông báo", icon: Bell },
-    { id: "support", label: "Hỗ trợ CSKH", icon: Headphones },
-    { id: "account", label: "Tài khoản", icon: UserRound }
+  const memberSideGroups = [
+    { label: "BẮT ĐẦU", items: [
+      { id: "home", label: "Chợ tài khoản", icon: Home },
+      { id: "orders", label: "Đơn hàng của tôi", icon: ClipboardList }
+    ]},
+    { label: "KHU VỰC BÁN HÀNG", items: [
+      { id: "sell", label: "Đăng bán tài khoản", icon: PlusCircle },
+      { id: "listings", label: "Kho sản phẩm đã đăng", icon: Store }
+    ]},
+    { label: "TÀI CHÍNH", items: [
+      { id: "wallet", label: "Ví · Nạp & rút tiền", icon: Wallet }
+    ]},
+    { label: "HỖ TRỢ", items: [
+      { id: "notifications", label: "Trung tâm thông báo", icon: Bell },
+      { id: "support", label: "Chăm sóc khách hàng", icon: Headphones },
+      { id: "account", label: "Hồ sơ cá nhân", icon: UserRound }
+    ]}
   ];
+  const memberSideItems = memberSideGroups.flatMap(group => group.items);
 
   function openMemberSideItem(itemId) {
     if (itemId === "home" || itemId === "orders" || itemId === "sell") {
@@ -2495,9 +2508,11 @@ function App() {
       loadMyProducts();
     } else if (itemId === "wallet") {
       setAccountSection("wallet");
+      setWalletView("overview");
       loadWallet(user);
     } else if (itemId === "notifications") {
       setAccountSection("notifications");
+      setNotificationFilter("all");
       loadNotifications("user");
     } else if (itemId === "support") {
       setAccountSection("support");
@@ -2511,26 +2526,70 @@ function App() {
     .trim().charAt(0).toUpperCase();
   const unreadMemberNotifications = notifications.filter(item => !item.read_at).length;
 
-  const adminSidebarItems = [
-    ["overview", "Tổng quan", Home],
-    ["orders", "Đơn hàng", ClipboardList],
-    ["escrows", "Tiền đang giữ", Wallet],
-    ["products", "Sản phẩm", Store],
-    ["profiles", "Thành viên", UserRound],
-    ["deposits", "Nạp tiền", PlusCircle],
-    ["withdrawals", "Rút tiền thành viên", RefreshCw],
-    ["revenue", "Doanh thu sàn", Wallet],
-    ["support", "Khiếu nại / CSKH", Headphones],
-    ["notifications", "Thông báo", Bell],
-    ["wallets", "Số dư ví", Wallet],
-    ["transactions", "Giao dịch", ClipboardList],
-    ["wallet_ledger", "Sổ ví", Info],
-    ["penalties", "Phí phạt", ShieldCheck],
-    ["fees", "Cấu hình phí", Filter],
-    ["payment_settings", "Cấu hình QR", Package]
+  const notificationCategory = item => {
+    const type = String(item?.notification_type || "").toLowerCase();
+    if (type.startsWith("order_") || type.startsWith("escrow_")) return "orders";
+    if (type.startsWith("deposit_") || type.startsWith("withdrawal_") || type.startsWith("transaction_")) return "finance";
+    if (type.startsWith("product_")) return "listings";
+    if (type.startsWith("support_")) return "support";
+    return "system";
+  };
+  const notificationFilterOptions = [
+    { value: "all", label: "Tất cả" },
+    { value: "orders", label: "Đơn hàng" },
+    { value: "finance", label: "Nạp / rút" },
+    { value: "listings", label: "Sản phẩm" },
+    { value: "support", label: "CSKH" },
+    { value: "system", label: "Khác" }
   ];
-  const adminUnreadSupport = adminData.support_tickets.reduce((sum,ticket)=>sum+Number(ticket.unread_count||0),0);
+  const visibleNotifications = notifications.filter(item =>
+    notificationFilter === "all" || notificationCategory(item) === notificationFilter
+  );
+
+  const adminSidebarGroups = [
+    { label: "ĐIỀU HÀNH", items: [
+      ["overview", "Tổng quan", Home]
+    ]},
+    { label: "SÀN GIAO DỊCH", items: [
+      ["products", "Quản lý sản phẩm", Store],
+      ["orders", "Đơn hàng mua bán", ClipboardList],
+      ["escrows", "Tiền giữ & chi trả", Wallet]
+    ]},
+    { label: "TÀI CHÍNH", items: [
+      ["revenue", "Doanh thu sàn", Wallet],
+      ["deposits", "Duyệt nạp tiền", PlusCircle],
+      ["withdrawals", "Duyệt rút tiền", RefreshCw],
+      ["wallets", "Số dư thành viên", Wallet],
+      ["transactions", "Giao dịch thanh toán", ClipboardList],
+      ["wallet_ledger", "Sổ biến động ví", Info]
+    ]},
+    { label: "THÀNH VIÊN & HỖ TRỢ", items: [
+      ["profiles", "Thành viên", UserRound],
+      ["support", "Khiếu nại / CSKH", Headphones],
+      ["notifications", "Trung tâm thông báo", Bell],
+      ["penalties", "Vi phạm & phí phạt", ShieldCheck]
+    ]},
+    { label: "CẤU HÌNH", items: [
+      ["fees", "Cấu hình phí sàn", Filter],
+      ["payment_settings", "Tài khoản nhận QR", Package]
+    ]}
+  ];
+  const adminSidebarItems = adminSidebarGroups.flatMap(group => group.items);  const adminUnreadSupport = adminData.support_tickets.reduce((sum,ticket)=>sum+Number(ticket.unread_count||0),0);
   const adminUnreadNotifications = notifications.filter(item=>!item.read_at).length;
+  const visibleOrders = orders.filter(order => {
+    if (orderView === "buying") return order.buyer_id === user?.id;
+    if (orderView === "selling") return order.seller_id === user?.id;
+    if (orderView === "active") return ["held","awaiting_admin_release","disputed"].includes(order.escrow?.status);
+    if (orderView === "history") return ["released","refunded"].includes(order.escrow?.status) || ["completed","cancelled"].includes(order.status);
+    return true;
+  });
+  const orderViewOptions = [
+    {value:"all",label:"Tất cả",count:orders.length},
+    {value:"buying",label:"Đơn mua",count:orders.filter(x=>x.buyer_id===user?.id).length},
+    {value:"selling",label:"Đơn bán",count:orders.filter(x=>x.seller_id===user?.id).length},
+    {value:"active",label:"Đang xử lý",count:orders.filter(x=>["held","awaiting_admin_release","disputed"].includes(x.escrow?.status)).length},
+    {value:"history",label:"Lịch sử",count:orders.filter(x=>["released","refunded"].includes(x.escrow?.status)||["completed","cancelled"].includes(x.status)).length}
+  ];
   const adminPageTitle = adminSidebarItems.find(item=>item[0]===adminSection)?.[1] || "Tổng quan";
 
   return (
@@ -2609,19 +2668,20 @@ function App() {
             <div><b>Admin CHỢGAME</b><span><i/> Trực tuyến</span></div>
           </div>
           <div className="admin-sidebar-caption">QUẢN TRỊ HỆ THỐNG</div>
-          <nav className="admin-side-nav">
-            {adminSidebarItems.map(([key,label,Icon]) => (
-              <button
-                type="button"
-                key={key}
-                className={adminSection===key ? "active" : ""}
-                onClick={() => openAdminSection(key)}
-              >
-                <Icon size={18}/>
-                <span>{label}</span>
-                {key==="support" && adminUnreadSupport>0 && <em>{adminUnreadSupport>99?"99+":adminUnreadSupport}</em>}
-                {key==="notifications" && adminUnreadNotifications>0 && <em>{adminUnreadNotifications>99?"99+":adminUnreadNotifications}</em>}
-              </button>
+          <nav className="admin-side-nav admin-side-nav-grouped">
+            {adminSidebarGroups.map(group => (
+              <div className="admin-nav-group" key={group.label}>
+                <div className="admin-nav-group-label">{group.label}</div>
+                {group.items.map(([key,label,Icon]) => (
+                  <button type="button" key={key}
+                    className={adminSection===key ? "active" : ""}
+                    onClick={() => openAdminSection(key)}>
+                    <Icon size={18}/><span>{label}</span>
+                    {key==="support" && adminUnreadSupport>0 && <em>{adminUnreadSupport>99?"99+":adminUnreadSupport}</em>}
+                    {key==="notifications" && adminUnreadNotifications>0 && <em>{adminUnreadNotifications>99?"99+":adminUnreadNotifications}</em>}
+                  </button>
+                ))}
+              </div>
             ))}
           </nav>
           <div className="admin-sidebar-summary">
@@ -2648,37 +2708,35 @@ function App() {
           </div>
 
           <div className="member-sidebar-caption">KHÔNG GIAN GIAO DỊCH</div>
-          <nav className="member-side-nav">
-            {memberSideItems.map(item => {
-              const Icon = item.icon;
-              const isSectionActive = item.id === "listings"
-                ? tab === "account" && accountSection === "listings"
-                : item.id === "wallet"
-                  ? tab === "account" && accountSection === "wallet"
-                  : item.id === "notifications"
-                    ? tab === "account" && accountSection === "notifications"
-                    : item.id === "support"
-                      ? tab === "account" && accountSection === "support"
-                      : item.id === "account"
-                        ? tab === "account" && accountSection === "profile"
-                        : tab === item.id;
-              return (
-                <button
-                  type="button"
-                  key={item.id}
-                  className={isSectionActive ? "active" : ""}
-                  onClick={() => openMemberSideItem(item.id)}
-                >
-                  <Icon size={18}/>
-                  <span>{item.label}</span>
-                  {item.id === "notifications" && unreadMemberNotifications > 0 && (
-                    <em>{unreadMemberNotifications > 99 ? "99+" : unreadMemberNotifications}</em>
-                  )}
-                </button>
-              );
-            })}
+          <nav className="member-side-nav member-side-nav-grouped">
+            {memberSideGroups.map(group => (
+              <div className="member-nav-group" key={group.label}>
+                <div className="member-nav-group-label">{group.label}</div>
+                {group.items.map(item => {
+                  const Icon = item.icon;
+                  const isSectionActive = item.id === "listings"
+                    ? tab === "account" && accountSection === "listings"
+                    : item.id === "wallet"
+                      ? tab === "account" && accountSection === "wallet"
+                      : item.id === "notifications"
+                        ? tab === "account" && accountSection === "notifications"
+                        : item.id === "support"
+                          ? tab === "account" && accountSection === "support"
+                          : item.id === "account"
+                            ? tab === "account" && accountSection === "profile"
+                            : tab === item.id;
+                  return <button type="button" key={item.id}
+                    className={isSectionActive ? "active" : ""}
+                    onClick={() => openMemberSideItem(item.id)}>
+                    <Icon size={18}/><span>{item.label}</span>
+                    {item.id === "notifications" && unreadMemberNotifications > 0 && (
+                      <em>{unreadMemberNotifications > 99 ? "99+" : unreadMemberNotifications}</em>
+                    )}
+                  </button>;
+                })}
+              </div>
+            ))}
           </nav>
-
           <div className="member-sidebar-wallet">
             <span>SỐ DƯ KHẢ DỤNG</span>
             <strong>{user ? money(wallet.available_balance) : "—"}</strong>
@@ -2692,17 +2750,17 @@ function App() {
 
       {!isAdminRoute && mobileMenu && (
         <div className="mobile-menu">
-          {nav.map(([id, label, Icon]) => (
-            <button
-              onClick={() => {
-                setTab(id);
-                setMobileMenu(false);
-              }}
-              key={id}
-            >
-              <Icon size={18} />
-              {label}
-            </button>
+          {memberSideGroups.map(group => (
+            <div className="mobile-menu-group" key={group.label}>
+              <small>{group.label}</small>
+              {group.items.map(item => {
+                const Icon = item.icon;
+                return <button type="button" key={item.id} onClick={() => {
+                  openMemberSideItem(item.id);
+                  setMobileMenu(false);
+                }}><Icon size={17}/>{item.label}</button>;
+              })}
+            </div>
           ))}
           {isAdminRoute && canAccessAdmin && <span className="admin-route-label"><ShieldCheck size={17}/> KHU VỰC ADMIN</span>}
         </div>
@@ -2908,13 +2966,18 @@ function App() {
                 />
               </label>
 
-              <label>
-                Hình thức đăng tin *
-                <select value={form.listingType} onChange={e=>update("listingType",e.target.value)}>
-                  <option value="fixed">Bán giá cố định</option><option value="auction">Đấu giá đếm ngược</option>
-                </select>
-                <small className="muted">Tin đấu giá chỉ mở nhận giá sau khi Admin duyệt.</small>
-              </label>
+              <div className="listing-mode-picker">
+                <div className="eyebrow">CHỌN HÌNH THỨC BÁN</div>
+                <div className="listing-mode-tabs">
+                  <button type="button" className={form.listingType==="fixed"?"active":""} onClick={()=>update("listingType","fixed")}>
+                    <strong>BÁN GIÁ CỐ ĐỊNH</strong><small>Người mua thanh toán theo giá niêm yết.</small>
+                  </button>
+                  <button type="button" className={form.listingType==="auction"?"active":""} onClick={()=>update("listingType","auction")}>
+                    <strong>ĐẤU GIÁ ĐẾM NGƯỢC</strong><small>Người trả giá cao nhất thắng khi hết giờ.</small>
+                  </button>
+                </div>
+                <small className="muted">Tin đăng được Admin kiểm duyệt trước khi mở bán hoặc nhận lượt trả giá.</small>
+              </div>
               <label>
                 {form.listingType === "auction" ? "Giá khởi điểm (VNĐ) *" : "Giá bán (VNĐ) *"}
                 <input required type="number" min={MIN_LISTING_PRICE} step="1" value={form.price}
@@ -2992,8 +3055,12 @@ function App() {
         )}
                 {currentTab === "orders" && (
           <section className="form-wrap">
-            <div className="eyebrow">ĐƠN HÀNG & BÀN GIAO</div><h2>Đơn hàng</h2>
-            {orders.length ? orders.map(order => {
+            <div className="eyebrow">TRUNG TÂM ĐƠN HÀNG</div><h2>Đơn mua & đơn bán</h2>
+            <p className="section-description">Tách riêng giao dịch bạn mua, giao dịch bạn bán, các đơn đang cần xử lý và lịch sử hoàn tất.</p>
+            <div className="workspace-filter-tabs order-filter-tabs">
+              {orderViewOptions.map(option => <button type="button" key={option.value} className={orderView===option.value?"active":""} onClick={()=>setOrderView(option.value)}>{option.label}<b>{option.count}</b></button>)}
+            </div>
+            {visibleOrders.length ? visibleOrders.map(order => {
               const escrow = order.escrow;
               const isBuyer = order.buyer_id === user?.id;
               const alreadyConfirmed = isBuyer ? escrow?.buyer_confirmed : escrow?.seller_confirmed;
@@ -3148,7 +3215,7 @@ function App() {
             ) : profile.role !== "admin" ? <div className="empty">Tài khoản này không có quyền quản trị.</div> : <>
               <div className="admin-search-wrap">
                 <Search size={19}/>
-                <input value={adminSearch} onChange={e=>setAdminSearch(e.target.value)} placeholder="Tìm thành viên, Gmail, SĐT, mã đơn, mã nạp/rút, mã CSKH..."/>
+                <input value={adminSearch} onChange={e=>setAdminSearch(e.target.value)} placeholder="Tìm tên thành viên, SĐT, mã sản phẩm, mã đơn, phiếu nạp/rút hoặc CSKH..."/>
                 {adminSearch && <button type="button" onClick={()=>setAdminSearch("")}>Xóa</button>}
               </div>
               <div className="admin-quick-actions">
@@ -3163,9 +3230,6 @@ function App() {
                   {notifications.filter(item=>!item.read_at).length>0 && <em>{notifications.filter(item=>!item.read_at).length}</em>}
                   <ChevronRight size={18}/>
                 </button>
-              </div>
-              <div className="admin-legacy-tabs">
-                {adminSidebarItems.map(([key,label])=><button key={key} className={adminSection===key?"active":""} onClick={()=>openAdminSection(key)}>{label}</button>)}
               </div>
               {adminSearch.trim() ? (
                 <div className="admin-search-results">
@@ -3468,11 +3532,11 @@ function App() {
 
             {user ? (
               <>
-                <div className="filters account-actions">
+                <div className="account-section-tabs">
                   <button className={accountSection === "profile" ? "primary" : ""} onClick={() => setAccountSection("profile")}>Hồ sơ</button>
                   <button className={accountSection === "listings" ? "primary" : ""} onClick={() => { setAccountSection("listings"); loadMyProducts(); }}><Store size={16}/> Sản phẩm của tôi</button>
-                  <button className={accountSection === "wallet" ? "primary" : ""} onClick={() => { setAccountSection("wallet"); loadWallet(user); }}><Wallet size={16}/> Ví & nạp/rút</button>
-                  <button className={accountSection === "notifications" ? "primary" : ""} onClick={() => { setAccountSection("notifications"); loadNotifications(); }}><Bell size={16}/> Thông báo{notifications.some(item=>!item.read_at) ? " · "+notifications.filter(item=>!item.read_at).length : ""}</button>
+                  <button className={accountSection === "wallet" ? "active" : ""} onClick={() => { setAccountSection("wallet"); setWalletView("overview"); loadWallet(user); }}><Wallet size={16}/> Ví</button>
+                  <button className={accountSection === "notifications" ? "active" : ""} onClick={() => { setAccountSection("notifications"); setNotificationFilter("all"); loadNotifications(); }}><Bell size={16}/> Thông báo{unreadMemberNotifications ? " · "+unreadMemberNotifications : ""}</button>
                   <button className={accountSection === "support" ? "primary" : ""} onClick={() => { setAccountSection("support"); loadMySupportTickets(); }}><Headphones size={16}/> Chăm sóc KH</button>
                 </div>
                 {accountSection === "notifications" ? (
@@ -3528,7 +3592,7 @@ function App() {
                   </div>
                 ) : accountSection === "listings" ? (
                   <div className="account-panel">
-                    <div className="row-between"><h3>Sản phẩm đã đăng</h3><button onClick={loadMyProducts}><RefreshCw size={15}/> Tải lại</button></div>
+                    <div className="row-between"><h3>Kho sản phẩm của tôi</h3><button onClick={loadMyProducts}><RefreshCw size={15}/> Tải lại</button></div>
                     {editingProduct && <form className="wallet-panel listing-form" onSubmit={e=>{e.preventDefault();saveProductEdit();}}>
                       <div className="row-between"><h3>Chỉnh sửa sản phẩm</h3><button type="button" onClick={()=>setEditingProduct(null)}>Đóng</button></div>
                       <label>Tên game<input required maxLength="100" value={editingProduct.game_name} onChange={e=>setEditingProduct({...editingProduct,game_name:e.target.value})}/></label>
@@ -3551,19 +3615,29 @@ function App() {
                       <div><b>{myProducts.filter(item=>item.status==="completed").length}</b><span>Đã hoàn tất</span></div>
                     </div>
                     <div className="seller-inventory-toolbar">
-                      <div className="my-product-status-tabs">
+                      <div className="seller-inventory-filters">
+                        <div className="my-product-type-tabs">
+                          <button type="button" className={myProductTypeFilter==="all"?"active":""} onClick={()=>setMyProductTypeFilter("all")}>Tất cả loại</button>
+                          <button type="button" className={myProductTypeFilter==="fixed"?"active":""} onClick={()=>setMyProductTypeFilter("fixed")}>Giá cố định</button>
+                          <button type="button" className={myProductTypeFilter==="auction"?"active":""} onClick={()=>setMyProductTypeFilter("auction")}>Đấu giá</button>
+                        </div>
+                        <div className="my-product-status-tabs">
                         <button type="button" className={myProductsFilter==="approved"?"active":""} onClick={()=>setMyProductsFilter("approved")}>Đang bán <b>{myProducts.filter(item=>item.status==="approved").length}</b></button>
                         <button type="button" className={myProductsFilter==="pending"?"active":""} onClick={()=>setMyProductsFilter("pending")}>Chờ duyệt <b>{myProducts.filter(item=>item.status==="pending").length}</b></button>
                         <button type="button" className={myProductsFilter==="sold"?"active":""} onClick={()=>setMyProductsFilter("sold")}>Đang giao dịch <b>{myProducts.filter(item=>item.status==="sold").length}</b></button>
                         <button type="button" className={myProductsFilter==="completed"?"active":""} onClick={()=>setMyProductsFilter("completed")}>Đã hoàn tất <b>{myProducts.filter(item=>item.status==="completed").length}</b></button>
                         <button type="button" className={myProductsFilter==="removed"?"active":""} onClick={()=>setMyProductsFilter("removed")}>Đã gỡ / từ chối <b>{myProducts.filter(item=>["removed","hidden","rejected"].includes(item.status)).length}</b></button>
+                        </div>
                       </div>
                       <button type="button" className="primary seller-new-listing" onClick={()=>setTab("sell")}><PlusCircle size={16}/> Đăng bán mới</button>
                     </div>
                     {myProductsLoading ? <div className="empty">Đang tải sản phẩm...</div> : (() => {
-                      const visibleItems = myProducts.filter(item => myProductsFilter === "removed"
-                        ? ["removed","hidden","rejected"].includes(item.status)
-                        : item.status === myProductsFilter);
+                      const visibleItems = myProducts.filter(item =>
+                        (myProductsFilter === "removed"
+                          ? ["removed","hidden","rejected"].includes(item.status)
+                          : item.status === myProductsFilter)
+                        && (myProductTypeFilter === "all" || item.listing_type === myProductTypeFilter)
+                      );
                       return visibleItems.length ? <div className="seller-product-grid">
                         {visibleItems.map(item => {
                           const cover = Array.isArray(item.image_urls) && item.image_urls[0] ? productImageUrl(item.image_urls[0]) : "";
