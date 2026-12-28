@@ -742,7 +742,7 @@ function App() {
     if (!supabase || !user || isAdminRoute || currentTab !== "account" || accountSection !== "wallet") return undefined;
     const timer = window.setInterval(() => loadWallet(user), 8000);
     return () => window.clearInterval(timer);
-  }, [user?.id, isAdminRoute, currentTab, accountSection]);
+  }, [user?.id, isAdminRoute, currentTab, accountSection, depositTicket?.id, depositTicket?.status]);
 
   useEffect(() => {
     if (!supabase || !user || isAdminRoute || tab !== "orders") return undefined;
