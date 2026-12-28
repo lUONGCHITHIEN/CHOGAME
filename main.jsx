@@ -132,6 +132,11 @@ function App() {
   const [violationBusy, setViolationBusy] = useState(false);
   const [adminErrors, setAdminErrors] = useState({});
   const [selectedMember, setSelectedMember] = useState(null);
+  const [memberActivity, setMemberActivity] = useState(null);
+  const [memberActivityLoading, setMemberActivityLoading] = useState(false);
+  const [memberActivityTab, setMemberActivityTab] = useState("overview");
+  const [memberActivityFocusId, setMemberActivityFocusId] = useState(null);
+  const [memberActivitySelectedTicketId, setMemberActivitySelectedTicketId] = useState(null);
   const [feePercent, setFeePercent] = useState("5");
   const [wallet, setWallet] = useState({ available_balance: 0, held_balance: 0, withdrawal_pending_balance: 0 });
   const [walletLedger, setWalletLedger] = useState([]);
@@ -170,6 +175,8 @@ function App() {
   const [adminSearch, setAdminSearch] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [adminNotificationHasMore, setAdminNotificationHasMore] = useState(false);
+  const [adminNotificationLoadingMore, setAdminNotificationLoadingMore] = useState(false);
   const notificationOpeningRef = useRef(false);
   const [supportTickets, setSupportTickets] = useState([]);
   const [supportTicketId, setSupportTicketId] = useState(null);
@@ -1480,12 +1487,46 @@ function App() {
 
   async function loadNotifications(channel = (profile.role === "admin" ? "admin" : "user")) {
     if (!supabase || !user) return;
+    if (channel === "admin") {
+      const { data, error } = await supabase.rpc("chogame_admin_list_notification_history", {
+        p_limit: 100,
+        p_offset: 0
+      });
+      if (error) {
+        setNotice("Không tải được lịch sử thông báo quản trị: " + error.message);
+        return;
+      }
+      const rows = data || [];
+      setNotifications(rows);
+      setAdminNotificationHasMore(rows.length === 100);
+      return;
+    }
     const { data, error } = await supabase.rpc("chogame_list_notifications", {
-      p_limit: 40,
+      p_limit: 100,
       p_channel: channel
     });
     if (!error) setNotifications(data || []);
     else setNotice("Không tải được thông báo: " + error.message);
+  }
+
+  async function loadMoreAdminNotifications() {
+    if (!supabase || !user || profile.role !== "admin" || adminNotificationLoadingMore || !adminNotificationHasMore) return;
+    setAdminNotificationLoadingMore(true);
+    const { data, error } = await supabase.rpc("chogame_admin_list_notification_history", {
+      p_limit: 100,
+      p_offset: notifications.length
+    });
+    setAdminNotificationLoadingMore(false);
+    if (error) {
+      setNotice("Không tải được thông báo cũ: " + error.message);
+      return;
+    }
+    const rows = data || [];
+    setNotifications(current => {
+      const existing = new Set(current.map(item => item.id));
+      return [...current, ...rows.filter(item => !existing.has(item.id))];
+    });
+    setAdminNotificationHasMore(rows.length === 100);
   }
 
   async function handleNotificationOpen(item) {
@@ -1936,6 +1977,37 @@ function App() {
     if (section === "notifications") setNotificationFilter("all");
     setSelectedMember(null);
     await loadAdminData();
+  }
+
+  async function openAdminMember(member, options = {}) {
+    if (!supabase || profile.role !== "admin" || !member?.user_id) {
+      setNotice("Không thể mở hồ sơ thành viên này.");
+      return;
+    }
+    setAdminSection("profiles");
+    setSelectedMember(member);
+    setMemberActivity(null);
+    setMemberActivityTab(options.tab || "overview");
+    setMemberActivityFocusId(options.focusId || null);
+    setMemberActivitySelectedTicketId(options.ticketId || null);
+    setMemberActivityLoading(true);
+    const { data, error } = await supabase.rpc("chogame_admin_get_member_activity", {
+      p_member_id: member.user_id
+    });
+    setMemberActivityLoading(false);
+    if (error) {
+      setNotice("Không tải được toàn bộ lịch sử thành viên: " + error.message);
+      return null;
+    }
+    setMemberActivity(data || {});
+    const selectedTicketId = options.ticketId
+      || (options.tab === "support" ? data?.support_tickets?.[0]?.id : null);
+    if (selectedTicketId) {
+      setMemberActivitySelectedTicketId(selectedTicketId);
+      setSupportArchiveSelection(null);
+      await loadSupportMessages(selectedTicketId);
+    }
+    return data;
   }
 
   async function adminSaveDepositBank() {
