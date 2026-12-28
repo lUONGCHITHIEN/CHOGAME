@@ -1729,7 +1729,13 @@ function App() {
     setSupportLoading(false);
     setSupportTicketId(ticketId);
     setSupportMessages(messagesWithFiles);
-    await loadNotifications();
+    setMemberActivity(current => current ? {
+      ...current,
+      support_tickets: (current.support_tickets || []).map(ticket =>
+        ticket.id === ticketId ? { ...ticket, unread_count: 0 } : ticket
+      )
+    } : current);
+    if (profile.role !== "admin") await loadNotifications("user");
     if (profile.role === "admin") {
       const [{ data: tickets }, { data: archives }] = await Promise.all([
         supabase.rpc("chogame_admin_list_support_tickets"),
