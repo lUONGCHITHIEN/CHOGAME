@@ -2006,9 +2006,10 @@ function App() {
     setMemberActivityFocusId(options.focusId || null);
     setMemberActivitySelectedTicketId(options.ticketId || null);
     setMemberActivityLoading(true);
-    const [{ data, error }, { data: supportHistory, error: supportHistoryError }] = await Promise.all([
+    const [{ data, error }, { data: supportHistory, error: supportHistoryError }, { data: supportTimeline, error: supportTimelineError }] = await Promise.all([
       supabase.rpc("chogame_admin_get_member_activity", { p_member_id: member.user_id }),
-      supabase.rpc("chogame_admin_get_member_support_history", { p_member_id: member.user_id })
+      supabase.rpc("chogame_admin_get_member_support_history", { p_member_id: member.user_id }),
+      supabase.rpc("chogame_admin_get_member_support_timeline", { p_member_id: member.user_id })
     ]);
     setMemberActivityLoading(false);
     if (error) {
@@ -2017,6 +2018,9 @@ function App() {
     }
     if (supportHistoryError) {
       setNotice("Không tải được bản lưu hội thoại CSKH: " + supportHistoryError.message);
+    }
+    if (supportTimelineError) {
+      setNotice("Không tải được dòng thời gian CSKH: " + supportTimelineError.message);
     }
     const supportById = new Map((supportHistory || []).map(ticket => [ticket.id,ticket]));
     const mergedTickets = (data?.support_tickets || []).map(ticket => {
@@ -2030,7 +2034,8 @@ function App() {
         }
       } : ticket;
     });
-    const dossier = { ...(data || {}), support_tickets: mergedTickets };
+    const timelineWithFiles = await supportMessagesWithUrls(supportTimeline || []);
+    const dossier = { ...(data || {}), support_tickets: mergedTickets, support_timeline: timelineWithFiles };
     setMemberActivity(dossier);
     const selectedTicketId = options.ticketId
       || (options.tab === "support" ? dossier?.support_tickets?.[0]?.id : null);
@@ -3559,35 +3564,40 @@ function App() {
                         </article>) : <div className="empty">Chưa có biến động ví.</div>}
                       </div>
                     ) : memberActivityTab==="support" ? (
-                      <div className="member-dossier-support-layout">
-                        <div className="support-ticket-list">
-                          <div className="row-between"><h4>Toàn bộ hội thoại CSKH ({memberActivity.support_tickets?.length || 0})</h4></div>
-                          {(memberActivity.support_tickets||[]).length ? memberActivity.support_tickets.map(ticket=><button type="button" key={ticket.id}
-                            className={"support-ticket-card "+(memberActivitySelectedTicketId===ticket.id?"selected":"")}
-                            onClick={async()=>{setMemberActivitySelectedTicketId(ticket.id);setSupportArchiveSelection(null);await loadSupportMessages(ticket.id,ticket.archive?.conversation_snapshot || []);}}
-                            data-focused={memberActivityFocusId===ticket.id?"true":undefined}>
-                            <div className="row-between"><b>{ticket.ticket_code}</b><span className={"support-status "+ticket.status}>{ticket.status==="open"?"Mới":ticket.status==="answered"?"Đang trao đổi":ticket.archive?.outcome==="rejected"?"Đã từ chối":ticket.status==="resolved"?"Đã xác nhận":"Đã đóng"}</span></div>
-                            <strong>{ticket.subject}</strong><p>{ticket.last_message || ticket.resolution_summary || "Chưa có tin nhắn"}</p>
-                            <small>{new Date(ticket.last_message_at || ticket.created_at).toLocaleString("vi-VN")} · {ticket.unread_count || 0} tin chưa đọc</small>
-                          </button>) : <div className="empty">Tài khoản chưa từng gửi yêu cầu CSKH.</div>}
+                      <div className="member-dossier-support-unified">
+                        <div className="row-between"><div><div className="eyebrow">LỊCH SỬ CSKH · MỘT DÒNG THỜI GIAN</div><h4>Tất cả trao đổi ({memberActivity.support_timeline?.length || 0} tin nhắn)</h4></div>
+                          <small>{memberActivity.support_tickets?.length || 0} phiếu hỗ trợ đã lưu</small>
                         </div>
-                        <div className="support-chat-panel">
-                          {memberActivitySelectedTicketId ? (()=> {
-                            const ticket=(memberActivity.support_tickets||[]).find(row=>row.id===memberActivitySelectedTicketId);
-                            return <>
-                              <div className="row-between"><div><div className="eyebrow">LỊCH SỬ TRAO ĐỔI</div><h4>{ticket?.ticket_code || "Hội thoại CSKH"}</h4><small>{ticket?.subject || ""}</small></div><button type="button" onClick={()=>setMemberActivitySelectedTicketId(null)}>Đóng chat</button></div>
-                              <div className="support-messages member-dossier-messages">
-                                {(supportMessages||[]).map(message=><div key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")}>
-                                  <small>{message.sender_role==="admin"?"CHỢGAME":"Thành viên"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
-                                  <p>{message.body}</p>
-                                  {message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh đính kèm"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh"}</span></a>}
-                                </div>)}
-                                {!supportMessages.length && <div className="empty">Chưa có nội dung tin nhắn.</div>}
-                              </div>
-                              {["open","answered"].includes(ticket?.status) ? supportReplyComposer("Nhập phản hồi cho thành viên này...","Gửi phản hồi") : <div className="callout">Hội thoại này đã được kết thúc/lưu hồ sơ. Nội dung cũ vẫn được giữ để tra cứu.</div>}
-                            </>;
-                          })() : <div className="empty"><Headphones size={28}/><h3>Chọn một hội thoại</h3><p>Toàn bộ cuộc trò chuyện cũ của tài khoản được lưu tại đây.</p></div>}
+                        <p className="muted">Toàn bộ tin nhắn của tài khoản được xếp theo thời gian liên tục. Mỗi tin nhắn vẫn ghi mã phiếu để tra cứu và trả lời đúng nội dung.</p>
+                        <div className="support-messages member-dossier-unified-messages">
+                          {(memberActivity.support_timeline||[]).map(message=>{
+                            const ticket=(memberActivity.support_tickets||[]).find(row=>row.id===message.ticket_id);
+                            const canReply=["open","answered"].includes(ticket?.status);
+                            return <article key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")} data-focused={memberActivityFocusId===message.ticket_id?"true":undefined}>
+                              <small>{message.sender_role==="admin"?"CHỢGAME":"Thành viên"} · {message.ticket_code} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
+                              <p>{message.body}</p>
+                              {message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh đính kèm"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh"}</span></a>}
+                              {canReply && <button type="button" className="support-timeline-reply" onClick={()=>{setMemberActivitySelectedTicketId(ticket.id);setSupportTicketId(ticket.id);setSupportReply("");setSupportReplyAttachment(null);}}>Trả lời phiếu {ticket.ticket_code}</button>}
+                            </article>;
+                          })}
+                          {!(memberActivity.support_timeline||[]).length && <div className="empty">Chưa có tin nhắn CSKH nào được lưu cho tài khoản này.</div>}
                         </div>
+                        <div className="member-dossier-open-support">
+                          <h4>Phiếu còn đang xử lý</h4>
+                          {(memberActivity.support_tickets||[]).filter(ticket=>["open","answered"].includes(ticket.status)).length
+                            ? (memberActivity.support_tickets||[]).filter(ticket=>["open","answered"].includes(ticket.status)).map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(memberActivitySelectedTicketId===ticket.id?"selected":"")} onClick={()=>{setMemberActivitySelectedTicketId(ticket.id);setSupportTicketId(ticket.id);setSupportReply("");setSupportReplyAttachment(null);}}>
+                              <div className="row-between"><b>{ticket.ticket_code}</b><span className="support-status answered">Đang xử lý</span></div>
+                              <strong>{ticket.subject}</strong><small>{ticket.unread_count || 0} tin chưa đọc</small>
+                            </button>)
+                            : <div className="empty">Không có phiếu CSKH nào đang chờ Admin phản hồi.</div>}
+                        </div>
+                        {memberActivitySelectedTicketId ? (()=> {
+                          const ticket=(memberActivity.support_tickets||[]).find(row=>row.id===memberActivitySelectedTicketId);
+                          return ticket && ["open","answered"].includes(ticket.status) ? <div className="member-dossier-reply">
+                            <div className="row-between"><div><div className="eyebrow">ĐANG TRẢ LỜI</div><b>{ticket.ticket_code} · {ticket.subject}</b></div><button type="button" onClick={()=>setMemberActivitySelectedTicketId(null)}>Đóng</button></div>
+                            {supportReplyComposer("Nhập phản hồi cho thành viên này...","Gửi phản hồi")}
+                          </div> : <div className="callout">Phiếu đã kết thúc. Toàn bộ nội dung cũ vẫn hiển thị trong dòng thời gian ở trên.</div>;
+                        })() : null}
                       </div>
                     ) : (
                       <div className="member-dossier-record-list">
