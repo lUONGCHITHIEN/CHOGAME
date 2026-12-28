@@ -37,7 +37,7 @@ const clearGoogleOAuthLock = () => {
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
 const MIN_LISTING_PRICE = 50000;
-const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V65_20261228";
+const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V66_20261228";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -2003,7 +2003,7 @@ function App() {
 
   async function openAdminSection(section) {
     setAdminSearch("");
-    setAdminStatusFilter(section === "products" ? "approved" : section === "deposits" ? "awaiting_review" : "pending");
+    setAdminStatusFilter(section === "products" ? "approved" : section === "deposits" ? "awaiting_review" : section === "orders" ? "handover" : "pending");
     setAdminSection(section);
     if (section === "notifications") setNotificationFilter("all");
     setSelectedMember(null);
@@ -2552,6 +2552,18 @@ function App() {
   }, [adminSearch, adminData]);
 
   const getAdminStatusBucket = (section, row) => {
+    if (section === "orders") {
+      const escrow = (adminData.order_escrows || []).find(item => item.order_id === row.id);
+      if (escrow?.status === "held") return "handover";
+      if (escrow?.status === "awaiting_admin_release") return "awaiting_admin_release";
+      if (escrow?.status === "disputed") return "disputed";
+      if (["released","completed","paid"].includes(escrow?.status)) return "confirmed";
+      if (["refunded","rejected","cancelled","canceled"].includes(escrow?.status)) return "rejected";
+      const orderStatus = String(row.status || "").toLowerCase();
+      if (["completed","complete","confirmed","settled","released"].includes(orderStatus)) return "confirmed";
+      if (["refunded","rejected","cancelled","canceled","failed","void"].includes(orderStatus)) return "rejected";
+      return "pending";
+    }
     if (section === "products") return row.archive_status === "completed" ? "completed" : (row.status === "hidden" ? "removed" : (row.status || "pending"));
     if (section === "deposits") {
       if (row.status === "confirmed") return "confirmed";
@@ -2604,6 +2616,15 @@ function App() {
       {value:"confirmed",label:"Đã chuyển tiền"},
       {value:"rejected",label:"Đã từ chối"},
       {value:"all",label:"Tất cả yêu cầu rút"}
+    ];
+    if (section === "orders") return [
+      {value:"handover",label:"Đang chat · Chờ bàn giao"},
+      {value:"awaiting_admin_release",label:"Hai bên xác nhận · Chờ Admin"},
+      {value:"disputed",label:"Tranh chấp · Cần xử lý"},
+      {value:"confirmed",label:"Đã hoàn tất"},
+      {value:"rejected",label:"Đã hoàn tiền"},
+      {value:"pending",label:"Chờ thanh toán / thiếu hồ sơ"},
+      {value:"all",label:"Tất cả đơn hàng"}
     ];
     return [
       {value:"pending",label:"Chưa xử lý / đang chờ"},
@@ -3693,12 +3714,12 @@ function App() {
                       <small>{order.created_at?new Date(order.created_at).toLocaleString("vi-VN"):""}</small>
                     </div>
                     <div className="admin-actions">
-                      <button type="button" className="primary" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");setViolationDefaultingParty("");setTimeoutDefaultingParty("");loadOrderChat(order.id,true);}}><Eye size={15}/> Mở chat đơn</button>
+                      <button type="button" className="primary" onClick={()=>{setSelectedAdminOrder({...order,escrow});setOrderAdminReason("");setTimeoutAdminReason("");setViolationDefaultingParty("");setTimeoutDefaultingParty("");loadOrderChat(order.id,true);}}><Eye size={15}/> {escrow?.status==="held"?"Mở chat bàn giao":escrow?.status==="awaiting_admin_release"?"Xem chat & xác nhận":"Mở lịch sử chat"}</button>
                       {escrow&&escrow.status==="awaiting_admin_release"&&<button onClick={()=>{setAdminSection("escrows");setAdminStatusFilter("all");loadAdminData();}}>Mở mục chuyển tiền</button>}
                       {escrow&&escrow.status==="held"&&<button onClick={()=>adminRefundEscrow(escrow)}>Hoàn tiền sớm</button>}
                     </div>
                   </article>;
-                })}</div> : <div className="empty">Không có đơn hàng trong mục này.</div>}
+                })}</div> : <div className="empty">{adminStatusFilter==="handover"?"Hiện không có đơn nào đang chat và chờ bàn giao. Khi người mua thanh toán, đơn sẽ tự xuất hiện tại đây để Admin theo dõi.":adminStatusFilter==="awaiting_admin_release"?"Chưa có đơn nào mà cả hai bên đã xác nhận và đang chờ Admin quyết toán.":adminStatusFilter==="disputed"?"Hiện không có đơn tranh chấp cần xử lý.":"Không có đơn hàng trong mục này."}</div>}
               </>
               : adminSection==="escrows" ? adminErrors.order_escrows ? <div className="empty">Không tải được danh sách tiền đang giữ: {adminErrors.order_escrows}</div> : <>
                 {renderAdminStatusTabs("escrows",adminData.order_escrows)}
