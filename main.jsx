@@ -357,19 +357,11 @@ function App() {
     const rows = await Promise.all(orderRows.map(async order => {
       const { data: product } = await supabase.from("products")
         .select("game_name,price,product_code,listing_type").eq("id", order.product_id).maybeSingle();
-      let credentials = null;
-      if (order.product_id) {
-        const { data: credentialRows, error: credentialError } = await supabase.rpc("chogame_get_product_credentials", {
-          p_product_id: order.product_id
-        });
-        if (!credentialError && credentialRows?.length) credentials = credentialRows[0];
-      }
       return {
         ...order,
         code: order.order_code,
         product: product || { game_name: "Sản phẩm", price: order.amount },
-        escrow: escrowByOrder[order.id] || null,
-        credentials
+        escrow: escrowByOrder[order.id] || null
       };
     }));
     setOrders(rows);
