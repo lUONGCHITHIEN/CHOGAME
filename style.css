@@ -652,9 +652,9 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .member-app .notice{z-index:70}
 
 /* V45: compact, scannable member order cards */
-.member-app .member-order-card{
+.member-app .order.member-order-card{
   display:block;
-  padding:0;
+  padding:0!important;
   overflow:hidden;
   border:1px solid #62462c;
   border-radius:14px;
