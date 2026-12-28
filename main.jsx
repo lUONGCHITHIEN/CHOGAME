@@ -3733,23 +3733,39 @@ function App() {
                   </div>
                 </div>
               ) : adminSection==="profiles" ? <>
-                 {selectedMember && <section className="wallet-panel admin-member-detail">
+                 <section className="admin-member-directory-search">
+                    <div><div className="eyebrow">QUẢN LÝ TÀI KHOẢN</div><h3>Danh sách thành viên</h3><small>{filteredAdminMembers.length} / {adminData.profiles.filter(row=>row.role!=="admin").length} thành viên</small></div>
+                    <label><Search size={17}/><input type="search" value={memberDirectorySearch} onChange={e=>setMemberDirectorySearch(e.target.value)} placeholder="Tìm mã thành viên, tên, email, SĐT, Zalo..."/>{memberDirectorySearch&&<button type="button" onClick={()=>setMemberDirectorySearch("")}>Xóa</button>}</label>
+                  </section>
+                  {selectedMember && <section className="wallet-panel admin-member-detail">
                    <div className="row-between">
-                     <div><div className="eyebrow">HỒ SƠ THÀNH VIÊN · LỊCH SỬ TẬP TRUNG</div><h3>{selectedMember.full_name || "Thành viên CHỢGAME"}</h3></div>
+                     <div>
+                        <div className="eyebrow">HỒ SƠ THÀNH VIÊN · LỊCH SỬ TẬP TRUNG</div>
+                        <h3>{selectedMember.full_name || "Thành viên CHỢGAME"}</h3>
+                        <div className="member-dossier-identity">
+                          <span><b>Mã thành viên:</b> <code>{selectedMember.member_code || "Đang cập nhật"}</code></span>
+                          <span><b>Email đăng nhập:</b> <code>{selectedMember.email || "Không có email"}</code></span>
+                          <span className={selectedMember.email_confirmed_at?"verified":"unverified"}>{selectedMember.email_confirmed_at?"Email đã xác thực":"Email chưa xác thực"}</span>
+                        </div>
+                      </div>
                      <button type="button" onClick={()=>{setSelectedMember(null);setMemberActivity(null);setMemberActivitySelectedTicketId(null);}}>Đóng hồ sơ</button>
                    </div>
                    <div className="member-dossier-contact-grid">
+                     <p><b>Mã thành viên:</b> <code>{selectedMember.member_code || "—"}</code></p>
+                     <p><b>Email đăng nhập:</b> <code>{selectedMember.email || "Chưa có"}</code></p>
                      <p><b>Số điện thoại:</b> {selectedMember.phone || "Chưa cập nhật"}</p>
                      <p><b>Zalo:</b> {selectedMember.zalo_phone || "Chưa cập nhật"}</p>
                      <p><b>Ngân hàng:</b> {selectedMember.bank_name || "Chưa cập nhật"}</p>
                      <p><b>Số tài khoản:</b> {selectedMember.bank_account || "Chưa cập nhật"}</p>
                      <p><b>Chủ tài khoản:</b> {selectedMember.bank_holder || "Chưa cập nhật"}</p>
                      <p><b>Ngày tham gia:</b> {selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleString("vi-VN") : "Không rõ"}</p>
+                     <p><b>Lần đăng nhập gần nhất:</b> {selectedMember.last_sign_in_at ? new Date(selectedMember.last_sign_in_at).toLocaleString("vi-VN") : "Chưa có dữ liệu"}</p>
                    </div>
                    <div className="member-dossier-tabs">
                      {[
-                       ["overview","Tổng quan"],["orders","Đơn hàng"],["finance","Nạp · Rút · Ví"],
-                       ["support","Chăm sóc KH"],["notifications","Thông báo"]
+                       ["overview","Tổng quan"],["orders","Đơn hàng"],["listings","Tin đăng"],
+                       ["activity","Đấu giá · Chat"],["finance","Nạp · Rút · Ví"],
+                       ["penalties","Vi phạm"],["support","Chăm sóc KH"],["notifications","Thông báo"]
                      ].map(([key,label])=><button type="button" key={key} className={memberActivityTab===key?"active":""} onClick={async()=>{
                        setMemberActivityTab(key);
                        if(key==="support" && !memberActivitySelectedTicketId && memberActivity?.support_tickets?.[0]?.id){
@@ -3765,9 +3781,13 @@ function App() {
                       <div className="member-dossier-overview">
                         <div className="member-dossier-stat-grid">
                           <article><small>ĐƠN HÀNG</small><strong>{memberActivity.orders?.length || 0}</strong></article>
+                          <article><small>TIN ĐĂNG</small><strong>{memberActivity.products?.length || 0}</strong></article>
+                          <article><small>PHIÊN ĐẤU GIÁ</small><strong>{memberActivity.auctions?.length || 0}</strong></article>
+                          <article><small>TIN NHẮN ĐƠN</small><strong>{memberActivity.order_messages?.length || 0}</strong></article>
                           <article><small>PHIẾU NẠP</small><strong>{memberActivity.deposits?.length || 0}</strong></article>
                           <article><small>YÊU CẦU RÚT</small><strong>{memberActivity.withdrawals?.length || 0}</strong></article>
                           <article><small>HỘI THOẠI CSKH</small><strong>{memberActivity.support_tickets?.length || 0}</strong></article>
+                          <article><small>KHOẢN VI PHẠM</small><strong>{memberActivity.penalties?.length || 0}</strong></article>
                           <article><small>THÔNG BÁO</small><strong>{memberActivity.notifications?.length || 0}</strong></article>
                         </div>
                         <div className="member-dossier-balance-grid">
@@ -3775,7 +3795,7 @@ function App() {
                           <article><small>TIỀN ĐANG GIỮ</small><strong>{money(memberActivity.wallet?.held_balance)}</strong></article>
                           <article><small>CHỜ RÚT</small><strong>{money(memberActivity.wallet?.withdrawal_pending_balance)}</strong></article>
                         </div>
-                        <div className="callout">Mọi đơn hàng, phiếu nạp/rút, biến động ví, hội thoại CSKH và thông báo của tài khoản này được lưu trong cùng hồ sơ. Chọn từng thẻ phía trên để xem lịch sử đầy đủ.</div>
+                        <div className="callout">Hồ sơ này gom dữ liệu theo một tài khoản: mã thành viên, email đăng nhập, tin đăng, đơn mua/bán, đấu giá, chat, nạp/rút, biến động ví, phí phạt, phân xử, CSKH và thông báo.</div>
                       </div>
                     ) : memberActivityTab==="orders" ? (
                       <div className="member-dossier-record-list">
@@ -3788,7 +3808,73 @@ function App() {
                           <button type="button" onClick={()=>{setAdminSection("orders");setSelectedAdminOrder(row);}}>Mở đơn</button>
                         </article>) : <div className="empty">Thành viên chưa có đơn hàng.</div>}
                       </div>
-                    ) : memberActivityTab==="finance" ? (
+                    ) : memberActivityTab==="listings" ? (
+                       <div className="member-dossier-record-list">
+                         <h4>Lịch sử tin đăng ({memberActivity.products?.length || 0})</h4>
+                         {(memberActivity.products||[]).length ? memberActivity.products.map(row=><article className="order dossier-record" key={row.id}>
+                           <div><b>{row.product_code} · {row.game_name}</b>
+                             <p>{row.listing_type==="auction"?"Đấu giá":"Giá cố định"} · {money(row.price)} · {row.status}</p>
+                             <small>Đăng lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):"—"} · {row.image_count||0} ảnh</small>
+                             {row.rejection_reason&&<small className="dossier-warning-text">Lý do từ chối: {row.rejection_reason}</small>}
+                             {row.deletion_reason&&<small className="dossier-warning-text">Lý do gỡ: {row.deletion_reason}</small>}
+                             <p>{row.description||"Không có mô tả"}</p>
+                           </div>
+                           <button type="button" onClick={()=>{const product=adminData.products.find(item=>item.id===row.id);if(product)openAdminProduct(product);else setNotice("Tin đăng đã lưu trữ hoặc không còn trong kho hiện tại.");}}>Xem tin</button>
+                         </article>) : <div className="empty">Thành viên chưa đăng tin nào.</div>}
+                       </div>
+                     ) : memberActivityTab==="activity" ? (
+                       <div className="member-dossier-activity">
+                         <section className="member-dossier-record-list">
+                           <h4>Lịch sử tham gia đấu giá ({memberActivity.auctions?.length || 0})</h4>
+                           {(memberActivity.auctions||[]).length ? memberActivity.auctions.map(row=><article className="order dossier-record" key={row.auction_id}>
+                             <div><b>{row.product_code} · {row.game_name}</b>
+                               <p>{row.member_role==="seller"?"Người đăng phiên":"Người tham gia trả giá"} · {row.status}</p>
+                               <small>Giá hiện tại: {money(row.current_price)} · Lượt trả: {row.bid_count}</small>
+                               <small>Bắt đầu: {row.started_at?new Date(row.started_at).toLocaleString("vi-VN"):"Chưa bắt đầu"} · Kết thúc: {row.ended_at?new Date(row.ended_at).toLocaleString("vi-VN"):row.ends_at?new Date(row.ends_at).toLocaleString("vi-VN"):"Chưa kết thúc"}</small>
+                               {(row.member_bids||[]).length>0&&<small>Các mức trả của thành viên: {row.member_bids.map(bid=>money(bid.amount)).join(" · ")}</small>}
+                             </div>
+                           </article>) : <div className="empty">Chưa có hoạt động đấu giá.</div>}
+                         </section>
+                         <section className="member-dossier-record-list">
+                           <h4>Chat trong đơn hàng ({memberActivity.order_messages?.length || 0} tin)</h4>
+                           {(memberActivity.order_messages||[]).length ? <div className="support-messages member-dossier-unified-messages">
+                             {memberActivity.order_messages.map(message=><article className={"support-message "+(message.sender_id===selectedMember.user_id?"theirs":"mine")} key={message.id}>
+                               <small>{message.sender_name|| (message.sender_id===selectedMember.user_id?"Thành viên":"Đối tác")} · {message.order_code} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
+                               <p>{message.body}</p>
+                             </article>)}
+                           </div> : <div className="empty">Chưa có tin nhắn trong đơn hàng.</div>}
+                         </section>
+                         {(memberActivity.blocked_order_messages||[]).length>0&&<section className="member-dossier-record-list">
+                           <h4>Tin nhắn bị hệ thống chặn ({memberActivity.blocked_order_messages.length})</h4>
+                           {memberActivity.blocked_order_messages.map(item=><article className="order dossier-record" key={item.id}>
+                             <div><b>{item.order_code}</b><p>{item.attempted_body}</p><small>{item.block_reason} · {new Date(item.created_at).toLocaleString("vi-VN")}</small></div>
+                           </article>)}
+                         </section>}
+                       </div>
+                     ) : memberActivityTab==="penalties" ? (
+                       <div className="member-dossier-record-list">
+                         <h4>Khoản phạt gắn với tài khoản ({memberActivity.penalties?.length || 0})</h4>
+                         {(memberActivity.penalties||[]).length ? memberActivity.penalties.map(row=><article className="order dossier-record" key={row.id}>
+                           <div><b>{row.penalty_type} · {money(row.penalty_amount)}</b>
+                             <p>{row.reason}</p>
+                             <small>Cơ sở tính: {money(row.base_amount)} · Đã thu: {money(row.collected_amount)} · Còn thiếu: {money(row.outstanding_amount)}</small>
+                             <small>{row.status} · {new Date(row.created_at).toLocaleString("vi-VN")}</small>
+                           </div>
+                         </article>) : <div className="empty">Thành viên chưa có khoản phạt.</div>}
+                         <h4>Lịch sử phân xử / vi phạm ({memberActivity.moderation_cases?.length || 0})</h4>
+                         {(memberActivity.moderation_cases||[]).length ? memberActivity.moderation_cases.map(row=><article className="order dossier-record" key={row.id}>
+                           <div><b>{row.order_code} · {row.case_type} · {row.status}</b>
+                             <p>{row.resolution_note||"Không có ghi chú phân xử."}</p>
+                             <small>Bên chịu trách nhiệm: {row.defaulting_party||"Chưa xác định"} · Phạt: {money(row.penalty_amount)} · Hoàn: {money(row.refund_amount)}</small>
+                             <small>Mở: {new Date(row.opened_at).toLocaleString("vi-VN")} · Kết thúc: {row.resolved_at?new Date(row.resolved_at).toLocaleString("vi-VN"):"Chưa kết thúc"}</small>
+                           </div>
+                         </article>) : <div className="empty">Chưa có hồ sơ phân xử.</div>}
+                         <h4>Sự kiện kiểm duyệt ({memberActivity.moderation_events?.length || 0})</h4>
+                         {(memberActivity.moderation_events||[]).map(item=><article className="order dossier-record" key={item.id}>
+                           <div><b>{item.order_code} · {item.event_type}</b><p>{item.note||"Không có ghi chú."}</p><small>{new Date(item.created_at).toLocaleString("vi-VN")}</small></div>
+                         </article>)}
+                       </div>
+                     ) : memberActivityTab==="finance" ? (
                       <div className="member-dossier-finance">
                         <div className="member-dossier-balance-grid">
                           <article><small>SỐ DƯ KHẢ DỤNG</small><strong>{money(memberActivity.wallet?.available_balance)}</strong></article>
@@ -3867,8 +3953,8 @@ function App() {
                     )}
                  </section>}
                  {adminErrors.profiles ? <div className="empty">Không tải được danh sách thành viên: {adminErrors.profiles}</div>
-                   : adminData.profiles.filter(row=>row.role!=="admin").length ? <div className="admin-list">{adminData.profiles.filter(row=>row.role!=="admin").map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>openAdminMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAdminMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.phone||"Chưa có SĐT"}</p><small>{row.email_confirmed_at ? "Đã xác thực tài khoản Google" : "Chưa xác thực tài khoản Google"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}><button type="button" onClick={()=>openAdminMember(row)}>Xem hồ sơ</button>{row.user_id===user?.id ? <span className="muted">Tài khoản Admin hiện tại</span> : !row.email_confirmed_at ? <span className="muted">Chờ xác thực tài khoản Google</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
-                   : <div className="empty">Chưa có thành viên nào.</div>}
+                   : filteredAdminMembers.length ? <div className="admin-list">{filteredAdminMembers.map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>openAdminMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAdminMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p><code>{row.member_code||"Chưa cấp mã"}</code> · {row.phone||"Chưa có SĐT"}</p><small className="admin-member-email">{row.email||"Không có email đăng nhập"}</small><small>{row.email_confirmed_at ? "Đã xác thực email" : "Chưa xác thực email"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}><button type="button" onClick={()=>openAdminMember(row)}>Xem hồ sơ</button>{row.user_id===user?.id ? <span className="muted">Tài khoản Admin hiện tại</span> : !row.email_confirmed_at ? <span className="muted">Chờ xác thực tài khoản Google</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
+                   : <div className="empty">{memberDirectorySearch?"Không tìm thấy thành viên phù hợp với từ khóa này.":"Chưa có thành viên nào."}</div>}
                </>
               : adminSection==="products" ? (adminErrors.products || adminErrors.completed_products) ? <div className="empty">Không tải được kho sản phẩm: {adminErrors.products || adminErrors.completed_products}</div> : <>
                 {renderAdminStatusTabs("products",adminProductRows)}
