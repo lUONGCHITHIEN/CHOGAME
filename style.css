@@ -749,9 +749,9 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   border-top:1px solid #4f3927;
   background:#100b09;
 }
-.member-order-details-main{min-width:0}
-.member-order-expanded .order-action-panel{min-width:0}
-.member-order-expanded .order-confirm-action{display:none!important}
+.member-order-details-main{grid-column:2;grid-row:1;min-width:0}
+.member-order-expanded .order-action-panel{grid-column:3;grid-row:1;min-width:0}
+.member-order-expanded .order-confirm-action{display:inline-flex!important}
 .member-order-expanded .order-confirm-note{margin-top:10px}
 .auction-card-unavailable{padding:10px;border:1px solid #846334;border-radius:9px;background:#2a2115;color:#edcc91;font-size:10px;line-height:1.45}
 .auction-bid-timer{overflow-wrap:anywhere}
@@ -1536,3 +1536,48 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .admin-payout-legacy>strong{color:#ffe0a0;font-size:20px;font-variant-numeric:tabular-nums}
 .admin-payout-legacy>small{color:#c4aa7f;font-size:10px}
 .admin-payout-legacy>p{margin:0;color:#e5c999;font-size:10px;line-height:1.5}
+
+
+/* Order detail layout: full conversation on the left, live status on the right. */
+.member-order-details-main{grid-column:2;grid-row:1;min-width:0}
+.member-order-expanded .order-action-panel{grid-column:3;grid-row:1;align-self:start;min-width:0}
+.member-order-expanded .order-confirm-action{display:inline-flex!important}
+.order-chat-intro{width:100%;margin:12px 0 10px;padding:14px 16px}
+.order-chat-panel{width:100%;min-width:0;margin:10px 0 16px;padding:15px;min-height:320px}
+.order-chat-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.order-chat-panel-head>div{display:grid;gap:4px;min-width:0}
+.order-chat-panel-head button{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;padding:8px 11px}
+.order-chat-messages{min-height:250px;max-height:460px}
+.order-chat-empty{display:grid;place-items:center;gap:10px;min-height:180px}
+.order-chat-empty button{display:inline-flex;align-items:center;gap:7px;padding:8px 12px}
+.order-chat-composer textarea{min-height:76px}
+.order-handover-policy{margin:16px 0 12px;padding:15px 16px;border:1px solid #8b6336;border-radius:11px;background:linear-gradient(135deg,#2b2114,#1c150f);color:#ead8bd;display:grid;gap:8px}
+.order-handover-policy>b{color:#ffdc9e;font-size:11px;font-weight:900;letter-spacing:.55px}
+.order-handover-policy p{margin:0;color:#e0cfb8;font-size:11px;line-height:1.65}
+.order-handover-policy small{color:#bca889;font-size:10px;line-height:1.55}
+.order-confirm-bottom{display:grid;gap:10px;margin:12px 0 4px;padding:15px;border:1px solid #8a612e;border-radius:12px;background:#1e160e}
+.order-confirm-bottom .order-confirm-note{margin:0}
+.order-auction-review-timer{display:grid;gap:7px;padding:14px;border:1px solid #9a7133;border-radius:11px;background:#30230f;color:#f5dba8}
+.order-auction-review-timer small{font-size:9px;font-weight:900;letter-spacing:.7px;color:#d4ae70}
+.order-auction-review-timer b{font-size:20px;color:#ffdf99;font-variant-numeric:tabular-nums}
+.order-auction-review-timer span{font-size:10px;line-height:1.5;color:#d8c39f}
+.buyer-handover-alert{margin:12px 0;padding:13px 15px;border:1px solid #805e32;border-radius:10px;background:#2a2114;color:#f2d9a8}
+.buyer-handover-alert b{display:block;margin-bottom:6px;color:#ffda91;font-size:11px;letter-spacing:.35px}
+.buyer-handover-alert p{margin:0;font-size:11px;line-height:1.6;color:#ddc9a8}
+.member-order-summary-actions .member-order-toggle{min-height:40px;padding:9px 14px}
+@media(max-width:900px){
+  .member-order-expanded{grid-template-columns:22px minmax(0,1fr)}
+  .member-order-details-main{grid-column:2;grid-row:1}
+  .member-order-expanded .order-action-panel{grid-column:2;grid-row:2}
+}
+@media(max-width:600px){
+  .member-order-expanded{grid-template-columns:minmax(0,1fr)}
+  .member-order-expanded>svg{display:none}
+  .member-order-details-main{grid-column:1;grid-row:1;min-width:0}
+  .member-order-expanded .order-action-panel{grid-column:1;grid-row:2}
+  .order-chat-panel{padding:11px;min-height:0}
+  .order-chat-messages{min-height:190px;max-height:360px}
+  .order-handover-policy,.order-confirm-bottom{padding:12px}
+  .order-auction-review-timer b{font-size:18px}
+  .member-order-summary-actions .member-order-toggle{width:100%}
+}
