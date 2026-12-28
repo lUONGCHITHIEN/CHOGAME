@@ -2272,24 +2272,20 @@ function App() {
       setNotice("Chưa tải được hồ sơ quyết toán của đơn. Hãy làm mới dữ liệu quản trị.");
       return false;
     }
-    if (!payout.bank_name || !payout.bank_account || !payout.bank_holder) {
-      setNotice("Người đăng chưa cập nhật đủ ngân hàng, số tài khoản và tên chủ tài khoản.");
-      return false;
-    }
 
     const gross = Number(row.gross_amount || 0);
     const fee = Number(row.commission_amount || 0);
     const sellerNet = Number(row.seller_amount || 0);
     const confirmed = window.confirm(
-      "CHỈ XÁC NHẬN SAU KHI ĐÃ CHUYỂN KHOẢN THỰC TẾ.\\n\\n" +
+      "XÁC NHẬN QUYẾT TOÁN NỘI BỘ BẰNG VÍ CHỢGAME.\\n\\n" +
       "Mã đơn: " + (row.order_code || row.order_id) + "\\n" +
-      "Tổng tiền đơn đang giữ: " + money(gross) + "\\n" +
-      "Phí sàn (" + row.commission_percent + "%): " + money(fee) + "\\n" +
-      "SỐ TIỀN ĐÃ CHUYỂN CHO NGƯỜI ĐĂNG: " + money(sellerNet) + "\\n\\n" +
-      "Ngân hàng: " + payout.bank_name + "\\n" +
-      "Số tài khoản: " + payout.bank_account + "\\n" +
-      "Chủ tài khoản: " + payout.bank_holder + "\\n\\n" +
-      "Đây là xác nhận quyết toán đơn hàng trong CHỢGAME, không phải nạp/rút ví. Tiếp tục chỉ khi đã chuyển tiền thật."
+      "Tiền đang giữ trong escrow: " + money(gross) + "\\n" +
+      "Phí sàn ghi nhận: " + money(fee) + "\\n" +
+      "CỘNG VÀO VÍ NGƯỜI ĐĂNG: " + money(sellerNet) + "\\n\\n" +
+      "Khi xác nhận, hệ thống sẽ trừ " + money(gross) +
+      " khỏi khoản đang giữ, cộng " + money(sellerNet) +
+      " vào ví CHỢGAME của người đăng và ghi nhận " + money(fee) +
+      " là doanh thu phí sàn. Không phát sinh chuyển khoản ngân hàng. Tiếp tục?"
     );
     if (!confirmed) return false;
 
@@ -2300,12 +2296,12 @@ function App() {
       });
       if (error) throw error;
 
-      setNotice("Đã xác nhận quyết toán đơn hàng: người đăng nhận " + money(sellerNet) + ", sàn giữ phí " + money(fee) + ".");
+      setNotice("Đã quyết toán: cộng " + money(sellerNet) + " vào ví CHỢGAME người đăng và ghi nhận " + money(fee) + " phí sàn.");
       setAdminStatusFilter("all");
-      await Promise.all([loadAdminData(), loadOrders(user), loadProducts()]);
+      await Promise.all([loadAdminData(), loadOrders(user), loadWallet(user), loadProducts()]);
       return true;
     } catch (error) {
-      setNotice("Không thể xác nhận quyết toán đơn hàng: " + (error?.message || "Lỗi không xác định."));
+      setNotice("Không thể quyết toán ví đơn hàng: " + (error?.message || "Lỗi không xác định."));
       return false;
     } finally {
       setEscrowActionBusy(false);
@@ -2315,42 +2311,36 @@ function App() {
   const renderAdminPayoutPanel = row => {
     if (!row) return null;
     const payout = adminData.order_payouts.find(item => item.order_id === row.order_id);
-    if (payout?.status === "wallet_credited") {
-      return <div className="admin-payout-legacy">
-        <b>ĐÃ CỘNG VÀO VÍ NGƯỜI ĐĂNG · LUỒNG CŨ</b>
-        <strong>{money(payout.seller_amount)}</strong>
-        <small>{payout.settled_at ? "Ghi nhận cộng ví: " + new Date(payout.settled_at).toLocaleString("vi-VN") : "Đã có bút toán cộng tiền vào ví nội bộ."}</small>
-        <p>Khoản này đã được ghi có vào ví CHỢGAME theo cơ chế cũ. Không chuyển lại khoản tiền này.</p>
-      </div>;
-    }
-    if (payout?.status === "paid") {
+    const sellerWallet = (adminData.wallet_accounts || []).find(item => item.user_id === row.seller_id);
+    if (payout?.status === "paid" || payout?.status === "wallet_credited") {
       return <div className="admin-payout-paid">
-        <div><b>ĐÃ XÁC NHẬN QUYẾT TOÁN ĐƠN HÀNG</b><small>Người đăng nhận: {money(payout.seller_amount)} · Phí sàn: {money(payout.commission_amount)}</small></div>
+        <div><b>ĐÃ QUYẾT TOÁN VÀO VÍ CHỢGAME NGƯỜI ĐĂNG</b><small>Đã cộng: {money(payout.seller_amount)} · Phí sàn: {money(payout.commission_amount)}</small></div>
         {payout.confirmed_at && <small>Admin xác nhận: {new Date(payout.confirmed_at).toLocaleString("vi-VN")}</small>}
-        <small>Hình thức: Admin xác nhận đã chuyển khoản ngân hàng; quy trình này không yêu cầu tải tệp.</small>
+        <small>Hình thức: Ghi có nội bộ vào ví CHỢGAME · Không qua ngân hàng.</small>
       </div>;
     }
     if (row.status !== "awaiting_admin_release") return null;
-    const bankReady = Boolean(payout?.bank_name && payout?.bank_account && payout?.bank_holder);
     return <div className="admin-payout-panel">
       <div className="admin-payout-panel-head">
-        <b>QUYẾT TOÁN ĐƠN HÀNG · CHUYỂN TIỀN CHO NGƯỜI BÁN</b>
-        <small>Tiền mua/đấu giá đang được CHỢGAME giữ. Người đăng nhận tiền sau khi trừ phí sàn 5%. Đây không phải nạp hoặc rút ví.</small>
+        <b>QUYẾT TOÁN ĐƠN HÀNG · CỘNG TIỀN VÀO VÍ NGƯỜI ĐĂNG</b>
+        <small>Tiền mua/đấu giá đang được CHỢGAME giữ trong escrow. Khi Admin xác nhận, hệ thống tự cộng tiền vào ví người đăng và ghi nhận phí sàn 5%; không cần thông tin ngân hàng hoặc ảnh chứng từ.</small>
       </div>
       <div className="admin-payout-breakdown">
         <span>Tổng tiền đơn đang giữ <b>{money(row.gross_amount)}</b></span>
         <span>Phí sàn ({row.commission_percent}%) <b>{money(row.commission_amount)}</b></span>
-        <span>SỐ TIỀN CHUYỂN CHO NGƯỜI ĐĂNG <b>{money(row.seller_amount)}</b></span>
+        <span>SỐ TIỀN CỘNG VÀO VÍ NGƯỜI ĐĂNG <b>{money(row.seller_amount)}</b></span>
       </div>
-      {bankReady
-        ? <div className="admin-payout-bank"><span>{payout.bank_name}</span><b>{payout.bank_account}</b><strong>{payout.bank_holder}</strong></div>
-        : <div className="admin-payout-warning">Người đăng chưa cập nhật đủ ngân hàng, số tài khoản và tên chủ tài khoản. Chưa thể quyết toán.</div>}
-      <small className="admin-payout-confirm-note">Sau khi chuyển khoản thực tế cho người đăng, Admin bấm nút bên dưới để ghi nhận giao dịch. Không cần tải ảnh hoặc tệp ở mục này.</small>
-      <button type="button" className="admin-payout-submit" disabled={!bankReady || escrowActionBusy}
+      <div className="admin-payout-bank">
+        <span>Ví CHỢGAME của người đăng</span>
+        <b>+{money(row.seller_amount)}</b>
+        <strong>Số dư hiện tại: {money(sellerWallet?.available_balance || 0)}</strong>
+      </div>
+      <small className="admin-payout-confirm-note">Admin chỉ cần kiểm tra đúng đơn và bấm xác nhận. Hệ thống thực hiện bút toán ví nội bộ trong một giao dịch nguyên tử.</small>
+      <button type="button" className="admin-payout-submit" disabled={!payout || escrowActionBusy}
         onClick={() => adminReleaseEscrow(row)}>
-        <CheckCircle2 size={17}/>{escrowActionBusy ? "Đang xác nhận..." : "XÁC NHẬN ĐÃ CHUYỂN TIỀN ĐƠN HÀNG " + money(row.seller_amount)}
+        <CheckCircle2 size={17}/>{escrowActionBusy ? "Đang quyết toán..." : "XÁC NHẬN CỘNG " + money(row.seller_amount) + " VÀO VÍ NGƯỜI ĐĂNG"}
       </button>
-      {!payout && <small className="admin-payout-warning">Thiếu hồ sơ quyết toán. Hãy tải lại dữ liệu quản trị hoặc kiểm tra thông tin ngân hàng người đăng.</small>}
+      {!payout && <small className="admin-payout-warning">Thiếu hồ sơ quyết toán. Hãy tải lại dữ liệu quản trị.</small>}
     </div>;
   };
 
@@ -2361,18 +2351,12 @@ function App() {
       setNotice("Không có khoản hoàn đơn đang chờ xác nhận hoặc khoản hoàn đã được xử lý.");
       return false;
     }
-    if(!refund.bank_name || !refund.bank_account || !refund.bank_holder){
-      setNotice("Người nhận hoàn chưa cập nhật đủ ngân hàng, số tài khoản và tên chủ tài khoản.");
-      return false;
-    }
     const confirmed=window.confirm(
-      "CHỈ XÁC NHẬN SAU KHI CHỢGAME ĐÃ CHUYỂN KHOẢN THỰC TẾ.\\n\\n"+
+      "XÁC NHẬN HOÀN TIỀN NỘI BỘ BẰNG VÍ CHỢGAME.\\n\\n"+
       "Mã đơn: "+(row.order_code||row.order_id)+"\\n"+
-      "SỐ TIỀN HOÀN ĐỦ 100%: "+money(refund.refund_amount)+"\\n"+
-      "Ngân hàng: "+refund.bank_name+"\\n"+
-      "Số tài khoản: "+refund.bank_account+"\\n"+
-      "Chủ tài khoản: "+refund.bank_holder+"\\n\\n"+
-      "Phí sàn không bị khấu trừ vào khoản hoàn. Đây là xác nhận hoàn tiền của đơn hàng, không phải giao dịch rút ví. Tiếp tục chỉ khi đã chuyển tiền thật."
+      "HOÀN ĐỦ 100% VÀO VÍ NGƯỜI MUA/NGƯỜI THẮNG: "+money(refund.refund_amount)+"\\n"+
+      "Phí sàn khấu trừ vào tiền hoàn: 0đ\\n\\n"+
+      "Khi xác nhận, hệ thống sẽ trừ khoản tiền đang giữ và cộng lại đủ 100% vào ví CHỢGAME của người mua/người thắng. Khoản phạt người bán 5% (nếu có) được xử lý riêng, không trừ vào tiền hoàn. Không phát sinh chuyển khoản ngân hàng. Tiếp tục?"
     );
     if(!confirmed) return false;
     setEscrowActionBusy(true);
@@ -2381,11 +2365,11 @@ function App() {
         p_order_id:row.order_id
       });
       if(error) throw error;
-      setNotice("Đã xác nhận chuyển hoàn đủ 100% cho người mua/người thắng.");
+      setNotice("Đã hoàn đủ 100% vào ví CHỢGAME của người mua/người thắng.");
       await Promise.all([loadAdminData(),loadOrders(user),loadWallet(user),loadProducts()]);
       return true;
     }catch(error){
-      setNotice("Không xác nhận được khoản hoàn: "+(error?.message||"Lỗi không xác định."));
+      setNotice("Không thể hoàn tiền vào ví: "+(error?.message||"Lỗi không xác định."));
       return false;
     }finally{setEscrowActionBusy(false);}
   }
@@ -2398,30 +2382,29 @@ function App() {
       ? <div className="admin-payout-warning">Chưa tải được hồ sơ hoàn tiền. Hãy làm mới dữ liệu quản trị.</div>
       : null;
     if(refund.status==="paid") return <div className="admin-payout-paid">
-      <div><b>ĐÃ XÁC NHẬN CHUYỂN HOÀN 100% CHO NGƯỜI MUA / NGƯỜI THẮNG</b><small>{money(refund.refund_amount)} · Không khấu trừ phí sàn vào khoản hoàn.</small></div>
-      <small>Ngân hàng: {refund.bank_name} · STK: {refund.bank_account} · Chủ TK: {refund.bank_holder}</small>
+      <div><b>ĐÃ HOÀN ĐỦ 100% VÀO VÍ CHỢGAME NGƯỜI MUA / NGƯỜI THẮNG</b><small>{money(refund.refund_amount)} · Không khấu trừ phí sàn vào khoản hoàn.</small></div>
       {refund.confirmed_at&&<small>Admin xác nhận: {new Date(refund.confirmed_at).toLocaleString("vi-VN")}</small>}
-      <small>Hình thức: Admin xác nhận đã chuyển khoản ngân hàng; quy trình này không yêu cầu tải tệp.</small>
+      <small>Hình thức: Ghi có nội bộ vào ví CHỢGAME · Không qua ngân hàng.</small>
     </div>;
-    const bankReady=Boolean(refund.bank_name&&refund.bank_account&&refund.bank_holder);
     return <div className="admin-payout-panel admin-refund-payout-panel">
       <div className="admin-payout-panel-head">
-        <b>QUYẾT TOÁN ĐƠN HÀNG · HOÀN 100% CHO NGƯỜI MUA / NGƯỜI THẮNG</b>
-        <small>Hoàn lại tiền đơn mua/đấu giá do CHỢGAME đang giữ; không phải hoàn/rút số dư ví. Chỉ xác nhận sau khi sàn đã chuyển khoản thực tế.</small>
+        <b>QUYẾT TOÁN ĐƠN HÀNG · HOÀN 100% VÀO VÍ NGƯỜI MUA / NGƯỜI THẮNG</b>
+        <small>Tiền đơn mua/đấu giá đang được CHỢGAME giữ trong escrow. Khi Admin xác nhận, hệ thống cộng lại đủ 100% vào ví CHỢGAME; không yêu cầu thông tin ngân hàng hoặc ảnh chứng từ.</small>
       </div>
       <div className="admin-payout-breakdown">
         <span>SỐ TIỀN HOÀN ĐỦ 100% <b>{money(refund.refund_amount)}</b></span>
         <span>Phí sàn khấu trừ vào tiền hoàn <b>0 đ</b></span>
         <span>Phạt người bán (khoản riêng) <b>{money(sellerPenalty)}</b></span>
       </div>
-      {bankReady
-        ? <div className="admin-payout-bank"><span>{refund.bank_name}</span><b>{refund.bank_account}</b><strong>{refund.bank_holder}</strong></div>
-        : <div className="admin-payout-warning">Người thắng chưa cập nhật đủ ngân hàng, số tài khoản và tên chủ tài khoản. Chưa thể chuyển hoàn.</div>}
+      <div className="admin-payout-bank">
+        <span>Ví CHỢGAME của người mua / người thắng</span>
+        <b>+{money(refund.refund_amount)}</b>
+      </div>
       <small>Lý do xử lý: {refund.reason}</small>
-      <small className="admin-payout-confirm-note">Sau khi CHỢGAME chuyển khoản hoàn thực tế, Admin bấm nút bên dưới để ghi nhận giao dịch. Không cần tải ảnh hoặc tệp ở mục này.</small>
-      <button type="button" className="admin-payout-submit" disabled={!bankReady||escrowActionBusy}
+      <small className="admin-payout-confirm-note">Admin xác nhận để hệ thống giải phóng toàn bộ tiền đang giữ và cộng lại vào ví người mua/người thắng.</small>
+      <button type="button" className="admin-payout-submit" disabled={escrowActionBusy}
         onClick={()=>adminConfirmOrderRefund(row)}>
-        <CheckCircle2 size={17}/>{escrowActionBusy?"Đang xác nhận...":"XÁC NHẬN ĐÃ CHUYỂN HOÀN "+money(refund.refund_amount)}
+        <CheckCircle2 size={17}/>{escrowActionBusy?"Đang hoàn vào ví...":"XÁC NHẬN HOÀN "+money(refund.refund_amount)+" VÀO VÍ"}
       </button>
     </div>;
   };
@@ -2432,17 +2415,17 @@ function App() {
       setNotice("Đơn này không còn ở trạng thái có thể hoàn tiền sớm.");
       return false;
     }
-    const note = window.prompt("Nhập lý do đưa khoản hoàn 100% vào hàng chờ chuyển khoản (ít nhất 5 ký tự):");
+    const note = window.prompt("Nhập lý do đưa khoản hoàn 100% vào hàng chờ cộng lại ví CHỢGAME (ít nhất 5 ký tự):");
     if (note === null) return false;
     if (note.trim().length < 5) {
       setNotice("Lý do hoàn tiền cần ít nhất 5 ký tự.");
       return false;
     }
-    const confirmed = window.confirm("Tạo yêu cầu chuyển khoản hoàn đủ "+money(row.gross_amount)+" cho người mua. Tiền vẫn được giữ cho đến khi Admin xác nhận đã chuyển tiền thực tế. Tiếp tục?");
+    const confirmed = window.confirm("Tạo yêu cầu hoàn đủ "+money(row.gross_amount)+" về ví CHỢGAME của người mua. Tiền vẫn được giữ trong escrow cho đến khi Admin xác nhận cộng lại vào ví. Tiếp tục?");
     if (!confirmed) return false;
     const { error } = await supabase.rpc("chogame_admin_refund_escrow", { p_order_id: row.order_id, p_note: note.trim() });
     if (error) { setNotice(error.message); return false; }
-    setNotice("Đã đưa khoản hoàn 100% vào hàng chờ chuyển khoản. Sau khi chuyển tiền thực tế, Admin xác nhận tại mục Hoàn tiền.");
+    setNotice("Đã đưa khoản hoàn 100% vào hàng chờ cộng ví. Admin có thể xác nhận tại hồ sơ đơn hàng.");
     const refreshed=await loadAdminData();
     const updatedEscrow=refreshed?.order_escrows?.find(item=>item.order_id===row.order_id);
     if(updatedEscrow) setSelectedAdminOrder(current=>current?.id===row.order_id?{...current,escrow:updatedEscrow}:current);
@@ -2746,8 +2729,8 @@ function App() {
     ];
     if (section === "orders") return [
       {value:"handover",label:"Đang chat · Chờ bàn giao"},
-      {value:"awaiting_admin_release",label:"Chờ chuyển người bán"},
-      {value:"awaiting_admin_refund",label:"Chờ sàn hoàn người mua"},
+      {value:"awaiting_admin_release",label:"Chờ cộng ví người đăng"},
+      {value:"awaiting_admin_refund",label:"Chờ hoàn vào ví người mua"},
       {value:"disputed",label:"Tranh chấp · Cần xử lý"},
       {value:"confirmed",label:"Đã hoàn tất"},
       {value:"rejected",label:"Đã hoàn tiền"},
@@ -4016,7 +3999,7 @@ function App() {
                       <div className="admin-escrow-identifiers">
                         <span className="eyebrow">MÃ ĐƠN HÀNG</span>
                         <b className="admin-escrow-order-code">{linkedOrder?.order_code || "Chưa có mã đơn"}</b>
-                        <span className="admin-escrow-status">{row.status==="held"?"ĐANG GIỮ TIỀN":row.status==="awaiting_admin_release"?"CHỜ CHUYỂN NGƯỜI BÁN":row.status==="awaiting_admin_refund"?"CHỜ SÀN HOÀN TIỀN":row.status==="disputed"?"ĐANG TRANH CHẤP":row.status.toUpperCase()}</span>
+                        <span className="admin-escrow-status">{row.status==="held"?"ĐANG GIỮ TIỀN":row.status==="awaiting_admin_release"?"CHỜ CỘNG VÍ NGƯỜI ĐĂNG":row.status==="awaiting_admin_refund"?"CHỜ HOÀN VÀO VÍ NGƯỜI MUA":row.status==="disputed"?"ĐANG TRANH CHẤP":row.status.toUpperCase()}</span>
                       </div>
                       <h4>{linkedProduct?.game_name || linkedOrder?.game_name || "Sản phẩm không còn hiển thị"}</h4>
                       <small>Mã sản phẩm: <strong>{linkedProduct?.product_code || "Không còn mã sản phẩm"}</strong></small>
