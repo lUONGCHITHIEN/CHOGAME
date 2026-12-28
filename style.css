@@ -1590,3 +1590,25 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .policy-text{display:grid;gap:10px;max-height:min(62vh,620px);overflow:auto;padding-right:5px}
 .policy-text p{margin:0;line-height:1.65}
 .policy-text p b{color:#ffd58d}
+
+
+/* Admin member directory and account dossier search. */
+.admin-member-directory-search{display:grid;grid-template-columns:minmax(220px,.75fr) minmax(280px,1.25fr);gap:14px;align-items:center;margin:0 0 16px;padding:16px 18px;border:1px solid #79542e;border-radius:13px;background:linear-gradient(135deg,#24170f,#15100d)}
+.admin-member-directory-search h3{margin:3px 0 4px;color:#f5d9a7;font-size:18px}
+.admin-member-directory-search small{color:#bda27d;font-size:10px}
+.admin-member-directory-search label{display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;padding:0 12px;border:1px solid #76532f;border-radius:9px;background:#110d0b;color:#dfbd82}
+.admin-member-directory-search input{width:100%;min-width:0;padding:12px 0;border:0!important;outline:none;background:transparent!important;color:#f7e7ce!important;box-shadow:none!important;font-size:12px}
+.admin-member-directory-search input::placeholder{color:#927b5e}
+.admin-member-directory-search label button{flex:0 0 auto;padding:6px 8px;border:1px solid #68482b;border-radius:7px;background:#281a11;color:#e5c18b;font-size:10px}
+.admin-member-row .admin-member-email{display:block;margin:4px 0;color:#e3c68f;font-size:10px;overflow-wrap:anywhere}
+.member-dossier-identity{display:flex;flex-wrap:wrap;gap:7px 13px;margin-top:8px;color:#d6bd9a;font-size:10px}
+.member-dossier-identity code{color:#ffda9c;overflow-wrap:anywhere}
+.member-dossier-identity .verified{color:#92d5a2}
+.member-dossier-identity .unverified{color:#e6b56e}
+.member-dossier-activity{display:grid;gap:16px;min-width:0}
+.dossier-warning-text{display:block;color:#eab17e!important;margin-top:4px}
+@media(max-width:760px){
+  .admin-member-directory-search{grid-template-columns:1fr;padding:13px}
+  .admin-member-directory-search h3{font-size:16px}
+  .member-dossier-identity{display:grid;gap:6px}
+}
