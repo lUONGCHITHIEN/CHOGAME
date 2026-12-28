@@ -1497,8 +1497,11 @@ function App() {
         return;
       }
       const rows = data || [];
-      setNotifications(rows);
-      setAdminNotificationHasMore(rows.length === 100);
+      setNotifications(current => {
+        const newestIds = new Set(rows.map(item => item.id));
+        return [...rows, ...current.filter(item => !newestIds.has(item.id))];
+      });
+      setAdminNotificationHasMore(current => current || rows.length === 100);
       return;
     }
     const { data, error } = await supabase.rpc("chogame_list_notifications", {
