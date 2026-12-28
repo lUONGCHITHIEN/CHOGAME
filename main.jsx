@@ -137,6 +137,7 @@ function App() {
   const [violationBusy, setViolationBusy] = useState(false);
   const [adminErrors, setAdminErrors] = useState({});
   const [selectedMember, setSelectedMember] = useState(null);
+  const [memberDirectorySearch, setMemberDirectorySearch] = useState("");
   const [memberActivity, setMemberActivity] = useState(null);
   const [memberActivityLoading, setMemberActivityLoading] = useState(false);
   const [memberActivityTab, setMemberActivityTab] = useState("overview");
@@ -2095,10 +2096,16 @@ function App() {
     setMemberActivityFocusId(options.focusId || null);
     setMemberActivitySelectedTicketId(options.ticketId || null);
     setMemberActivityLoading(true);
-    const [{ data, error }, { data: supportHistory, error: supportHistoryError }, { data: supportTimeline, error: supportTimelineError }] = await Promise.all([
+    const [
+      { data, error },
+      { data: supportHistory, error: supportHistoryError },
+      { data: supportTimeline, error: supportTimelineError },
+      { data: dossierExtra, error: dossierExtraError }
+    ] = await Promise.all([
       supabase.rpc("chogame_admin_get_member_activity", { p_member_id: member.user_id }),
       supabase.rpc("chogame_admin_get_member_support_history", { p_member_id: member.user_id }),
-      supabase.rpc("chogame_admin_get_member_support_timeline", { p_member_id: member.user_id })
+      supabase.rpc("chogame_admin_get_member_support_timeline", { p_member_id: member.user_id }),
+      supabase.rpc("chogame_admin_get_member_dossier_extra", { p_member_id: member.user_id })
     ]);
     setMemberActivityLoading(false);
     if (error) {
@@ -2110,6 +2117,9 @@ function App() {
     }
     if (supportTimelineError) {
       setNotice("Không tải được dòng thời gian CSKH: " + supportTimelineError.message);
+    }
+    if (dossierExtraError) {
+      setNotice("Không tải được tin đăng/đấu giá/chat của thành viên: " + dossierExtraError.message);
     }
     const supportById = new Map((supportHistory || []).map(ticket => [ticket.id,ticket]));
     const mergedTickets = (data?.support_tickets || []).map(ticket => {
@@ -2124,7 +2134,12 @@ function App() {
       } : ticket;
     });
     const timelineWithFiles = await supportMessagesWithUrls(supportTimeline || []);
-    const dossier = { ...(data || {}), support_tickets: mergedTickets, support_timeline: timelineWithFiles };
+    const dossier = {
+      ...(data || {}),
+      ...(dossierExtra || {}),
+      support_tickets: mergedTickets,
+      support_timeline: timelineWithFiles
+    };
     setMemberActivity(dossier);
     const selectedTicketId = options.ticketId
       || (options.tab === "support" ? dossier?.support_tickets?.[0]?.id : null);
@@ -2637,7 +2652,7 @@ function App() {
     const q = adminSearch.trim().toLocaleLowerCase("vi");
     if (!q) return [];
     const groups = [
-      { section: "profiles", label: "Thành viên", rows: adminData.profiles, fields: ["full_name","phone","zalo_phone","user_id"] },
+      { section: "profiles", label: "Thành viên", rows: adminData.profiles, fields: ["member_code","full_name","email","phone","zalo_phone","user_id"] },
       { section: "products", label: "Sản phẩm", rows: adminData.products, fields: ["product_code","game_name","description","status","seller_id"] },
       { section: "orders", label: "Đơn hàng", rows: adminData.orders, fields: ["order_code","game_name","buyer_name","seller_name","status","transfer_content"] },
       { section: "deposits", label: "Phiếu nạp", rows: adminData.deposit_requests, fields: ["request_code","transfer_content","full_name","phone","status"] },
@@ -2659,6 +2674,16 @@ function App() {
       }))
     ).slice(0,100);
   }, [adminSearch, adminData]);
+
+  const filteredAdminMembers = useMemo(() => {
+    const q = memberDirectorySearch.trim().toLocaleLowerCase("vi");
+    const rows = (adminData.profiles || []).filter(row => row.role !== "admin");
+    if (!q) return rows;
+    return rows.filter(row => [
+      row.member_code,row.full_name,row.email,row.phone,row.zalo_phone,
+      row.bank_account,row.user_id
+    ].some(value => String(value ?? "").toLocaleLowerCase("vi").includes(q)));
+  }, [memberDirectorySearch, adminData.profiles]);
 
   const getAdminStatusBucket = (section, row) => {
     if (section === "orders") {
