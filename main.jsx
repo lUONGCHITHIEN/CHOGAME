@@ -132,7 +132,7 @@ function App() {
   const [adminAuctions, setAdminAuctions] = useState([]);
   const [adminAuctionsLoading, setAdminAuctionsLoading] = useState(false);
   const [adminAuctionsError, setAdminAuctionsError] = useState("");
-  const [adminAuctionFilter, setAdminAuctionFilter] = useState("open");
+  const [adminAuctionFilter, setAdminAuctionFilter] = useState("all");
   const [expandedAdminAuctionId, setExpandedAdminAuctionId] = useState(null);
   const [violationBusy, setViolationBusy] = useState(false);
   const [adminErrors, setAdminErrors] = useState({});
@@ -2041,7 +2041,7 @@ function App() {
   async function openAdminSection(section) {
     setAdminSearch("");
     setAdminStatusFilter(section === "products" ? "approved" : section === "deposits" ? "awaiting_review" : section === "orders" ? "handover" : "pending");
-    if (section === "auctions") setAdminAuctionFilter("open");
+    if (section === "auctions") setAdminAuctionFilter("all");
     setAdminSection(section);
     if (section === "notifications") setNotificationFilter("all");
     setSelectedMember(null);
