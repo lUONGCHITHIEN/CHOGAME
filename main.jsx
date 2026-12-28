@@ -3836,6 +3836,14 @@ function App() {
                     </article>
                   </div>
 
+                  {adminErrors.finance_overview ? (
+                    <div className="callout"><Info size={16}/> Không đọc được sổ đối soát an toàn: {adminErrors.finance_overview}. Tạm khóa thao tác rút doanh thu cho đến khi tải lại thành công.</div>
+                  ) : Number(adminData.finance_overview?.cash_shortfall || 0) > 0 ? (
+                    <div className="callout admin-payments-danger"><ShieldCheck size={17}/> Sổ tiền đang thiếu bảo chứng {money(adminData.finance_overview.cash_shortfall)} so với nghĩa vụ ví thành viên. Chức năng rút doanh thu sẽ bị giới hạn về 0 cho đến khi đối soát xong.</div>
+                  ) : (
+                    <div className="admin-payments-backing-note"><ShieldCheck size={16}/> Đã đối chiếu sổ: doanh thu có thể rút bị giới hạn đồng thời bởi doanh thu đã ghi nhận và tiền còn dư sau khi trừ nghĩa vụ ví thành viên. Đây là số ước tính theo sổ CHỢGAME, không phải số dư ngân hàng realtime.</div>
+                  )}
+
                   <div className="admin-payments-shortcuts">
                     <button type="button" onClick={()=>openAdminSection("deposits")}><PlusCircle size={17}/> Nạp tiền thành viên <small>{adminData.deposit_requests.length} phiếu</small></button>
                     <button type="button" onClick={()=>openAdminSection("withdrawals")}><RefreshCw size={17}/> Rút tiền thành viên <small>{adminData.withdrawal_requests.filter(row=>["pending","approved"].includes(row.status)).length} đang xử lý</small></button>
@@ -3899,7 +3907,7 @@ function App() {
                             <div>
                               <b>{row.request_code} · {money(row.amount)}</b>
                               <p>{row.bank_code} · •••• {String(row.bank_account || "").slice(-4)} · {row.account_name}</p>
-                              <small>{row.status==="pending"?"Chờ chuyển khoản":row.status==="processing"?"Đang xử lý":row.status==="paid"?"Đã rút":row.status==="rejected"?"Đã từ chối":"Đã hủy"} · {new Date(row.created_at).toLocaleString("vi-VN")}</small>
+                              <small>{row.status==="pending"?"Chờ chuyển khoản":row.status==="processing"?"Đang xử lý":row.status==="paid"?"Đã rút":row.status==="rejected"?"Đã từ chối":row.status==="failed"?"Chuyển khoản thất bại":row.status==="reconcile_required"?"Cần đối soát":"Đã hủy"} · {new Date(row.created_at).toLocaleString("vi-VN")}</small>
                               {row.provider_reference && <small style={{display:"block"}}>Mã giao dịch: {row.provider_reference}</small>}
                               {row.admin_note && <small style={{display:"block"}}>Ghi chú: {row.admin_note}</small>}
                               {row.proof_url && <a className="admin-proof-preview" href={row.proof_url} target="_blank" rel="noreferrer"><img src={row.proof_url} alt="Chứng từ rút doanh thu sàn"/>Xem chứng từ</a>}
