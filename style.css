@@ -1209,3 +1209,48 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   .auction-card-meta>strong{font-size:17px}
   .auction-bid-panel{padding:13px}
 }
+
+/* Auction winner, successful handover and Admin payout-proof flow */
+.order-auction-tag{display:inline-flex;margin:5px 0;padding:4px 8px;border:1px solid #9a6a2c;border-radius:20px;background:#2a1a0d;color:#ffd47c;font-size:9px;font-weight:900;letter-spacing:.7px}
+.admin-payout-panel{display:grid;gap:10px;margin-top:12px;padding:13px;border:1px solid #8b632d;border-radius:12px;background:linear-gradient(145deg,#24180f,#15100c)}
+.admin-payout-panel-head{display:grid;gap:4px}
+.admin-payout-panel-head b{color:#ffda8b;font-size:12px;letter-spacing:.6px}
+.admin-payout-panel-head small,.admin-payout-warning{color:#c0a27d;font-size:10px;line-height:1.5}
+.admin-payout-breakdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.admin-payout-breakdown span{display:grid;gap:5px;padding:9px;border:1px solid #503a25;border-radius:8px;background:#130e0a;color:#bea17a;font-size:9px}
+.admin-payout-breakdown b{color:#f4d298;font-size:12px;overflow-wrap:anywhere}
+.admin-payout-breakdown span:last-child{border-color:#a47730;background:#30200f}
+.admin-payout-breakdown span:last-child b{color:#ffdc87;font-size:15px}
+.admin-payout-bank{display:grid;gap:4px;padding:10px 12px;border:1px solid #57442f;border-radius:8px;background:#110d09}
+.admin-payout-bank span{color:#c7a979;font-size:10px}
+.admin-payout-bank b{color:#fff0d3;font-size:17px;letter-spacing:.5px}
+.admin-payout-bank strong{color:#e1c99f;font-size:11px}
+.admin-payout-warning{padding:10px;border:1px solid #88602a;border-radius:8px;background:#39240d;color:#ffdc94}
+.admin-payout-upload{display:flex;align-items:center;gap:10px;padding:11px;border:1px dashed #a17a42;border-radius:9px;background:#110d09;color:#e4c796;font-size:10px;cursor:pointer;overflow-wrap:anywhere}
+.admin-payout-upload span{display:flex;align-items:center;gap:7px}
+.admin-payout-upload input{max-width:100%;color:#d7c4a7;font-size:10px}
+.admin-payout-submit{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border:1px solid #a17737;border-radius:9px;background:linear-gradient(120deg,#8d3a19,#bd7626);color:#fff0cf;font-size:11px;font-weight:900;cursor:pointer}
+.admin-payout-submit:disabled{opacity:.45;cursor:not-allowed}
+.admin-payout-paid{display:grid;gap:8px;margin-top:10px;padding:11px;border:1px solid #4f8559;border-radius:10px;background:#102018;color:#b9e9bd}
+.admin-payout-paid>div{display:grid;gap:4px}
+.admin-payout-paid b{font-size:11px;color:#c7f0ca}
+.admin-payout-paid small{font-size:10px;color:#a6c4a8}
+.admin-payout-paid a{display:inline-block;width:max-content;max-width:100%}
+.admin-payout-paid img{display:block;max-width:190px;max-height:180px;object-fit:contain;border:1px solid #527e57;border-radius:8px;background:#080e09}
+.admin-payout-ready-note{color:#d2b17d;font-size:10px}
+.chogame-flow-modal-back{z-index:1200;background:rgba(5,3,2,.88);backdrop-filter:blur(5px)}
+.chogame-flow-modal{width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 32px);overflow:auto;display:grid;gap:13px;text-align:center;padding:28px 24px;border:1px solid #aa7836;border-radius:18px;background:radial-gradient(circle at 50% 0%,#3b2815 0,#1d130d 48%,#100b08 100%);box-shadow:0 24px 90px rgba(0,0,0,.55)}
+.chogame-flow-modal-icon{width:66px;height:66px;display:grid;place-items:center;margin:0 auto;border:1px solid #a77b35;border-radius:50%;background:#37250f;color:#ffd77e}
+.chogame-flow-modal h2{margin:0;color:#ffdc90;font-size:clamp(20px,4vw,27px);line-height:1.25}
+.chogame-flow-modal>p{margin:0;color:#ddc7a8;font-size:12px;line-height:1.65}
+.chogame-flow-modal-summary{display:grid;gap:5px;padding:13px;border:1px solid #604629;border-radius:10px;background:#110c08}
+.chogame-flow-modal-summary span{color:#d9bd8d;font-size:11px}
+.chogame-flow-modal-summary>b{color:#ffdc89;font-size:22px;font-variant-numeric:tabular-nums}
+.chogame-flow-modal-summary small{color:#aa957b;font-size:10px}
+@media(max-width:760px){
+ .admin-payout-breakdown{grid-template-columns:1fr}
+ .admin-payout-breakdown span{grid-template-columns:1fr auto;align-items:center}
+ .chogame-flow-modal{padding:22px 17px}
+ .admin-payout-upload{align-items:flex-start;flex-direction:column}
+ .admin-payout-upload input{width:100%}
+}
