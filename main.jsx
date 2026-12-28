@@ -2439,11 +2439,13 @@ function App() {
     if (section === "products") return row.archive_status === "completed" ? "completed" : (row.status === "hidden" ? "removed" : (row.status || "pending"));
     if (section === "deposits") {
       if (row.status === "confirmed") return "confirmed";
+      if (row.status === "reported") return "awaiting_review";
       if (["rejected","expired"].includes(row.status)) return "rejected";
       return "pending";
     }
     if (section === "withdrawals") {
       if (row.status === "paid") return "confirmed";
+      if (row.status === "approved") return "approved";
       if (row.status === "rejected") return "rejected";
       return "pending";
     }
@@ -2463,22 +2465,37 @@ function App() {
     return "pending";
   };
 
-  const adminStatusOptions = section => section === "products"
-    ? [
-      {value:"pending",label:"Chờ duyệt"},
-      {value:"approved",label:"Đang bán trên sàn"},
-      {value:"rejected",label:"Từ chối"},
+  const adminStatusOptions = section => {
+    if (section === "products") return [
+      {value:"pending",label:"Chưa duyệt"},
+      {value:"approved",label:"Đang bán"},
+      {value:"rejected",label:"Đã từ chối"},
       {value:"sold",label:"Đang giao dịch"},
       {value:"completed",label:"Đã hoàn tất"},
-      {value:"removed",label:"Đã gỡ / xóa"},
-      {value:"all",label:"Tất cả"}
-    ]
-    : [
-      {value:"pending",label:"Chờ xử lý"},
-      {value:"confirmed",label:"Lịch sử xác nhận"},
-      {value:"rejected",label:"Lịch sử từ chối"},
+      {value:"removed",label:"Đã gỡ"},
       {value:"all",label:"Tất cả"}
     ];
+    if (section === "deposits") return [
+      {value:"pending",label:"Chưa báo chuyển"},
+      {value:"awaiting_review",label:"Chờ Admin xác nhận"},
+      {value:"confirmed",label:"Đã cộng ví"},
+      {value:"rejected",label:"Từ chối / hết hạn"},
+      {value:"all",label:"Tất cả phiếu nạp"}
+    ];
+    if (section === "withdrawals") return [
+      {value:"pending",label:"Chưa duyệt"},
+      {value:"approved",label:"Đã duyệt · Chờ chuyển"},
+      {value:"confirmed",label:"Đã chuyển tiền"},
+      {value:"rejected",label:"Đã từ chối"},
+      {value:"all",label:"Tất cả yêu cầu rút"}
+    ];
+    return [
+      {value:"pending",label:"Chưa xử lý / đang chờ"},
+      {value:"confirmed",label:"Đã xác nhận / hoàn tất"},
+      {value:"rejected",label:"Đã từ chối / hoàn tiền"},
+      {value:"all",label:"Tất cả"}
+    ];
+  };
 
   const adminProductRows = [
     ...(adminData.products || []).filter(row => row.status !== "completed"),
