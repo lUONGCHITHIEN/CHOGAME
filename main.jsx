@@ -2044,17 +2044,8 @@ function App() {
 
   async function openMemberActivityNotification(item) {
     if (!item || !selectedMember || !supabase) return;
-    const { error } = await supabase.rpc("chogame_mark_notification_read", {
-      p_notification_id: item.id,
-      p_channel: "user"
-    });
-    if (error) setNotice("Không thể cập nhật trạng thái thông báo: " + error.message);
-    setMemberActivity(current => current ? {
-      ...current,
-      notifications: (current.notifications || []).map(row =>
-        row.id === item.id ? { ...row, read_at: row.read_at || new Date().toISOString() } : row
-      )
-    } : current);
+    // Admin can inspect a member's notification history, but must not mark a
+    // member notification as read on that member's behalf.
     setMemberActivityFocusId(item.reference_id || item.id);
     const type = String(item.notification_type || "");
     if (type.startsWith("support_") && item.reference_id) {
