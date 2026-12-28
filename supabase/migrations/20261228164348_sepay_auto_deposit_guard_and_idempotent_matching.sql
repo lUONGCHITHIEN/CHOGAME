@@ -56,9 +56,9 @@ begin
 
   if exists (
     select 1 from public.deposit_requests
-    where user_id=v_uid and status in ('pending','reported')
+    where user_id=v_uid and provider='sepay' and status in ('pending','reported')
   ) then
-    raise exception 'Bạn đang có phiếu nạp chưa hoàn tất. Hãy dùng lại phiếu đó hoặc đóng nếu chưa chuyển tiền.';
+    raise exception 'Bạn đang có một phiếu SePay chưa hoàn tất. Hãy dùng lại phiếu đó hoặc đóng nếu chưa chuyển tiền.';
   end if;
 
   v_code := 'CGN'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
