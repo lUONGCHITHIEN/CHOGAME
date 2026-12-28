@@ -622,7 +622,7 @@ function App() {
       const result=Array.isArray(data)?data[0]:data;
       setOrderAdminReason("");setViolationDefaultingParty("");
       setNotice(defaultingParty==="seller"
-        ?"Đã công bố: hoàn đủ 100% cho người mua; khoản phạt riêng 5% nộp cho CHỢGAME là "+money(result?.seller_penalty||Math.round(gross*0.05))+". Hệ thống thu từ số dư khả dụng, phần thiếu ghi nhận công nợ."
+        ?"Đã phân xử: người thắng được hoàn đủ 100%; khoản phạt riêng 5% nộp cho CHỢGAME là "+money(result?.seller_penalty||Math.round(gross*0.05))+". Hệ thống thu từ số dư khả dụng, phần thiếu ghi nhận công nợ."
         :"Đã công bố: người bán nhận "+money(result?.seller_amount??sellerAmount)+" sau khi sàn giữ phí "+money(result?.platform_fee??platformFee)+".");
       await Promise.all([loadAdminData(),loadProducts(),loadOrders(user),loadWallet(user)]);
       setSelectedAdminOrder({...order,escrow:{...escrow,status:defaultingParty==="seller"?"awaiting_admin_refund":"awaiting_admin_release"}});return true;
@@ -655,7 +655,7 @@ function App() {
       const result=Array.isArray(data)?data[0]:data;
       setTimeoutAdminReason("");setTimeoutDefaultingParty("");
       setNotice(defaultingParty==="seller"
-        ?"Đã xử lý quá hạn: hoàn "+money(result?.refund_amount??gross)+" cho người mua; ghi nhận phạt người bán "+money(result?.penalty_amount??penalty)+"."
+        ?"Đã phân xử quá hạn: chờ sàn chuyển hoàn "+money(result?.refund_amount??gross)+" cho người mua; ghi nhận phạt người bán "+money(result?.penalty_amount??penalty)+"."
         :"Đã xử lý quá hạn: người bán nhận "+money(result?.seller_amount??sellerAmount)+"; ghi nhận phạt người mua "+money(result?.penalty_amount??penalty)+".");
       await Promise.all([loadOrderChat(order.id,true),loadAdminData(),loadOrders(user),loadWallet(user),loadProducts()]);
       setSelectedAdminOrder({...order,escrow:{...order.escrow,status:defaultingParty==="seller"?"awaiting_admin_refund":"awaiting_admin_release"}});return true;
@@ -674,7 +674,7 @@ function App() {
       // If storage is blocked, continue with the newest active order below.
     }
 
-    const activeEscrowStatuses = ["held", "awaiting_admin_release", "disputed"];
+    const activeEscrowStatuses = ["held", "awaiting_admin_release", "awaiting_admin_refund", "disputed"];
     const savedOrder = (savedOrderId && orders.find(order =>
       order.id === savedOrderId || order.escrow?.id === savedOrderId
     )) || orders.find(order => activeEscrowStatuses.includes(order.escrow?.status));
@@ -2435,6 +2435,7 @@ function App() {
   const renderAdminRefundPanel = row => {
     if(!row) return null;
     const refund=(adminData.order_refunds||[]).find(item=>item.order_id===row.order_id);
+    const sellerPenalty=(adminData.account_penalties||[]).find(item=>item.order_id===row.order_id&&item.user_id===row.seller_id)?.penalty_amount||0;
     if(!refund) return row.status==="awaiting_admin_refund"
       ? <div className="admin-payout-warning">Chưa tải được hồ sơ hoàn tiền. Hãy làm mới dữ liệu quản trị.</div>
       : null;
@@ -2451,7 +2452,7 @@ function App() {
       <div className="admin-payout-breakdown">
         <span>SỐ TIỀN HOÀN ĐỦ 100% <b>{money(refund.refund_amount)}</b></span>
         <span>Phí sàn khấu trừ vào tiền hoàn <b>0 đ</b></span>
-        <span>Phạt người bán (khoản riêng) <b>{money(Math.round(Number(refund.refund_amount||0)*0.05))}</b></span>
+        <span>Phạt người bán (khoản riêng) <b>{money(sellerPenalty)}</b></span>
       </div>
       {bankReady
         ? <div className="admin-payout-bank"><span>{refund.bank_name}</span><b>{refund.bank_account}</b><strong>{refund.bank_holder}</strong></div>
@@ -3958,7 +3959,7 @@ function App() {
                       <div className="eyebrow">MÃ ĐƠN HÀNG</div>
                       <b className="admin-order-code">{order.order_code||("Đơn #"+order.id)}</b>
                       <h4>{order.game_name||"Sản phẩm"}</h4>
-                      <p>{money(order.amount)} · <span className={"support-status "+(escrow?.status==="held"?"open":escrow?.status==="released"?"resolved":escrow?.status==="refunded"?"closed":"answered")}>{escrow?.status||order.status}</span></p>
+                      <p>{money(order.amount)} · <span className={"support-status "+(escrow?.status==="held"?"open":escrow?.status==="released"?"resolved":escrow?.status==="refunded"?"closed":"answered")}>{escrow?.status==="awaiting_admin_refund"?"Chờ sàn hoàn tiền":escrow?.status==="awaiting_admin_release"?"Chờ sàn chuyển người bán":escrow?.status||order.status}</span></p>
                       <small>Mã sản phẩm: {product?.product_code||"Chưa có mã"}</small>
                       <small>Người mua: {order.buyer_name||"Chưa cập nhật"}</small>
                       <small>Người bán: {order.seller_name||"Chưa cập nhật"}</small>
