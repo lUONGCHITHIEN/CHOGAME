@@ -37,7 +37,7 @@ const clearGoogleOAuthLock = () => {
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
 const MIN_LISTING_PRICE = 50000;
-const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V66_20261228";
+const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V67_20261228";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -3857,9 +3857,11 @@ function App() {
                             <div className="admin-auction-actions">
                               <button type="button" onClick={()=>setExpandedAdminAuctionId(isExpanded?null:row.auction_id)}>{isExpanded?"Ẩn lịch sử":"Xem lượt trả giá"} <ChevronRight size={14}/></button>
                               {row.order_id&&<button type="button" className="primary" onClick={async()=>{
-                                const order=linkedOrder|| (await loadAdminData())?.orders?.find(item=>item.id===row.order_id);
+                                const refreshed=linkedOrder?null:await loadAdminData();
+                                const order=linkedOrder||(refreshed?.orders||[]).find(item=>item.id===row.order_id);
                                 if(order){
-                                  const escrow=adminData.order_escrows.find(item=>item.order_id===order.id);
+                                  const escrowRows=refreshed?.order_escrows||adminData.order_escrows;
+                                  const escrow=escrowRows.find(item=>item.order_id===order.id);
                                   setSelectedAdminOrder({...order,escrow});
                                   setOrderAdminReason("");setTimeoutAdminReason("");
                                   loadOrderChat(order.id,true);
