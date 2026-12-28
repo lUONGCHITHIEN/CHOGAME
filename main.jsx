@@ -3817,7 +3817,7 @@ function App() {
                     <article className="admin-payments-kpi primary">
                       <span>DOANH THU SÀN CÓ THỂ RÚT</span>
                       <strong>{money(adminData.finance_overview?.platform_available || 0)}</strong>
-                      <small>Hoa hồng + phí phạt đã thu, trừ các lệnh rút đã tạo và đã thanh toán.</small>
+                      <small>Bị giới hạn bởi doanh thu đã ghi sổ và tiền nạp đã xác nhận sau khi bảo đảm toàn bộ số dư thành viên.</small>
                     </article>
                     <article className="admin-payments-kpi">
                       <span>TỔNG DOANH THU ĐÃ GHI NHẬN</span>
