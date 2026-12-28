@@ -1559,15 +1559,16 @@ function App() {
       }
 
       if (type.startsWith("support_") && item.reference_id) {
-        setAdminSection("support");
-        setSupportArchiveSelection(null);
-        setSupportTicketId(item.reference_id);
-        const [{ data }, { data: archives }] = await Promise.all([
-          supabase.rpc("chogame_admin_list_support_tickets"),
-          supabase.rpc("chogame_admin_list_support_archives")
-        ]);
-        setAdminData(current => ({ ...current, support_tickets: data || current.support_tickets, support_archives: archives || current.support_archives }));
-        await loadSupportMessages(item.reference_id);
+        const refreshed = await loadAdminData();
+        const ticket = (refreshed?.support_tickets || []).find(row => row.id === item.reference_id);
+        const archive = (refreshed?.support_archives || []).find(row => row.ticket_id === item.reference_id);
+        const memberId = ticket?.user_id || archive?.user_id;
+        const member = (refreshed?.profiles || []).find(row => row.user_id === memberId);
+        if (member) {
+          await openAdminMember(member, { tab: "support", ticketId: item.reference_id, focusId: item.reference_id });
+        } else {
+          setNotice("Không tìm thấy thành viên của cuộc trao đổi CSKH này.");
+        }
         return;
       }
 
@@ -1582,28 +1583,27 @@ function App() {
       }
 
       if (type.startsWith("deposit_")) {
-        setAdminSection("deposits");
-        setAdminStatusFilter("pending");
         const refreshed = await loadAdminData();
         const row = (refreshed?.deposit_requests || []).find(value => value.id === item.reference_id);
-        if (!row) setNotice("Không tìm thấy phiếu nạp được thông báo.");
+        const member = row && (refreshed?.profiles || []).find(value => value.user_id === row.user_id);
+        if (member) await openAdminMember(member, { tab: "finance", focusId: item.reference_id });
+        else setNotice("Không tìm thấy phiếu nạp hoặc thành viên liên quan.");
         return;
       }
 
       if (type.startsWith("withdrawal_")) {
-        setAdminSection("withdrawals");
-        setAdminStatusFilter("pending");
         const refreshed = await loadAdminData();
         const row = (refreshed?.withdrawal_requests || []).find(value => value.id === item.reference_id);
-        if (!row) setNotice("Không tìm thấy yêu cầu rút tiền được thông báo.");
+        const member = row && (refreshed?.profiles || []).find(value => value.user_id === row.user_id);
+        if (member) await openAdminMember(member, { tab: "finance", focusId: item.reference_id });
+        else setNotice("Không tìm thấy yêu cầu rút hoặc thành viên liên quan.");
         return;
       }
 
       if (type.startsWith("profile_")) {
-        setAdminSection("profiles");
         const refreshed = await loadAdminData();
         const member = (refreshed?.profiles || []).find(row => row.user_id === item.reference_id);
-        if (member) setSelectedMember(member);
+        if (member) await openAdminMember(member);
         else setNotice("Không tìm thấy hồ sơ thành viên được thông báo.");
         return;
       }
