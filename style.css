@@ -1581,3 +1581,12 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   .order-auction-review-timer b{font-size:18px}
   .member-order-summary-actions .member-order-toggle{width:100%}
 }
+
+
+/* Clear risk disclosure for auction orders and seller policy confirmation. */
+.order-auction-risk-note{display:grid;gap:7px;margin:12px 0;padding:14px 15px;border:1px solid #b37a35;border-left:4px solid #e2a13c;border-radius:10px;background:linear-gradient(135deg,#382611,#24190e);color:#f5dfba}
+.order-auction-risk-note>b{font-size:11px;font-weight:900;letter-spacing:.45px;color:#ffd27d}
+.order-auction-risk-note>span{font-size:11px;line-height:1.65;color:#ecd6b3}
+.policy-text{display:grid;gap:10px;max-height:min(62vh,620px);overflow:auto;padding-right:5px}
+.policy-text p{margin:0;line-height:1.65}
+.policy-text p b{color:#ffd58d}
