@@ -1384,3 +1384,26 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .admin-member-history-link{display:inline-flex;align-items:center;justify-content:center;min-height:34px;margin-top:8px;padding:7px 11px;border:1px solid #80582e;border-radius:8px;background:#291b10;color:#f2d09a;font-size:10px;font-weight:800}
 .admin-member-history-link:hover{border-color:#d3a45a;background:#3a2615}
 @media(max-width:650px){.admin-member-history-link{width:100%}}
+
+
+/* Unified account-wide CSKH timeline: no separate session batches for viewing. */
+.member-dossier-support-unified{display:grid;gap:14px;min-width:0}
+.member-dossier-unified-messages{display:grid;gap:11px;max-height:720px;min-height:240px;overflow:auto;padding:14px;border:1px solid #604126;border-radius:12px;background:linear-gradient(180deg,#130d0b,#1b120e)}
+.member-dossier-unified-messages .support-message{display:grid;gap:7px;width:min(86%,760px);max-width:760px;padding:12px 14px;border-radius:12px;border:1px solid #5b3c25;background:#20150f}
+.member-dossier-unified-messages .support-message.mine{justify-self:end;background:linear-gradient(140deg,#3a2717,#25180f);border-color:#856032}
+.member-dossier-unified-messages .support-message.theirs{justify-self:start}
+.member-dossier-unified-messages .support-message>small{font-size:9px;color:#c49c61;line-height:1.45}
+.member-dossier-unified-messages .support-message>p{margin:0;color:#f0dfc8;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.support-timeline-reply{justify-self:start;min-height:28px;padding:5px 9px;border:1px solid #7a542d;border-radius:7px;background:#2a1a0e;color:#f4d095;font-size:9px;font-weight:800}
+.support-timeline-reply:hover{border-color:#d19a4b;background:#412714}
+.member-dossier-open-support{display:grid;gap:8px;padding:14px;border:1px solid #52371f;border-radius:11px;background:#17100d}
+.member-dossier-open-support h4{margin:0;color:#e9c995;font-size:12px}
+.member-dossier-open-support .support-ticket-card{margin:0}
+.member-dossier-reply{display:grid;gap:10px;padding:14px;border:1px solid #805a30;border-radius:12px;background:linear-gradient(140deg,#25190f,#160f0c)}
+.member-dossier-reply .row-between>b,.member-dossier-reply .row-between div>b{color:#f6dbab;font-size:11px}
+.member-dossier-reply .support-reply-box{margin-top:2px}
+@media(max-width:650px){
+ .member-dossier-unified-messages{padding:9px;max-height:65vh}
+ .member-dossier-unified-messages .support-message{width:96%;max-width:96%;padding:10px}
+ .member-dossier-open-support,.member-dossier-reply{padding:10px}
+}
