@@ -3772,33 +3772,10 @@ function App() {
                       const resolutionDueAt = ticket?.status==="answered" && ticket?.updated_at
                         ? new Date(new Date(ticket.updated_at).getTime() + 24 * 60 * 60 * 1000)
                         : null;
-                      const memberRelatedOrders = ticket
-                        ? adminData.orders.filter(row => row.buyer_id === ticket.user_id || row.seller_id === ticket.user_id).slice(0, 5)
-                        : [];
+
                       return <>
                         <div className="row-between"><div><div className="eyebrow">{archive?(archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":archive.outcome==="auto_confirmed"?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"):"KIỂM TRA PHẢN ÁNH"}</div><h3>{archive?.ticket_code || ticket?.ticket_code || "Phiếu CSKH"}</h3><p>{archive?.subject || ticket?.subject || ""}</p><small>{archive?.full_name || ticket?.full_name || "Thành viên"} · {archive?.phone || ticket?.phone || "Chưa có SĐT"}</small></div></div>
-                        {ticket && <section className="support-related-orders">
-                          <div className="support-related-orders-head">
-                            <div><b>ĐƠN HÀNG CỦA THÀNH VIÊN</b><small>Đối chiếu giao dịch riêng với phiếu CSKH</small></div>
-                            <span>{memberRelatedOrders.length} đơn</span>
-                          </div>
-                          {memberRelatedOrders.length ? memberRelatedOrders.map(order => {
-                            const orderEscrow = adminData.order_escrows.find(row => row.order_id === order.id);
-                            return <div className="support-related-order" key={order.id}>
-                              <div><b>{order.order_code} · {order.game_name || "Sản phẩm"}</b>
-                                <small>{money(order.amount)} · {order.buyer_id === ticket.user_id ? "Thành viên là người mua" : "Thành viên là người bán"}</small>
-                                <small>Trạng thái: {orderEscrow?.status || order.status}</small>
-                              </div>
-                              <button type="button" onClick={() => {
-                                setSelectedAdminOrder({...order,escrow:orderEscrow});
-                                setOrderAdminReason("");
-                                setTimeoutAdminReason("");
-                                loadOrderChat(order.id,true);
-                              }}><Eye size={14}/> Mở chat đơn</button>
-                            </div>;
-                          }) : <div className="empty">Thành viên chưa có đơn hàng.</div>}
-                          <small className="support-related-orders-note">Phiếu CSKH là một yêu cầu riêng. Hệ thống không tự gán mã đơn nếu thành viên chưa chọn hoặc ghi rõ mã đơn trong phiếu.</small>
-                        </section>}
+
                         <div className="support-messages">{supportMessages.map(message=><div key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")}><small>{message.sender_role==="admin"?"Quản trị viên":"Thành viên"} · {new Date(message.created_at).toLocaleString("vi-VN")}</small><p>{message.body}</p>{message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh minh họa phản ánh"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh đính kèm"}</span></a>}{message.attachment_path && !message.attachment_url && <small>Không tải được ảnh đính kèm.</small>}</div>)}{!supportMessages.length&&<div className="empty">Chưa có tin nhắn.</div>}</div>
                         {archive ? <div className="support-resolved-archive"><div className="eyebrow">{archive.outcome==="rejected"?"HỒ SƠ TỪ CHỐI":archive.outcome==="auto_confirmed"?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{archive.resolution_code}</b><p>{archive.outcome==="rejected"?(archive.rejection_reason||archive.resolution_summary):archive.resolution_summary}</p><small>{archive.outcome==="rejected"?"Từ chối lúc: ":archive.outcome==="auto_confirmed"?"Tự động xác nhận lúc: ":"Xác nhận lúc: "}{new Date(archive.confirmed_at).toLocaleString("vi-VN")}</small></div>
                           : ticket?.status==="resolved" ? <div className="support-resolved-archive"><div className="eyebrow">{ticket.resolution_code?.startsWith("CG-XULY-AUTO-")?"HỒ SƠ TỰ ĐỘNG XÁC NHẬN SAU 24 GIỜ":"HỒ SƠ ĐÃ XÁC NHẬN"}</div><b>{ticket.resolution_code}</b><p>{ticket.resolution_summary}</p><small>{ticket.resolved_at?new Date(ticket.resolved_at).toLocaleString("vi-VN"):""}</small></div>
