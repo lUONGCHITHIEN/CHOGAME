@@ -3366,7 +3366,7 @@ function App() {
                   : escrow?.status === "awaiting_admin_release"
                     ? "HAI BÊN ĐÃ XÁC NHẬN · CHỜ ADMIN QUYẾT TOÁN"
                     : escrow?.status === "held"
-                      ? "ĐÃ THANH TOÁN · ĐANG CHỜ BÀN GIAO"
+                      ? (isAuction ? "ĐÃ GIỮ TIỀN ĐẤU GIÁ · CHỜ KIỂM TRA" : "ĐÃ THANH TOÁN · ĐANG CHỜ BÀN GIAO")
                       : order.status === "paid_confirmed"
                         ? "ĐÃ THANH TOÁN"
                         : order.status || "ĐANG XỬ LÝ";
@@ -3380,7 +3380,7 @@ function App() {
                     </div>
                     <h3>{order.product?.game_name || "Đơn hàng"}</h3>
                     <div className="member-order-summary-meta">
-                      <span>{isBuyer ? "ĐƠN MUA" : "ĐƠN BÁN"}</span>
+                      <span>{isAuction ? (isBuyer?"NGƯỜI THẮNG ĐẤU GIÁ":"NGƯỜI BÁN ĐẤU GIÁ") : (isBuyer?"ĐƠN MUA":"ĐƠN BÁN")}</span>
                       {isAuction && <span className="order-auction-tag">{isBuyer?"ĐẤU GIÁ · NGƯỜI THẮNG":"ĐẤU GIÁ · NGƯỜI BÁN"}</span>}
                       <b>{money(order.amount)}</b>
                       <time>{order.created_at ? new Date(order.created_at).toLocaleDateString("vi-VN") : ""}</time>
@@ -3407,7 +3407,7 @@ function App() {
                   {isAuction && <small className="order-auction-tag">{isBuyer?"ĐẤU GIÁ · NGƯỜI THẮNG":"ĐẤU GIÁ · NGƯỜI BÁN"}</small>}
                   {order.transfer_content && <small style={{display:"block"}}>Thông tin đơn: {order.transfer_content}</small>}
                   <small>Trạng thái: <strong className={handoverCompleted?"order-status-success":orderRefunded?"order-status-refunded":"order-status-pending"}>{orderStatusLabel}</strong></small>
-                  {escrow && <small style={{display:"block"}}>Người mua: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}
+                  {escrow && <small style={{display:"block"}}>{isAuction?"Người thắng":"Người mua"}: {escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}
                   {handoverCompleted && <div className="order-final-success">
                     <b><CheckCircle2 size={16}/> ĐÃ BÀN GIAO THÀNH CÔNG</b>
                     <p>Hai bên đã xác nhận nhận và bàn giao tài khoản. Admin đã quyết toán; giao dịch được lưu trong lịch sử CHỢGAME.</p>
@@ -3461,11 +3461,11 @@ function App() {
                         : "Dùng chat riêng để gửi hướng dẫn và bàn giao đúng tài khoản game. Chỉ xác nhận sau khi đã bàn giao.")}</p>
                   </div>}
                   {order.credentials ? <div className="order-game-credentials">
-                    <b>Thông tin đăng nhập game</b>
+                    <b>{isAuction?"Thông tin tài khoản đấu giá":"Thông tin đăng nhập game"}</b>
                     <p><span>Tên đăng nhập:</span> <strong>{order.credentials.login_name}</strong></p>
                     <p><span>Mật khẩu:</span> <strong>{order.credentials.login_password}</strong></p>
                     {order.credentials.delivery_note && <p><span>Ghi chú:</span> {order.credentials.delivery_note}</p>}
-                    <small>Thông tin riêng của đơn hàng · Chỉ người mua và người bán trong giao dịch này được xem.</small>
+                    <small>Thông tin riêng của đơn hàng · Chỉ {isAuction?"người thắng và người bán":"người mua và người bán"} trong giao dịch này được xem.</small>
                     {!isBuyer && ["held","awaiting_admin_release","disputed"].includes(escrow?.status) && (
                       <div className="order-chat-warning seller-disclosure-warning">
                         <strong>⚠ LƯU Ý SAU KHI TIẾT LỘ THÔNG TIN TÀI KHOẢN</strong>
