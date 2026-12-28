@@ -3871,8 +3871,10 @@ function App() {
                         <span className={adminData.platform_settings[0]?.deposits_enabled ? "admin-payment-status is-on" : "admin-payment-status"}>{adminData.platform_settings[0]?.deposits_enabled ? "Đang bật" : "Đang khóa"}</span>
                       </div>
                       <div className="admin-sepay-stats">
-                        <div><small>SePay ghi nhận</small><b>{money(adminData.finance_overview?.sepay_inbound_recorded || 0)}</b></div>
-                        <div><small>Chưa đối soát</small><b>{Number(adminData.finance_overview?.sepay_unmatched_count || 0)}</b></div>
+                        <div><small>Phiếu nạp đã xác nhận</small><b>{money(adminData.finance_overview?.confirmed_wallet_topups || 0)}</b></div>
+                        <div><small>Phiếu nạp chờ xử lý</small><b>{money(adminData.finance_overview?.pending_wallet_topups || 0)}</b></div>
+                        <div><small>Sự kiện tiền vào SePay</small><b>{money(adminData.finance_overview?.sepay_inbound_recorded || 0)}</b></div>
+                        <div><small>Giao dịch cần đối soát</small><b>{Number(adminData.finance_overview?.sepay_unmatched_count || 0)}</b></div>
                       </div>
                       {adminData.bank_transactions.length ? (
                         <div className="admin-payment-event-list">
