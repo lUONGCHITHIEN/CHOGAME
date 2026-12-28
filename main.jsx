@@ -3751,8 +3751,6 @@ function App() {
                      <button type="button" onClick={()=>{setSelectedMember(null);setMemberActivity(null);setMemberActivitySelectedTicketId(null);}}>Đóng hồ sơ</button>
                    </div>
                    <div className="member-dossier-contact-grid">
-                     <p><b>Mã thành viên:</b> <code>{selectedMember.member_code || "—"}</code></p>
-                     <p><b>Email đăng nhập:</b> <code>{selectedMember.email || "Chưa có"}</code></p>
                      <p><b>Số điện thoại:</b> {selectedMember.phone || "Chưa cập nhật"}</p>
                      <p><b>Zalo:</b> {selectedMember.zalo_phone || "Chưa cập nhật"}</p>
                      <p><b>Ngân hàng:</b> {selectedMember.bank_name || "Chưa cập nhật"}</p>
