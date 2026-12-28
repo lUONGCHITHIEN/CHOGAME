@@ -3326,7 +3326,7 @@ function App() {
                       : order.status === "paid_confirmed"
                         ? "ĐÃ THANH TOÁN"
                         : order.status || "ĐANG XỬ LÝ";
-              const orderExpanded = expandedOrderId === order.id || activeOrderChatId === order.id;
+              const orderExpanded = expandedOrderId === order.id;
               return <article className={"order member-order-card "+(orderExpanded?"is-expanded":"")} key={order.id || order.code}>
                 <div className="member-order-summary">
                   <div className="member-order-summary-main">
