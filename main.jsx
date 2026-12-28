@@ -4898,8 +4898,6 @@ function App() {
               : "Cả người mua và người bán đã xác nhận. Tiền vẫn được CHỢGAME tạm giữ; Admin sẽ kiểm tra và thực hiện chuyển khoản cho người bán trước khi đánh dấu hoàn tất."}</p>
             <div className="chogame-flow-modal-summary">
               <span>{handoverSuccessNotice.order.product?.game_name || "Tài khoản game"}</span>
-              <b>{money(handoverSuccessNotice.order.escrow?.seller_amount)}</b>
-              <small>Tiền người bán nhận · Phí sàn {handoverSuccessNotice.order.escrow?.commission_percent}%: {money(handoverSuccessNotice.order.escrow?.commission_amount)}</small>
               <small>Mã đơn: {handoverSuccessNotice.order.order_code || handoverSuccessNotice.order.id}</small>
             </div>
             <button type="button" className="primary full" onClick={() => setHandoverSuccessNotice(null)}>Đã hiểu</button>
