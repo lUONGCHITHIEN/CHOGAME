@@ -1327,3 +1327,56 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
   .my-product-type-tabs button,.my-product-status-tabs button{flex:0 0 auto;white-space:nowrap}
   .order-filter-tabs{flex-wrap:nowrap}
 }
+
+
+/* Admin member dossier: one account, complete history, persistent CSKH threads. */
+.admin-member-detail{display:grid;gap:14px;margin-bottom:20px;padding:20px;border:1px solid #8b6336;background:linear-gradient(145deg,#26190f,#17100c)}
+.admin-member-detail>.row-between h3{margin:5px 0;color:#ffe0ae;font-size:19px}
+.member-dossier-contact-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 15px;padding:12px 14px;border:1px solid #543820;border-radius:10px;background:#17100c}
+.member-dossier-contact-grid p{margin:0;color:#d2bd9e;font-size:11px;overflow-wrap:anywhere}
+.member-dossier-contact-grid b{color:#f1d29c}
+.member-dossier-tabs{display:flex;gap:7px;overflow-x:auto;padding:7px;border:1px solid #5c3c22;border-radius:11px;background:#140e0b}
+.member-dossier-tabs button{flex:0 0 auto;min-height:37px;padding:8px 13px;border:1px solid #634323;border-radius:8px;background:#21160f;color:#d5bc96;font-size:10px;font-weight:850;white-space:nowrap}
+.member-dossier-tabs button.active{border-color:#c14b2e;background:linear-gradient(110deg,#93271a,#5b180f);color:#fff0d7}
+.member-dossier-overview,.member-dossier-finance,.member-dossier-record-list{display:grid;gap:12px;min-width:0}
+.member-dossier-stat-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.member-dossier-stat-grid article,.member-dossier-balance-grid article{display:grid;gap:7px;padding:13px;border:1px solid #644523;border-radius:10px;background:linear-gradient(145deg,#291b10,#17100c)}
+.member-dossier-stat-grid small,.member-dossier-balance-grid small{font-size:9px;letter-spacing:.9px;color:#c39b59;font-weight:900}
+.member-dossier-stat-grid strong{font-size:24px;color:#f4d49b;font-variant-numeric:tabular-nums}
+.member-dossier-balance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.member-dossier-balance-grid strong{font-size:18px;color:#ffcf70;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.member-dossier-record-list h4,.member-dossier-finance h4{margin:8px 0 2px;color:#f4d7a9;font-size:13px}
+.dossier-record{margin:0!important;padding:13px 15px!important;grid-template-columns:minmax(0,1fr) auto!important;gap:10px!important}
+.dossier-record[data-focused="true"],.support-ticket-card[data-focused="true"],.notification-page-item[data-focused="true"]{border-color:#e5ad4e!important;box-shadow:0 0 0 2px #d59a3a33,0 8px 24px #0005}
+.dossier-record>div{min-width:0}
+.dossier-record>div>b{font-size:12px!important;overflow-wrap:anywhere}
+.dossier-record>div>p{font-size:11px!important;overflow-wrap:anywhere}
+.member-dossier-support-layout{display:grid;grid-template-columns:minmax(250px,.78fr) minmax(0,1.22fr);gap:13px;align-items:start}
+.member-dossier-support-layout .support-ticket-list,.member-dossier-support-layout .support-chat-panel{min-width:0;max-height:760px;overflow:auto}
+.member-dossier-support-layout .support-ticket-list{display:grid;gap:8px}
+.member-dossier-support-layout .support-ticket-card{width:100%}
+.member-dossier-support-layout .support-chat-panel{display:grid;gap:10px;padding:14px;border:1px solid #674729;border-radius:12px;background:#17100d}
+.member-dossier-support-layout .support-chat-panel h4{margin:2px 0;color:#ffdfad}
+.member-dossier-messages{max-height:480px;min-height:230px}
+.member-dossier-record-list>.notification-page-item{width:100%}
+.member-dossier-detail .empty{padding:22px}
+.notification-feed-actions{display:flex;justify-content:flex-end;margin:0 0 10px}
+.notification-feed-actions button,.notification-load-more{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:8px 13px;border:1px solid #75502b;border-radius:9px;background:#27190f;color:#f2d19b;font-size:11px;font-weight:800}
+.notification-load-more{width:100%;margin-top:12px;background:linear-gradient(120deg,#3a2614,#21150e)}
+.notification-load-more:disabled{opacity:.6;cursor:wait}
+.notification-history-end{padding:14px;text-align:center;color:#a98c69;font-size:10px}
+@media(max-width:900px){
+ .member-dossier-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .member-dossier-support-layout{grid-template-columns:1fr}
+ .member-dossier-support-layout .support-ticket-list,.member-dossier-support-layout .support-chat-panel{max-height:none}
+}
+@media(max-width:650px){
+ .admin-member-detail{padding:13px}
+ .member-dossier-contact-grid{grid-template-columns:1fr 1fr;gap:10px}
+ .member-dossier-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .member-dossier-balance-grid{grid-template-columns:1fr}
+ .dossier-record{grid-template-columns:minmax(0,1fr)!important}
+ .dossier-record>button{width:100%}
+ .member-dossier-tabs{flex-wrap:nowrap}
+ .member-dossier-support-layout .support-chat-panel{padding:10px}
+}
