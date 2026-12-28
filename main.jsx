@@ -1720,12 +1720,20 @@ function App() {
     }));
   }
 
-  async function loadSupportMessages(ticketId) {
+  async function loadSupportMessages(ticketId, fallbackSnapshot = null) {
     if (!supabase || !user || !ticketId) return;
     setSupportLoading(true);
     const { data, error } = await supabase.rpc("chogame_support_get_messages", { p_ticket_id: ticketId });
     if (error) { setSupportLoading(false); setNotice("Không tải được tin nhắn CSKH: " + error.message); return; }
-    const messagesWithFiles = await supportMessagesWithUrls(data || []);
+    const liveMessages = Array.isArray(data) ? data : [];
+    const storedSnapshot = Array.isArray(fallbackSnapshot) ? fallbackSnapshot : [];
+    const sourceMessages = liveMessages.length ? liveMessages : storedSnapshot.map((message,index)=>({
+      ...message,
+      id: message.id || ticketId + "-snapshot-" + index,
+      sender_id: message.sender_id || null,
+      read_at: message.read_at || null
+    }));
+    const messagesWithFiles = await supportMessagesWithUrls(sourceMessages);
     setSupportLoading(false);
     setSupportTicketId(ticketId);
     setSupportMessages(messagesWithFiles);
@@ -1997,23 +2005,41 @@ function App() {
     setMemberActivityFocusId(options.focusId || null);
     setMemberActivitySelectedTicketId(options.ticketId || null);
     setMemberActivityLoading(true);
-    const { data, error } = await supabase.rpc("chogame_admin_get_member_activity", {
-      p_member_id: member.user_id
-    });
+    const [{ data, error }, { data: supportHistory, error: supportHistoryError }] = await Promise.all([
+      supabase.rpc("chogame_admin_get_member_activity", { p_member_id: member.user_id }),
+      supabase.rpc("chogame_admin_get_member_support_history", { p_member_id: member.user_id })
+    ]);
     setMemberActivityLoading(false);
     if (error) {
       setNotice("Không tải được toàn bộ lịch sử thành viên: " + error.message);
       return null;
     }
-    setMemberActivity(data || {});
+    if (supportHistoryError) {
+      setNotice("Không tải được bản lưu hội thoại CSKH: " + supportHistoryError.message);
+    }
+    const supportById = new Map((supportHistory || []).map(ticket => [ticket.id,ticket]));
+    const mergedTickets = (data?.support_tickets || []).map(ticket => {
+      const archived = supportById.get(ticket.id);
+      return archived ? {
+        ...ticket,
+        archive: {
+          ...(ticket.archive || {}),
+          ...archived,
+          conversation_snapshot: archived.conversation_snapshot || []
+        }
+      } : ticket;
+    });
+    const dossier = { ...(data || {}), support_tickets: mergedTickets };
+    setMemberActivity(dossier);
     const selectedTicketId = options.ticketId
-      || (options.tab === "support" ? data?.support_tickets?.[0]?.id : null);
+      || (options.tab === "support" ? dossier?.support_tickets?.[0]?.id : null);
     if (selectedTicketId) {
       setMemberActivitySelectedTicketId(selectedTicketId);
       setSupportArchiveSelection(null);
-      await loadSupportMessages(selectedTicketId);
+      const ticket = mergedTickets.find(row=>row.id===selectedTicketId);
+      await loadSupportMessages(selectedTicketId,ticket?.archive?.conversation_snapshot || []);
     }
-    return data;
+    return dossier;
   }
 
   async function openMemberActivityNotification(item) {
@@ -3530,7 +3556,7 @@ function App() {
                           <div className="row-between"><h4>Toàn bộ hội thoại CSKH ({memberActivity.support_tickets?.length || 0})</h4></div>
                           {(memberActivity.support_tickets||[]).length ? memberActivity.support_tickets.map(ticket=><button type="button" key={ticket.id}
                             className={"support-ticket-card "+(memberActivitySelectedTicketId===ticket.id?"selected":"")}
-                            onClick={async()=>{setMemberActivitySelectedTicketId(ticket.id);setSupportArchiveSelection(null);await loadSupportMessages(ticket.id);}}
+                            onClick={async()=>{setMemberActivitySelectedTicketId(ticket.id);setSupportArchiveSelection(null);await loadSupportMessages(ticket.id,ticket.archive?.conversation_snapshot || []);}}
                             data-focused={memberActivityFocusId===ticket.id?"true":undefined}>
                             <div className="row-between"><b>{ticket.ticket_code}</b><span className={"support-status "+ticket.status}>{ticket.status==="open"?"Mới":ticket.status==="answered"?"Đang trao đổi":ticket.archive?.outcome==="rejected"?"Đã từ chối":ticket.status==="resolved"?"Đã xác nhận":"Đã đóng"}</span></div>
                             <strong>{ticket.subject}</strong><p>{ticket.last_message || ticket.resolution_summary || "Chưa có tin nhắn"}</p>
