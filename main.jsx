@@ -2227,6 +2227,7 @@ function App() {
 
   async function adminRequestPlatformWithdrawal() {
     if (!supabase || profile.role !== "admin") return;
+    if (adminErrors.finance_overview || Number(adminData.finance_overview?.cash_shortfall || 0)>0) { setNotice("Không thể rút khi sổ đối soát đang lỗi hoặc thiếu bảo chứng tiền thành viên."); return; }
     const amount = Number(platformWithdrawAmount);
     if (!Number.isSafeInteger(amount) || amount <= 0) {
       setNotice("Nhập số tiền rút là số nguyên lớn hơn 0.");
@@ -3866,7 +3867,7 @@ function App() {
                         <label>Số tiền muốn rút (VNĐ)
                           <input type="number" min="1" step="1" required value={platformWithdrawAmount} onChange={event=>setPlatformWithdrawAmount(event.target.value)} placeholder="Nhập số tiền muốn rút"/>
                         </label>
-                        <button type="submit" className="primary" disabled={!Number(adminData.finance_overview?.platform_available || 0) || !payoutBankAccount || !payoutAccountName || escrowActionBusy}>
+                        <button type="submit" className="primary" disabled={!Number(adminData.finance_overview?.platform_available || 0) || !!adminErrors.finance_overview || Number(adminData.finance_overview?.cash_shortfall || 0)>0 || !payoutBankAccount || !payoutAccountName || escrowActionBusy}>
                           Tạo lệnh rút doanh thu
                         </button>
                       </form>
