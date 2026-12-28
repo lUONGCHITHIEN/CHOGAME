@@ -159,6 +159,7 @@ function App() {
   const [walletView, setWalletView] = useState("overview");
   const [notificationFilter, setNotificationFilter] = useState("all");
   const [orderView, setOrderView] = useState("all");
+  const [expandedOrderId, setExpandedOrderId] = useState(null);
   const [myProductTypeFilter, setMyProductTypeFilter] = useState("all");
   const [myProducts, setMyProducts] = useState([]);
   const [myProductsLoading, setMyProductsLoading] = useState(false);
@@ -228,7 +229,9 @@ function App() {
         const matchesType = marketFilter === "all"
           || (marketFilter === "auction" && isAuction)
           || (marketFilter === "fixed" && !isAuction);
-        return p.status === "approved" && matchesType
+        const auctionIsOpen = p.listing_type !== "auction"
+          || ["waiting_first_bid","active"].includes(p.auction?.auction_status);
+        return p.status === "approved" && auctionIsOpen && matchesType
           && (gameFilter === "Tất cả" || (p.game_name || p.game) === gameFilter)
           && [p.game_name || p.game,p.product_code || p.id,p.description || p.desc]
             .join(" ").toLowerCase().includes(search.toLowerCase());
@@ -3133,12 +3136,18 @@ function App() {
                         {product.description || product.desc}
                       </p>
 
-                      {product.listing_type === "auction" && product.auction && <div className="auction-card-meta">
-                        <small>{product.auction.bid_count ? "GIÁ CAO NHẤT" : "GIÁ KHỞI ĐIỂM"}</small>
-                        <strong>{money(product.auction.current_price || product.auction.starting_price || product.price)}</strong>
-                        <div><span>{product.auction.bid_count} lượt trả giá</span>
-                          <b>{product.auction.auction_status==="waiting_first_bid" ? "Chờ lượt đầu tiên" : "Còn "+formatAuctionCountdown(new Date(product.auction.ends_at).getTime()-auctionClockNow)}</b>
-                        </div>
+                      {product.listing_type === "auction" && <div className="auction-card-meta">
+                        {product.auction ? <>
+                          <small>{product.auction.bid_count ? "GIÁ CAO NHẤT" : "GIÁ KHỞI ĐIỂM"}</small>
+                          <strong>{money(product.auction.current_price || product.auction.starting_price || product.price)}</strong>
+                          <div><span>{product.auction.bid_count} lượt trả giá</span>
+                            <b>{product.auction.auction_status==="waiting_first_bid"
+                              ? "Chờ lượt đầu tiên"
+                              : product.auction.auction_status==="active"
+                                ? "Còn "+formatAuctionCountdown(new Date(product.auction.ends_at).getTime()-auctionClockNow)
+                                : "Phiên chưa mở"}</b>
+                          </div>
+                        </> : <div className="auction-card-unavailable">Phiên đấu giá đang được kiểm tra. Chưa nhận lượt trả giá.</div>}
                       </div>}
                       <div className="product-foot">
                         <strong>{product.listing_type==="auction" ? "Đấu giá" : money(product.price)}</strong>
@@ -3291,8 +3300,8 @@ function App() {
         )}
                 {currentTab === "orders" && (
           <section className="form-wrap">
-            <div className="eyebrow">TRUNG TÂM ĐƠN HÀNG</div><h2>Đơn mua & đơn bán</h2>
-            <p className="section-description">Tách riêng giao dịch bạn mua, giao dịch bạn bán, các đơn đang cần xử lý và lịch sử hoàn tất.</p>
+            <div className="eyebrow">TRUNG TÂM ĐƠN HÀNG</div><h2>Đơn hàng của tôi</h2>
+            <p className="section-description">Xem nhanh đơn mua, đơn bán và trạng thái bàn giao. Mỗi đơn được thu gọn; bấm “Chi tiết” hoặc “Mở chat” khi cần thao tác.</p>
             <div className="workspace-filter-tabs order-filter-tabs">
               {orderViewOptions.map(option => <button type="button" key={option.value} className={orderView===option.value?"active":""} onClick={()=>setOrderView(option.value)}>{option.label}<b>{option.count}</b></button>)}
             </div>
@@ -3317,9 +3326,39 @@ function App() {
                       : order.status === "paid_confirmed"
                         ? "ĐÃ THANH TOÁN"
                         : order.status || "ĐANG XỬ LÝ";
-              return <article className="order" key={order.id || order.code}>
+              const orderExpanded = expandedOrderId === order.id;
+              return <article className={"order member-order-card "+(orderExpanded?"is-expanded":"")} key={order.id || order.code}>
+                <div className="member-order-summary">
+                  <div className="member-order-summary-main">
+                    <div className="member-order-summary-topline">
+                      <b>{order.order_code || order.code}</b>
+                      <span className={"member-order-status "+(handoverCompleted?"success":orderRefunded?"refunded":"pending")}>{orderStatusLabel}</span>
+                    </div>
+                    <h3>{order.product?.game_name || "Đơn hàng"}</h3>
+                    <div className="member-order-summary-meta">
+                      <span>{isBuyer ? "ĐƠN MUA" : "ĐƠN BÁN"}</span>
+                      {order.product?.listing_type === "auction" && <span className="order-auction-tag">ĐẤU GIÁ · NGƯỜI THẮNG</span>}
+                      <b>{money(order.amount)}</b>
+                      <time>{order.created_at ? new Date(order.created_at).toLocaleDateString("vi-VN") : ""}</time>
+                    </div>
+                    {escrow?.status === "held" && alreadyConfirmed && <small className="member-order-waiting-note">Bạn đã xác nhận · đang chờ phía còn lại.</small>}
+                    {escrow?.status === "awaiting_admin_release" && <small className="member-order-waiting-note">Hai bên đã xác nhận · chờ Admin xem xét và quyết toán.</small>}
+                  </div>
+                  <div className="member-order-summary-actions">
+                    {escrow && <button type="button" className="secondary" onClick={()=>{setExpandedOrderId(order.id);loadOrderChat(order.id,false,order.moderation_warning);}}>
+                      <MessageCircle size={15}/>{activeOrderChatId===order.id?"Tải lại chat":"Mở chat"}
+                    </button>}
+                    {awaitingConfirm && !alreadyConfirmed && <button type="button" className="primary member-order-confirm-quick" disabled={walletBusy} onClick={()=>confirmOrderHandover(order)}>
+                      <CheckCircle2 size={15}/>{isBuyer?"Xác nhận đã nhận":"Xác nhận đã bàn giao"}
+                    </button>}
+                    <button type="button" className="member-order-toggle" onClick={()=>setExpandedOrderId(orderExpanded?null:order.id)}>
+                      {orderExpanded?"Thu gọn":"Chi tiết đơn"}
+                    </button>
+                  </div>
+                </div>
+                {orderExpanded && <div className="member-order-expanded">
                 <Package />
-                <div style={{flex:1,minWidth:220}}>
+                <div className="member-order-details-main" style={{flex:1,minWidth:220}}>
                   <b>{order.order_code || order.code}</b>
                   <p>{order.product?.game_name || "Đơn hàng"} · {money(order.amount)}</p>
                   <small>Mã đơn: {order.order_code || order.code}</small>
@@ -3413,6 +3452,7 @@ function App() {
                     </span>
                   )}
                 </aside>
+                </div>}
               </article>;
             }) : <div className="empty"><ClipboardList size={32}/><h3>Chưa có đơn hàng</h3><p>Các giao dịch mua bán của mày sẽ hiển thị tại đây.</p><button className="primary" onClick={()=>setTab("home")}>Xem tài khoản</button></div>}
           </section>
@@ -4372,9 +4412,11 @@ function App() {
                       <div className="auction-bid-timer">
                         {auction.auction_status === "waiting_first_bid"
                           ? "ĐỒNG HỒ CHƯA CHẠY · CHỜ LƯỢT ĐẤU GIÁ ĐẦU TIÊN"
-                          : timeLeft > 0
-                            ? "THỜI GIAN CÒN LẠI · " + formatAuctionCountdown(timeLeft)
-                            : "ĐÃ HẾT GIỜ · ĐANG CHỐT PHIÊN"}
+                          : auction.auction_status === "active"
+                            ? timeLeft > 0
+                              ? "THỜI GIAN CÒN LẠI · " + formatAuctionCountdown(timeLeft)
+                              : "ĐÃ HẾT GIỜ · ĐANG CHỐT PHIÊN"
+                            : "PHIÊN CHƯA SẴN SÀNG · TẠM THỜI CHƯA NHẬN GIÁ"}
                       </div>
                       <label className="auction-bid-input">
                         Mức giá muốn đấu (VNĐ)
@@ -4387,7 +4429,7 @@ function App() {
                           ? <div className="callout">Số dư khả dụng chưa đủ để tạm giữ {money(bidAmount)}. Bạn còn thiếu {money(Math.max(0,bidAmount-Number(wallet.available_balance||0)))}.</div>
                           : <div className="callout">Khi đặt giá thành công, {money(bidAmount)} sẽ được tạm giữ trong ví. Nếu bị trả giá cao hơn, tiền sẽ tự hoàn lại số dư khả dụng.</div>}
                       <button type="button" className="primary full"
-                        disabled={auctionBidBusy || !purchasePolicyAgreed || !Number.isSafeInteger(bidAmount) || bidAmount<minimumBid || wallet.available_balance<bidAmount || selectedPurchaseProduct.seller_id===user.id || auction.auction_status==="ended" || (auction.auction_status==="active" && timeLeft<=0)}
+                        disabled={auctionBidBusy || !purchasePolicyAgreed || !Number.isSafeInteger(bidAmount) || bidAmount<minimumBid || wallet.available_balance<bidAmount || selectedPurchaseProduct.seller_id===user.id || auction.auction_status==="ended" || !["waiting_first_bid","active"].includes(auction.auction_status) || (auction.auction_status==="active" && timeLeft<=0)}
                         onClick={()=>placeAuctionBid(selectedPurchaseProduct)}>
                         {auctionBidBusy ? "Đang ghi nhận giá..." : !purchasePolicyAgreed ? "Đọc và đồng ý chính sách để đấu" : "Đặt giá " + money(bidAmount)}
                       </button>
