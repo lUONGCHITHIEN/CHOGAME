@@ -2280,7 +2280,7 @@ function App() {
       return false;
     }
     if (!file) {
-      setNotice("Vui lòng tải ảnh biên lai/chứng từ giao dịch ngân hàng trước khi xác nhận.");
+      setNotice("Vui lòng tải ảnh giao dịch CHỢGAME chuyển tiền cho người bán của chính đơn hàng này trước khi quyết toán.");
       return false;
     }
     if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
@@ -2300,7 +2300,7 @@ function App() {
       "Ngân hàng: " + payout.bank_name + "\n" +
       "Số tài khoản: " + payout.bank_account + "\n" +
       "Chủ tài khoản: " + payout.bank_holder + "\n\n" +
-      "Ảnh chứng từ sẽ được lưu riêng trong khu vực Admin. Tiền người bán KHÔNG được cộng thêm vào ví để tránh thanh toán trùng."
+      "Đây là quyết toán tiền đơn hàng CHỢGAME đang giữ, không phải giao dịch nạp/rút ví. Ảnh chuyển khoản của đơn sẽ được lưu riêng trong khu vực Admin; tiền người bán không được cộng thêm vào ví để tránh thanh toán trùng."
     );
     if (!confirmed) return false;
 
@@ -2369,7 +2369,7 @@ function App() {
     if (row.status !== "awaiting_admin_release") return null;
     const bankReady = Boolean(payout?.bank_name && payout?.bank_account && payout?.bank_holder);
     return <div className="admin-payout-panel">
-      <div className="admin-payout-panel-head"><b>CHUYỂN TIỀN CHO NGƯỜI BÁN</b><small>Chỉ thao tác sau khi đã chuyển khoản ngân hàng thực tế.</small></div>
+      <div className="admin-payout-panel-head"><b>QUYẾT TOÁN ĐƠN HÀNG · CHUYỂN TIỀN CHO NGƯỜI BÁN</b><small>Tiền từ giao dịch mua/đấu giá đang được CHỢGAME giữ. Chuyển khoản thực tế cho người đăng, sàn giữ phí 5%; đây không phải nạp hoặc rút ví.</small></div>
       <div className="admin-payout-breakdown">
         <span>Tổng tiền đang giữ <b>{money(row.gross_amount)}</b></span>
         <span>Phí sàn ({row.commission_percent}%) <b>{money(row.commission_amount)}</b></span>
@@ -2379,7 +2379,7 @@ function App() {
         ? <div className="admin-payout-bank"><span>{payout.bank_name}</span><b>{payout.bank_account}</b><strong>{payout.bank_holder}</strong></div>
         : <div className="admin-payout-warning">Người bán chưa cập nhật đủ thông tin nhận tiền. Yêu cầu người bán bổ sung ngân hàng và số tài khoản trước khi chuyển.</div>}
       <label className="admin-payout-upload">
-        <span><ImageIcon size={16}/> {selectedFile ? selectedFile.name : "Chọn ảnh biên lai / chứng từ giao dịch (JPG, PNG, WEBP · tối đa 5 MB)"}</span>
+        <span><ImageIcon size={16}/> {selectedFile ? selectedFile.name : "Tải ảnh giao dịch CHỢGAME chuyển cho người bán của đơn này (JPG, PNG, WEBP · tối đa 5 MB)"}</span>
         <input type="file" accept="image/jpeg,image/png,image/webp" disabled={!bankReady || escrowActionBusy}
           onChange={event => {
             const file = event.target.files?.[0] || null;
@@ -2394,7 +2394,7 @@ function App() {
       </label>
       <button type="button" className="admin-payout-submit" disabled={!bankReady || !selectedFile || escrowActionBusy}
         onClick={() => adminReleaseEscrow(row)}>
-        <CheckCircle2 size={17}/>{escrowActionBusy ? "Đang lưu chứng từ..." : "XÁC NHẬN ĐÃ CHUYỂN " + money(row.seller_amount)}
+        <CheckCircle2 size={17}/>{escrowActionBusy ? "Đang lưu chứng từ..." : "XÁC NHẬN ĐÃ CHUYỂN TIỀN ĐƠN HÀNG " + money(row.seller_amount)}
       </button>
       {!payout && <small className="admin-payout-warning">Thiếu hồ sơ payout. Hãy tải lại dữ liệu hoặc liên hệ kỹ thuật.</small>}
     </div>;
@@ -2403,7 +2403,7 @@ function App() {
   async function adminConfirmOrderRefund(row) {
     if(!supabase || profile.role!=="admin" || !row?.order_id) return false;
     const file=orderRefundProofFiles[row.order_id];
-    if(!file){setNotice("Tải ảnh giao dịch hoàn tiền của CHỢGAME lên trước khi xác nhận.");return false;}
+    if(!file){setNotice("Tải ảnh giao dịch CHỢGAME chuyển hoàn cho người mua/người thắng của đơn này trước khi xác nhận.");return false;}
     if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){
       setNotice("Ảnh chứng từ phải là JPG, PNG hoặc WEBP và không quá 5 MB.");return false;
     }
@@ -2448,7 +2448,7 @@ function App() {
     const bankReady=Boolean(refund.bank_name&&refund.bank_account&&refund.bank_holder);
     const selectedFile=orderRefundProofFiles[row.order_id];
     return <div className="admin-payout-panel admin-refund-payout-panel">
-      <div className="admin-payout-panel-head"><b>CHUYỂN KHOẢN HOÀN 100% CHO NGƯỜI MUA / NGƯỜI THẮNG</b><small>Đây là giao dịch tiền ra của CHỢGAME. Chỉ xác nhận sau khi đã chuyển thật và tải ảnh chứng từ.</small></div>
+      <div className="admin-payout-panel-head"><b>QUYẾT TOÁN ĐƠN HÀNG · HOÀN 100% CHO NGƯỜI MUA / NGƯỜI THẮNG</b><small>Hoàn lại tiền của đơn mua/đấu giá do CHỢGAME đang giữ; không phải hoàn/rút số dư ví. Chỉ xác nhận sau khi sàn đã chuyển khoản thật và tải ảnh giao dịch của chính đơn này.</small></div>
       <div className="admin-payout-breakdown">
         <span>SỐ TIỀN HOÀN ĐỦ 100% <b>{money(refund.refund_amount)}</b></span>
         <span>Phí sàn khấu trừ vào tiền hoàn <b>0 đ</b></span>
@@ -2459,7 +2459,7 @@ function App() {
         : <div className="admin-payout-warning">Người thắng chưa cập nhật đủ ngân hàng, số tài khoản và tên chủ tài khoản. Chưa thể chuyển hoàn.</div>}
       <small>Lý do xử lý: {refund.reason}</small>
       <label className="admin-payout-upload">
-        <span><ImageIcon size={16}/> {selectedFile?selectedFile.name:"Chọn ảnh giao dịch hoàn tiền của CHỢGAME (JPG, PNG, WEBP · tối đa 5 MB)"}</span>
+        <span><ImageIcon size={16}/> {selectedFile?selectedFile.name:"Tải ảnh giao dịch CHỢGAME chuyển hoàn của đơn này (JPG, PNG, WEBP · tối đa 5 MB)"}</span>
         <input type="file" accept="image/jpeg,image/png,image/webp" disabled={!bankReady||escrowActionBusy}
           onChange={event=>{
             const file=event.target.files?.[0]||null;
