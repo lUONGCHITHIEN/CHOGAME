@@ -459,7 +459,7 @@ function App() {
     if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5*1024*1024) {
       setNotice("Ảnh biên lai phải là JPG, PNG hoặc WEBP và không quá 5 MB."); return;
     }
-    if (!window.confirm("Bạn xác nhận đã chuyển tiền thật và ảnh biên lai vừa tải lên là chứng từ của giao dịch này? Admin sẽ đối soát sao kê trước khi cộng ví.")) return;
+    if (!window.confirm("XÁC NHẬN NẠP TIỀN\\n\\nBạn xác nhận chính mình đã chuyển đúng số tiền và đúng nội dung QR vào tài khoản CHỢGAME? Ảnh biên lai đã tải lên là giao dịch thật.\\n\\nSau khi xác nhận, phiếu sẽ chuyển sang chờ Admin đối soát. Ví CHỢGAME chỉ được cộng tiền khi Admin kiểm tra và xác nhận đã nhận đủ tiền thực tế. Không xác nhận nếu bạn chưa chuyển khoản.")) return;
     setWalletBusy(true);
     let proofPath = "";
     try {
@@ -478,7 +478,7 @@ function App() {
       setDepositTicket(current=>current?.id===ticket.id
         ? {...current,status:"reported",reported_at:new Date().toISOString(),proof_path:proofPath}
         : current);
-      setNotice("Đã gửi phiếu nạp kèm ảnh biên lai. Chờ Admin kiểm tra tiền thực nhận.");
+      setNotice("Đã nhận xác nhận từ người nạp và lưu biên lai. Phiếu đang chờ Admin đối soát tiền thực nhận; ví chưa được cộng.");
       await loadWallet(user);
     } catch(error) {
       if(proofPath) { try { await supabase.storage.from("chogame-deposit-proofs").remove([proofPath]); } catch {} }
@@ -5030,7 +5030,7 @@ function App() {
               <div className="admin-actions">
                 <button type="button" onClick={()=>navigator.clipboard?.writeText(depositTicket.transfer_content)}>Sao chép nội dung</button>
                 <button type="button" onClick={()=>loadWallet(user)}>Kiểm tra trạng thái</button>
-                {depositTicket.status === "pending" && <button type="button" className="primary" disabled={walletBusy||!depositProofFiles[depositTicket.id]} onClick={()=>reportWalletDeposit(depositTicket)}>{walletBusy?"Đang gửi...":!depositProofFiles[depositTicket.id]?"Tải biên lai để mở xác nhận":"Đã chuyển khoản"}</button>}
+                {depositTicket.status === "pending" && <button type="button" className="primary" disabled={walletBusy||!depositProofFiles[depositTicket.id]} onClick={()=>reportWalletDeposit(depositTicket)}>{walletBusy?"Đang gửi xác nhận...":!depositProofFiles[depositTicket.id]?"Tải biên lai để mở xác nhận":"TÔI XÁC NHẬN ĐÃ CHUYỂN KHOẢN"}</button>}
                 {depositTicket.status === "pending" && <button type="button" disabled={walletBusy} onClick={()=>closeWalletDeposit(depositTicket)}>{walletBusy?"Đang đóng...":"Đóng phiếu / Đổi số tiền"}</button>}
               </div>
             </div>
