@@ -1991,6 +1991,7 @@ function App() {
     if (section === "notifications") setNotificationFilter("all");
     setSelectedMember(null);
     await loadAdminData();
+    if (section === "notifications") await loadNotifications("admin");
   }
 
   async function openAdminMember(member, options = {}) {
@@ -2325,6 +2326,7 @@ function App() {
     if (params.get("showNotifications") === "1") {
       window.history.replaceState({}, document.title, "/admin");
       setAdminSection("notifications");
+      loadNotifications("admin");
       return;
     }
     if (params.get("openNotification") !== "1") return;
@@ -2389,16 +2391,31 @@ function App() {
     return () => { active = false; window.clearInterval(timer); };
   }, [supportTicketId, user?.id, profileReady, profile.role]);
 
-  // Bell notifications refresh periodically for both members and Admin.
+  // Refresh the head of the inbox without discarding older pages already loaded by Admin.
   useEffect(() => {
     if (!supabase || !user || !profileReady) return;
     let active = true;
     const refresh = async () => {
-      const { data, error } = await supabase.rpc("chogame_list_notifications", {
-        p_limit: 40,
-        p_channel: profile.role === "admin" ? "admin" : "user"
-      });
-      if (active && !error) setNotifications(data || []);
+      if (profile.role === "admin") {
+        const { data, error } = await supabase.rpc("chogame_admin_list_notification_history", {
+          p_limit: 100,
+          p_offset: 0
+        });
+        if (active && !error) {
+          const newest = data || [];
+          setNotifications(current => {
+            const newestIds = new Set(newest.map(item => item.id));
+            return [...newest, ...current.filter(item => !newestIds.has(item.id))];
+          });
+          setAdminNotificationHasMore(current => current || newest.length === 100);
+        }
+      } else {
+        const { data, error } = await supabase.rpc("chogame_list_notifications", {
+          p_limit: 100,
+          p_channel: "user"
+        });
+        if (active && !error) setNotifications(data || []);
+      }
     };
     refresh();
     const timer = window.setInterval(refresh, 20000);
