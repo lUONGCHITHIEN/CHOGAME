@@ -2400,23 +2400,100 @@ function App() {
     </div>;
   };
 
+  async function adminConfirmOrderRefund(row) {
+    if(!supabase || profile.role!=="admin" || !row?.order_id) return false;
+    const file=orderRefundProofFiles[row.order_id];
+    if(!file){setNotice("Tải ảnh giao dịch hoàn tiền của CHỢGAME lên trước khi xác nhận.");return false;}
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){
+      setNotice("Ảnh chứng từ phải là JPG, PNG hoặc WEBP và không quá 5 MB.");return false;
+    }
+    setEscrowActionBusy(true);
+    let proofPath="";
+    try{
+      const extension=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+      const randomPart=window.crypto?.randomUUID?.()||(Date.now()+"-"+Math.random().toString(36).slice(2));
+      proofPath="orders/"+row.order_id+"/buyer-refund/"+randomPart+"."+extension;
+      const {error:uploadError}=await supabase.storage.from("chogame-payout-proofs").upload(proofPath,file,{
+        cacheControl:"3600",contentType:file.type,upsert:false
+      });
+      if(uploadError) throw uploadError;
+      const {error}=await supabase.rpc("chogame_admin_confirm_order_refund",{
+        p_order_id:row.order_id,p_proof_path:proofPath
+      });
+      if(error) throw error;
+      setOrderRefundProofFiles(current=>{const next={...current};delete next[row.order_id];return next;});
+      setNotice("Đã lưu ảnh giao dịch của CHỢGAME và xác nhận chuyển hoàn đủ 100% cho người mua/người thắng.");
+      await Promise.all([loadAdminData(),loadOrders(user),loadWallet(user),loadProducts()]);
+      return true;
+    }catch(error){
+      if(proofPath){try{await supabase.storage.from("chogame-payout-proofs").remove([proofPath]);}catch{}}
+      setNotice("Không xác nhận được khoản hoàn: "+(error?.message||"Lỗi không xác định."));
+      return false;
+    }finally{setEscrowActionBusy(false);}
+  }
+
+  const renderAdminRefundPanel = row => {
+    if(!row) return null;
+    const refund=(adminData.order_refunds||[]).find(item=>item.order_id===row.order_id);
+    if(!refund) return row.status==="awaiting_admin_refund"
+      ? <div className="admin-payout-warning">Chưa tải được hồ sơ hoàn tiền. Hãy làm mới dữ liệu quản trị.</div>
+      : null;
+    if(refund.status==="paid") return <div className="admin-payout-paid">
+      <div><b>ĐÃ CHUYỂN KHOẢN HOÀN 100% CHO NGƯỜI MUA / NGƯỜI THẮNG</b><small>{money(refund.refund_amount)} · Không khấu trừ phí sàn vào khoản hoàn.</small></div>
+      <small>Ngân hàng: {refund.bank_name} · STK: {refund.bank_account} · Chủ TK: {refund.bank_holder}</small>
+      {refund.confirmed_at&&<small>Admin xác nhận: {new Date(refund.confirmed_at).toLocaleString("vi-VN")}</small>}
+      {refund.proof_url?<a href={refund.proof_url} target="_blank" rel="noreferrer"><img src={refund.proof_url} alt="Ảnh chứng từ hoàn tiền cho người mua"/></a>:<small>Chứng từ đã lưu riêng; hãy làm mới để xem ảnh.</small>}
+    </div>;
+    const bankReady=Boolean(refund.bank_name&&refund.bank_account&&refund.bank_holder);
+    const selectedFile=orderRefundProofFiles[row.order_id];
+    return <div className="admin-payout-panel admin-refund-payout-panel">
+      <div className="admin-payout-panel-head"><b>CHUYỂN KHOẢN HOÀN 100% CHO NGƯỜI MUA / NGƯỜI THẮNG</b><small>Đây là giao dịch tiền ra của CHỢGAME. Chỉ xác nhận sau khi đã chuyển thật và tải ảnh chứng từ.</small></div>
+      <div className="admin-payout-breakdown">
+        <span>SỐ TIỀN HOÀN ĐỦ 100% <b>{money(refund.refund_amount)}</b></span>
+        <span>Phí sàn khấu trừ vào tiền hoàn <b>0 đ</b></span>
+        <span>Phạt người bán (khoản riêng) <b>{money(Math.round(Number(refund.refund_amount||0)*0.05))}</b></span>
+      </div>
+      {bankReady
+        ? <div className="admin-payout-bank"><span>{refund.bank_name}</span><b>{refund.bank_account}</b><strong>{refund.bank_holder}</strong></div>
+        : <div className="admin-payout-warning">Người thắng chưa cập nhật đủ ngân hàng, số tài khoản và tên chủ tài khoản. Chưa thể chuyển hoàn.</div>}
+      <small>Lý do xử lý: {refund.reason}</small>
+      <label className="admin-payout-upload">
+        <span><ImageIcon size={16}/> {selectedFile?selectedFile.name:"Chọn ảnh giao dịch hoàn tiền của CHỢGAME (JPG, PNG, WEBP · tối đa 5 MB)"}</span>
+        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={!bankReady||escrowActionBusy}
+          onChange={event=>{
+            const file=event.target.files?.[0]||null;
+            if(!file)return;
+            if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){
+              setNotice("Ảnh chứng từ phải là JPG, PNG hoặc WEBP và không quá 5 MB.");
+              event.target.value="";return;
+            }
+            setOrderRefundProofFiles(current=>({...current,[row.order_id]:file}));
+          }}/>
+      </label>
+      <button type="button" className="admin-payout-submit" disabled={!bankReady||!selectedFile||escrowActionBusy}
+        onClick={()=>adminConfirmOrderRefund(row)}>
+        <CheckCircle2 size={17}/>{escrowActionBusy?"Đang lưu chứng từ...":"XÁC NHẬN ĐÃ CHUYỂN HOÀN "+money(refund.refund_amount)}
+      </button>
+    </div>;
+  };
+
   async function adminRefundEscrow(row) {
     if (!supabase || profile.role !== "admin" || !row?.order_id) return false;
     if (row.status !== "held") {
-      setNotice("Đơn quá hạn phải xử lý bằng hai lựa chọn hoàn tiền trong hồ sơ giao dịch; đơn đã đủ xác nhận phải quyết toán cho người bán.");
+      setNotice("Đơn này không còn ở trạng thái có thể hoàn tiền sớm.");
       return false;
     }
-    const note = window.prompt("Nhập lý do hoàn tiền sớm cho người mua (ít nhất 5 ký tự):");
+    const note = window.prompt("Nhập lý do đưa khoản hoàn 100% vào hàng chờ chuyển khoản (ít nhất 5 ký tự):");
     if (note === null) return false;
     if (note.trim().length < 5) {
       setNotice("Lý do hoàn tiền cần ít nhất 5 ký tự.");
       return false;
     }
-    const confirmed = window.confirm("Hoàn toàn bộ " + money(row.gross_amount) + " về ví người mua và hủy đơn?");
+    const confirmed = window.confirm("Tạo yêu cầu chuyển khoản hoàn đủ "+money(row.gross_amount)+" cho người mua. Tiền vẫn được giữ cho đến khi Admin tải ảnh giao dịch của CHỢGAME lên và xác nhận. Tiếp tục?");
     if (!confirmed) return false;
     const { error } = await supabase.rpc("chogame_admin_refund_escrow", { p_order_id: row.order_id, p_note: note.trim() });
     if (error) { setNotice(error.message); return false; }
-    setNotice("Đã hoàn số dư cho người mua trong sổ ví.");
+    setNotice("Đã đưa khoản hoàn 100% vào hàng chờ chuyển khoản. Tải ảnh giao dịch của CHỢGAME lên mục Hoàn tiền rồi mới xác nhận hoàn tất.");
     await loadAdminData();
     return true;
   }
