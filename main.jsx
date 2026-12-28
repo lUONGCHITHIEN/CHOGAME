@@ -2025,14 +2025,14 @@ function App() {
     const fee = Number(row.commission_amount || 0);
     const sellerNet = Number(row.seller_amount || 0);
     const confirmed = window.confirm(
-      "CHỈ XÁC NHẬN SAU KHI ĐÃ CHUYỂN KHOẢN THỰC TẾ.\\n\\n" +
-      "Mã đơn: " + (row.order_code || row.order_id) + "\\n" +
-      "Tổng tiền giữ: " + money(gross) + "\\n" +
-      "Phí sàn (" + row.commission_percent + "%): " + money(fee) + "\\n" +
-      "SỐ TIỀN CHUYỂN CHO NGƯỜI BÁN: " + money(sellerNet) + "\\n\\n" +
-      "Ngân hàng: " + payout.bank_name + "\\n" +
-      "Số tài khoản: " + payout.bank_account + "\\n" +
-      "Chủ tài khoản: " + payout.bank_holder + "\\n\\n" +
+      "CHỈ XÁC NHẬN SAU KHI ĐÃ CHUYỂN KHOẢN THỰC TẾ.\n\n" +
+      "Mã đơn: " + (row.order_code || row.order_id) + "\n" +
+      "Tổng tiền giữ: " + money(gross) + "\n" +
+      "Phí sàn (" + row.commission_percent + "%): " + money(fee) + "\n" +
+      "SỐ TIỀN CHUYỂN CHO NGƯỜI BÁN: " + money(sellerNet) + "\n\n" +
+      "Ngân hàng: " + payout.bank_name + "\n" +
+      "Số tài khoản: " + payout.bank_account + "\n" +
+      "Chủ tài khoản: " + payout.bank_holder + "\n\n" +
       "Ảnh chứng từ sẽ được lưu riêng trong khu vực Admin. Tiền người bán KHÔNG được cộng thêm vào ví để tránh thanh toán trùng."
     );
     if (!confirmed) return false;
