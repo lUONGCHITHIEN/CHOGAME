@@ -27,7 +27,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Check SePay Edge Function
-        run: deno check supabase/functions/chogame-sepay-webhook/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/chogame-sepay-webhook/index.ts
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Build web app
