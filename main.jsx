@@ -3404,8 +3404,11 @@ function App() {
               </>
               : adminSection==="notifications" ? (
                 <div className="wallet-panel notification-page">
-                  <div className="row-between"><div><div className="eyebrow">TRUNG TÂM THÔNG BÁO · ADMIN</div><h3>Thông báo quản trị</h3></div><button type="button" onClick={markAllNotificationsRead}><CheckCheck size={15}/> Đánh dấu tất cả đã đọc</button></div>
-                  {notifications.length ? notifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
+                  <div className="row-between"><div><div className="eyebrow">TRUNG TÂM THÔNG BÁO · ADMIN</div><h3>Thông báo quản trị</h3><small>{adminUnreadNotifications} thông báo chưa đọc</small></div><button type="button" onClick={markAllNotificationsRead}><CheckCheck size={15}/> Đánh dấu tất cả đã đọc</button></div>
+                  <div className="notification-filter-tabs">
+                    {notificationFilterOptions.map(option=><button type="button" key={option.value} className={notificationFilter===option.value?"active":""} onClick={()=>setNotificationFilter(option.value)}>{option.label}<b>{option.value==="all"?notifications.length:notifications.filter(item=>notificationCategory(item)===option.value).length}</b></button>)}
+                  </div>
+                  {visibleNotifications.length ? visibleNotifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
                     <span className="notification-page-icon"><Bell size={17}/></span><span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at).toLocaleString("vi-VN")}</time></span><ChevronRight size={17}/>
                   </button>) : <div className="empty">Chưa có thông báo cần xử lý.</div>}
                 </div>
@@ -3541,8 +3544,11 @@ function App() {
                 </div>
                 {accountSection === "notifications" ? (
                   <div className="account-panel wallet-panel notification-page">
-                    <div className="row-between"><div><div className="eyebrow">TRUNG TÂM THÔNG BÁO</div><h3>Thông báo của bạn</h3></div><button type="button" onClick={markAllNotificationsRead}><CheckCheck size={15}/> Đánh dấu tất cả đã đọc</button></div>
-                    {notifications.length ? notifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
+                    <div className="row-between"><div><div className="eyebrow">TRUNG TÂM THÔNG BÁO</div><h3>Thông báo của bạn</h3><small>{unreadMemberNotifications} thông báo chưa đọc</small></div><button type="button" onClick={markAllNotificationsRead}><CheckCheck size={15}/> Đánh dấu tất cả đã đọc</button></div>
+                    <div className="notification-filter-tabs">
+                      {notificationFilterOptions.map(option=><button type="button" key={option.value} className={notificationFilter===option.value?"active":""} onClick={()=>setNotificationFilter(option.value)}>{option.label}<b>{option.value==="all"?notifications.length:notifications.filter(item=>notificationCategory(item)===option.value).length}</b></button>)}
+                    </div>
+                    {visibleNotifications.length ? visibleNotifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
                       <span className="notification-page-icon"><Bell size={17}/></span><span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at).toLocaleString("vi-VN")}</time></span><ChevronRight size={17}/>
                     </button>) : <div className="empty">Chưa có thông báo nào. Khi có cập nhật đơn hàng, nạp/rút hoặc phản ánh CSKH, thông báo sẽ hiển thị tại đây.</div>}
                   </div>
@@ -3697,11 +3703,21 @@ function App() {
                          {walletBusy?"Đang thanh toán...":"Thanh toán phí từ số dư ví"}
                        </button>
                      </div>}
-                     <div className="product-grid wallet-summary">
+                     <div className="wallet-subnav" role="tablist" aria-label="Các mục ví">
+                      {[
+                        ["overview","Tổng quan"],["deposit","Nạp tiền"],["withdrawal","Rút tiền"],["history","Lịch sử"]
+                      ].map(([value,label]) => <button type="button" key={value} className={walletView===value?"active":""} onClick={()=>setWalletView(value)}>{label}</button>)}
+                    </div>
+                    {walletView === "overview" && <div className="wallet-overview-note"><b>Ví CHỢGAME</b><span>Xem số dư khả dụng, tiền đang giữ cho đơn hàng và khoản chờ rút. Chọn Nạp tiền hoặc Rút tiền để thao tác riêng từng mục.</span></div>}
+                    {walletView === "overview" && (
+                    <div className="product-grid wallet-summary">
                       <article className="product"><div className="product-body"><div className="eyebrow">SỐ DƯ KHẢ DỤNG</div><h2>{money(wallet.available_balance)}</h2></div></article>
                       <article className="product"><div className="product-body"><div className="eyebrow">ĐANG GIỮ CHO ĐƠN</div><h2>{money(wallet.held_balance)}</h2></div></article>
                       <article className="product"><div className="product-body"><div className="eyebrow">CHỜ RÚT</div><h2>{money(wallet.withdrawal_pending_balance)}</h2></div></article>
                     </div>
+
+                    )}
+                    {walletView === "deposit" && (
                     <div className="wallet-panel">
                       <div className="eyebrow">NẠP TIỀN · QR RIÊNG TỪNG GIAO DỊCH</div>
                       {depositTicket && ["pending", "reported"].includes(depositTicket.status) ? (
@@ -3725,6 +3741,8 @@ function App() {
                       )}
                       
                     </div>
+                    )}
+                    {walletView === "withdrawal" && (
                     <div className="wallet-panel">
                       <div className="eyebrow">RÚT TIỀN VỀ NGÂN HÀNG</div>
                       <p>Nhập số tiền muốn rút. Yêu cầu sẽ được gửi cho Admin duyệt; số tiền sẽ tạm giữ, không thể dùng để mua hàng trong lúc chờ.</p>
@@ -3735,6 +3753,9 @@ function App() {
                         <button className="primary" disabled={walletBusy}>{walletBusy?"Đang gửi yêu cầu...":"Tạo yêu cầu rút tiền"}</button>
                       </form>
                     </div>
+                    )}
+                    {walletView === "history" && (
+                      <>
                     <div className="wallet-panel">
                       <div className="eyebrow">LỊCH SỬ VÍ</div>
                       {walletLedger.length ? walletLedger.map(entry=><article className="order" key={entry.id}><div><b>{entry.description || entry.entry_type}</b><p>{entry.direction} · {money(entry.amount)} · {new Date(entry.created_at).toLocaleString("vi-VN")}</p></div></article>) : <div className="empty">Chưa có biến động ví.</div>}
@@ -3744,6 +3765,8 @@ function App() {
                       {[...depositRequests.map(x=>({...x,kind:"Nạp"})),...withdrawalRequests.map(x=>({...x,kind:"Rút"}))].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).map(item=><article className="order" key={item.kind+item.id}><div><b>{item.kind} · {item.request_code||item.transfer_content||item.id} · {money(item.amount)}</b><p>{item.kind==="Rút" ? ({"pending":"Chờ Admin duyệt","approved":"Đã duyệt · Chờ chuyển khoản","paid":"Đã chuyển tiền","rejected":"Bị từ chối"}[item.status] || item.status) : ({"pending":"Chờ chuyển khoản","reported":"Đã báo chuyển · Chờ Admin kiểm tra","confirmed":"Đã cộng vào ví","rejected":"Bị từ chối","expired":"Đã đóng phiếu"}[item.status] || item.status)} · {new Date(item.created_at).toLocaleString("vi-VN")}</p>{item.transfer_content&&<small>Nội dung chuyển khoản: {item.transfer_content}</small>}{item.status==="rejected"&&item.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {item.admin_note}</small>}{item.bank_name&&<small style={{display:"block"}}>Ngân hàng rút: {item.bank_name} · {item.bank_account} · {item.bank_holder}</small>}</div></article>)}
                       {!depositRequests.length&&!withdrawalRequests.length&&<div className="empty">Chưa có yêu cầu nào.</div>}
                     </div>
+                      </>
+                    )}
                     <p className="muted">CHỢGAME đang xử lý nạp và rút thủ công qua Admin. Nạp tiền chỉ được cộng sau khi kiểm tra tiền thực nhận; rút tiền phải được Admin duyệt và chuyển khoản thật trước khi xác nhận hoàn tất. Ảnh biên lai không thay thế xác nhận giao dịch ngân hàng.</p>
                     <button onClick={()=>loadWallet(user)}><RefreshCw size={15}/> Làm mới ví</button>
                   </div>
