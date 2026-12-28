@@ -4873,7 +4873,6 @@ function App() {
             <p>Bạn là người thắng đấu giá. Mở chi tiết đơn để trao đổi với người bán trong chat được Admin giám sát, xem thông tin bàn giao và kiểm tra quyền kiểm soát tài khoản trong 24 giờ. Tiền trúng đấu giá đang được CHỢGAME tạm giữ.</p>
             <div className="chogame-flow-modal-summary">
               <span>{auctionWinnerNotice.product?.game_name || "Tài khoản game"}</span>
-              <b>{money(auctionWinnerNotice.amount)}</b>
               <small>Mã đơn: {auctionWinnerNotice.order_code || auctionWinnerNotice.id}</small>
             </div>
             <button type="button" className="primary full" onClick={() => {
