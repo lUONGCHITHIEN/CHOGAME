@@ -1933,6 +1933,7 @@ function App() {
     setAdminSearch("");
     setAdminStatusFilter(section === "products" ? "approved" : "pending");
     setAdminSection(section);
+    if (section === "notifications") setNotificationFilter("all");
     setSelectedMember(null);
     await loadAdminData();
   }
@@ -3536,11 +3537,11 @@ function App() {
             {user ? (
               <>
                 <div className="account-section-tabs">
-                  <button className={accountSection === "profile" ? "primary" : ""} onClick={() => setAccountSection("profile")}>Hồ sơ</button>
-                  <button className={accountSection === "listings" ? "primary" : ""} onClick={() => { setAccountSection("listings"); loadMyProducts(); }}><Store size={16}/> Sản phẩm của tôi</button>
+                  <button className={accountSection === "profile" ? "active" : ""} onClick={() => setAccountSection("profile")}>Hồ sơ</button>
+                  <button className={accountSection === "listings" ? "active" : ""} onClick={() => { setAccountSection("listings"); loadMyProducts(); }}><Store size={16}/> Sản phẩm của tôi</button>
                   <button className={accountSection === "wallet" ? "active" : ""} onClick={() => { setAccountSection("wallet"); setWalletView("overview"); loadWallet(user); }}><Wallet size={16}/> Ví</button>
                   <button className={accountSection === "notifications" ? "active" : ""} onClick={() => { setAccountSection("notifications"); setNotificationFilter("all"); loadNotifications(); }}><Bell size={16}/> Thông báo{unreadMemberNotifications ? " · "+unreadMemberNotifications : ""}</button>
-                  <button className={accountSection === "support" ? "primary" : ""} onClick={() => { setAccountSection("support"); loadMySupportTickets(); }}><Headphones size={16}/> Chăm sóc KH</button>
+                  <button className={accountSection === "support" ? "active" : ""} onClick={() => { setAccountSection("support"); loadMySupportTickets(); }}><Headphones size={16}/> Chăm sóc KH</button>
                 </div>
                 {accountSection === "notifications" ? (
                   <div className="account-panel wallet-panel notification-page">
