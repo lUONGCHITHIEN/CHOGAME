@@ -37,7 +37,7 @@ const clearGoogleOAuthLock = () => {
 const orderChatStorageKey = userId => "chogame_active_order_chat_" + userId;
 
 const MIN_LISTING_PRICE = 50000;
-const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V63_20261228";
+const CHOGAME_BUILD_ID = "CHOGAME_CAPACITOR_NATIVE_V64_20261228";
 
 const money = n =>
   new Intl.NumberFormat("vi-VN").format(Number(n) || 0) + " đ";
@@ -132,6 +132,11 @@ function App() {
   const [violationBusy, setViolationBusy] = useState(false);
   const [adminErrors, setAdminErrors] = useState({});
   const [selectedMember, setSelectedMember] = useState(null);
+  const [memberActivity, setMemberActivity] = useState(null);
+  const [memberActivityLoading, setMemberActivityLoading] = useState(false);
+  const [memberActivityTab, setMemberActivityTab] = useState("overview");
+  const [memberActivityFocusId, setMemberActivityFocusId] = useState(null);
+  const [memberActivitySelectedTicketId, setMemberActivitySelectedTicketId] = useState(null);
   const [feePercent, setFeePercent] = useState("5");
   const [wallet, setWallet] = useState({ available_balance: 0, held_balance: 0, withdrawal_pending_balance: 0 });
   const [walletLedger, setWalletLedger] = useState([]);
@@ -170,6 +175,8 @@ function App() {
   const [adminSearch, setAdminSearch] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [adminNotificationHasMore, setAdminNotificationHasMore] = useState(false);
+  const [adminNotificationLoadingMore, setAdminNotificationLoadingMore] = useState(false);
   const notificationOpeningRef = useRef(false);
   const [supportTickets, setSupportTickets] = useState([]);
   const [supportTicketId, setSupportTicketId] = useState(null);
@@ -1480,12 +1487,49 @@ function App() {
 
   async function loadNotifications(channel = (profile.role === "admin" ? "admin" : "user")) {
     if (!supabase || !user) return;
+    if (channel === "admin") {
+      const { data, error } = await supabase.rpc("chogame_admin_list_notification_history", {
+        p_limit: 100,
+        p_offset: 0
+      });
+      if (error) {
+        setNotice("Không tải được lịch sử thông báo quản trị: " + error.message);
+        return;
+      }
+      const rows = data || [];
+      setNotifications(current => {
+        const newestIds = new Set(rows.map(item => item.id));
+        return [...rows, ...current.filter(item => !newestIds.has(item.id))];
+      });
+      setAdminNotificationHasMore(current => current || rows.length === 100);
+      return;
+    }
     const { data, error } = await supabase.rpc("chogame_list_notifications", {
-      p_limit: 40,
+      p_limit: 100,
       p_channel: channel
     });
     if (!error) setNotifications(data || []);
     else setNotice("Không tải được thông báo: " + error.message);
+  }
+
+  async function loadMoreAdminNotifications() {
+    if (!supabase || !user || profile.role !== "admin" || adminNotificationLoadingMore || !adminNotificationHasMore) return;
+    setAdminNotificationLoadingMore(true);
+    const { data, error } = await supabase.rpc("chogame_admin_list_notification_history", {
+      p_limit: 100,
+      p_offset: notifications.length
+    });
+    setAdminNotificationLoadingMore(false);
+    if (error) {
+      setNotice("Không tải được thông báo cũ: " + error.message);
+      return;
+    }
+    const rows = data || [];
+    setNotifications(current => {
+      const existing = new Set(current.map(item => item.id));
+      return [...current, ...rows.filter(item => !existing.has(item.id))];
+    });
+    setAdminNotificationHasMore(rows.length === 100);
   }
 
   async function handleNotificationOpen(item) {
@@ -1518,15 +1562,16 @@ function App() {
       }
 
       if (type.startsWith("support_") && item.reference_id) {
-        setAdminSection("support");
-        setSupportArchiveSelection(null);
-        setSupportTicketId(item.reference_id);
-        const [{ data }, { data: archives }] = await Promise.all([
-          supabase.rpc("chogame_admin_list_support_tickets"),
-          supabase.rpc("chogame_admin_list_support_archives")
-        ]);
-        setAdminData(current => ({ ...current, support_tickets: data || current.support_tickets, support_archives: archives || current.support_archives }));
-        await loadSupportMessages(item.reference_id);
+        const refreshed = await loadAdminData();
+        const ticket = (refreshed?.support_tickets || []).find(row => row.id === item.reference_id);
+        const archive = (refreshed?.support_archives || []).find(row => row.ticket_id === item.reference_id);
+        const memberId = ticket?.user_id || archive?.user_id;
+        const member = (refreshed?.profiles || []).find(row => row.user_id === memberId);
+        if (member) {
+          await openAdminMember(member, { tab: "support", ticketId: item.reference_id, focusId: item.reference_id });
+        } else {
+          setNotice("Không tìm thấy thành viên của cuộc trao đổi CSKH này.");
+        }
         return;
       }
 
@@ -1541,28 +1586,27 @@ function App() {
       }
 
       if (type.startsWith("deposit_")) {
-        setAdminSection("deposits");
-        setAdminStatusFilter("pending");
         const refreshed = await loadAdminData();
         const row = (refreshed?.deposit_requests || []).find(value => value.id === item.reference_id);
-        if (!row) setNotice("Không tìm thấy phiếu nạp được thông báo.");
+        const member = row && (refreshed?.profiles || []).find(value => value.user_id === row.user_id);
+        if (member) await openAdminMember(member, { tab: "finance", focusId: item.reference_id });
+        else setNotice("Không tìm thấy phiếu nạp hoặc thành viên liên quan.");
         return;
       }
 
       if (type.startsWith("withdrawal_")) {
-        setAdminSection("withdrawals");
-        setAdminStatusFilter("pending");
         const refreshed = await loadAdminData();
         const row = (refreshed?.withdrawal_requests || []).find(value => value.id === item.reference_id);
-        if (!row) setNotice("Không tìm thấy yêu cầu rút tiền được thông báo.");
+        const member = row && (refreshed?.profiles || []).find(value => value.user_id === row.user_id);
+        if (member) await openAdminMember(member, { tab: "finance", focusId: item.reference_id });
+        else setNotice("Không tìm thấy yêu cầu rút hoặc thành viên liên quan.");
         return;
       }
 
       if (type.startsWith("profile_")) {
-        setAdminSection("profiles");
         const refreshed = await loadAdminData();
         const member = (refreshed?.profiles || []).find(row => row.user_id === item.reference_id);
-        if (member) setSelectedMember(member);
+        if (member) await openAdminMember(member);
         else setNotice("Không tìm thấy hồ sơ thành viên được thông báo.");
         return;
       }
@@ -1679,16 +1723,30 @@ function App() {
     }));
   }
 
-  async function loadSupportMessages(ticketId) {
+  async function loadSupportMessages(ticketId, fallbackSnapshot = null) {
     if (!supabase || !user || !ticketId) return;
     setSupportLoading(true);
     const { data, error } = await supabase.rpc("chogame_support_get_messages", { p_ticket_id: ticketId });
     if (error) { setSupportLoading(false); setNotice("Không tải được tin nhắn CSKH: " + error.message); return; }
-    const messagesWithFiles = await supportMessagesWithUrls(data || []);
+    const liveMessages = Array.isArray(data) ? data : [];
+    const storedSnapshot = Array.isArray(fallbackSnapshot) ? fallbackSnapshot : [];
+    const sourceMessages = liveMessages.length ? liveMessages : storedSnapshot.map((message,index)=>({
+      ...message,
+      id: message.id || ticketId + "-snapshot-" + index,
+      sender_id: message.sender_id || null,
+      read_at: message.read_at || null
+    }));
+    const messagesWithFiles = await supportMessagesWithUrls(sourceMessages);
     setSupportLoading(false);
     setSupportTicketId(ticketId);
     setSupportMessages(messagesWithFiles);
-    await loadNotifications();
+    setMemberActivity(current => current ? {
+      ...current,
+      support_tickets: (current.support_tickets || []).map(ticket =>
+        ticket.id === ticketId ? { ...ticket, unread_count: 0 } : ticket
+      )
+    } : current);
+    if (profile.role !== "admin") await loadNotifications("user");
     if (profile.role === "admin") {
       const [{ data: tickets }, { data: archives }] = await Promise.all([
         supabase.rpc("chogame_admin_list_support_tickets"),
@@ -1791,7 +1849,12 @@ function App() {
     setSupportLoading(false);
     setSupportReply("");
     setSupportReplyAttachment(null);
-    await loadSupportMessages(supportTicketId);
+    const repliedTicketId = supportTicketId;
+    if (profile.role === "admin" && selectedMember?.user_id && adminSection === "profiles") {
+      await openAdminMember(selectedMember, { tab: "support", ticketId: repliedTicketId, focusId: repliedTicketId });
+    } else {
+      await loadSupportMessages(repliedTicketId);
+    }
     setNotice("Đã gửi tin nhắn chăm sóc khách hàng.");
   }
 
@@ -1931,11 +1994,103 @@ function App() {
 
   async function openAdminSection(section) {
     setAdminSearch("");
-    setAdminStatusFilter(section === "products" ? "approved" : "pending");
+    setAdminStatusFilter(section === "products" ? "approved" : section === "deposits" ? "awaiting_review" : "pending");
     setAdminSection(section);
     if (section === "notifications") setNotificationFilter("all");
     setSelectedMember(null);
     await loadAdminData();
+    if (section === "notifications") await loadNotifications("admin");
+  }
+
+  async function openAdminMember(member, options = {}) {
+    if (!supabase || profile.role !== "admin" || !member?.user_id) {
+      setNotice("Không thể mở hồ sơ thành viên này.");
+      return;
+    }
+    setAdminSection("profiles");
+    setSelectedMember(member);
+    setMemberActivity(null);
+    setMemberActivityTab(options.tab || "overview");
+    setMemberActivityFocusId(options.focusId || null);
+    setMemberActivitySelectedTicketId(options.ticketId || null);
+    setMemberActivityLoading(true);
+    const [{ data, error }, { data: supportHistory, error: supportHistoryError }, { data: supportTimeline, error: supportTimelineError }] = await Promise.all([
+      supabase.rpc("chogame_admin_get_member_activity", { p_member_id: member.user_id }),
+      supabase.rpc("chogame_admin_get_member_support_history", { p_member_id: member.user_id }),
+      supabase.rpc("chogame_admin_get_member_support_timeline", { p_member_id: member.user_id })
+    ]);
+    setMemberActivityLoading(false);
+    if (error) {
+      setNotice("Không tải được toàn bộ lịch sử thành viên: " + error.message);
+      return null;
+    }
+    if (supportHistoryError) {
+      setNotice("Không tải được bản lưu hội thoại CSKH: " + supportHistoryError.message);
+    }
+    if (supportTimelineError) {
+      setNotice("Không tải được dòng thời gian CSKH: " + supportTimelineError.message);
+    }
+    const supportById = new Map((supportHistory || []).map(ticket => [ticket.id,ticket]));
+    const mergedTickets = (data?.support_tickets || []).map(ticket => {
+      const archived = supportById.get(ticket.id);
+      return archived ? {
+        ...ticket,
+        archive: {
+          ...(ticket.archive || {}),
+          ...archived,
+          conversation_snapshot: archived.conversation_snapshot || []
+        }
+      } : ticket;
+    });
+    const timelineWithFiles = await supportMessagesWithUrls(supportTimeline || []);
+    const dossier = { ...(data || {}), support_tickets: mergedTickets, support_timeline: timelineWithFiles };
+    setMemberActivity(dossier);
+    const selectedTicketId = options.ticketId
+      || (options.tab === "support" ? dossier?.support_tickets?.[0]?.id : null);
+    if (selectedTicketId) {
+      setMemberActivitySelectedTicketId(selectedTicketId);
+      setSupportArchiveSelection(null);
+      const ticket = mergedTickets.find(row=>row.id===selectedTicketId);
+      await loadSupportMessages(selectedTicketId,ticket?.archive?.conversation_snapshot || []);
+    }
+    return dossier;
+  }
+
+  async function openMemberActivityNotification(item) {
+    if (!item || !selectedMember || !supabase) return;
+    // Admin can inspect a member's notification history, but must not mark a
+    // member notification as read on that member's behalf.
+    setMemberActivityFocusId(item.reference_id || item.id);
+    const type = String(item.notification_type || "");
+    if (type.startsWith("support_") && item.reference_id) {
+      await openAdminMember(selectedMember, { tab: "support", ticketId: item.reference_id, focusId: item.reference_id });
+      return;
+    }
+    if (type.startsWith("deposit_") || type.startsWith("withdrawal_")) {
+      setMemberActivityTab("finance");
+      return;
+    }
+    if (type.startsWith("order_") || type.startsWith("escrow_")) {
+      const order = (memberActivity?.orders || []).find(row =>
+        row.id === item.reference_id || row.escrow?.id === item.reference_id
+      );
+      if (order) {
+        setAdminSection("orders");
+        setSelectedAdminOrder(order);
+      } else {
+        setNotice("Không còn tìm thấy đơn tương ứng trong lịch sử thành viên.");
+      }
+      return;
+    }
+    if (type.startsWith("product_")) {
+      const product = adminData.products.find(row => row.id === item.reference_id);
+      if (product) {
+        setAdminSection("products");
+        await openAdminProduct(product);
+      } else {
+        setNotice("Sản phẩm liên quan không còn trong danh sách hiện tại.");
+      }
+    }
   }
 
   async function adminSaveDepositBank() {
@@ -2184,6 +2339,7 @@ function App() {
     if (params.get("showNotifications") === "1") {
       window.history.replaceState({}, document.title, "/admin");
       setAdminSection("notifications");
+      loadNotifications("admin");
       return;
     }
     if (params.get("openNotification") !== "1") return;
@@ -2248,16 +2404,31 @@ function App() {
     return () => { active = false; window.clearInterval(timer); };
   }, [supportTicketId, user?.id, profileReady, profile.role]);
 
-  // Bell notifications refresh periodically for both members and Admin.
+  // Refresh the head of the inbox without discarding older pages already loaded by Admin.
   useEffect(() => {
     if (!supabase || !user || !profileReady) return;
     let active = true;
     const refresh = async () => {
-      const { data, error } = await supabase.rpc("chogame_list_notifications", {
-        p_limit: 40,
-        p_channel: profile.role === "admin" ? "admin" : "user"
-      });
-      if (active && !error) setNotifications(data || []);
+      if (profile.role === "admin") {
+        const { data, error } = await supabase.rpc("chogame_admin_list_notification_history", {
+          p_limit: 100,
+          p_offset: 0
+        });
+        if (active && !error) {
+          const newest = data || [];
+          setNotifications(current => {
+            const newestIds = new Set(newest.map(item => item.id));
+            return [...newest, ...current.filter(item => !newestIds.has(item.id))];
+          });
+          setAdminNotificationHasMore(current => current || newest.length === 100);
+        }
+      } else {
+        const { data, error } = await supabase.rpc("chogame_list_notifications", {
+          p_limit: 100,
+          p_channel: "user"
+        });
+        if (active && !error) setNotifications(data || []);
+      }
     };
     refresh();
     const timer = window.setInterval(refresh, 20000);
@@ -2367,11 +2538,13 @@ function App() {
     if (section === "products") return row.archive_status === "completed" ? "completed" : (row.status === "hidden" ? "removed" : (row.status || "pending"));
     if (section === "deposits") {
       if (row.status === "confirmed") return "confirmed";
+      if (row.status === "reported") return "awaiting_review";
       if (["rejected","expired"].includes(row.status)) return "rejected";
       return "pending";
     }
     if (section === "withdrawals") {
       if (row.status === "paid") return "confirmed";
+      if (row.status === "approved") return "approved";
       if (row.status === "rejected") return "rejected";
       return "pending";
     }
@@ -2391,22 +2564,37 @@ function App() {
     return "pending";
   };
 
-  const adminStatusOptions = section => section === "products"
-    ? [
-      {value:"pending",label:"Chờ duyệt"},
-      {value:"approved",label:"Đang bán trên sàn"},
-      {value:"rejected",label:"Từ chối"},
+  const adminStatusOptions = section => {
+    if (section === "products") return [
+      {value:"pending",label:"Chưa duyệt"},
+      {value:"approved",label:"Đang bán"},
+      {value:"rejected",label:"Đã từ chối"},
       {value:"sold",label:"Đang giao dịch"},
       {value:"completed",label:"Đã hoàn tất"},
-      {value:"removed",label:"Đã gỡ / xóa"},
-      {value:"all",label:"Tất cả"}
-    ]
-    : [
-      {value:"pending",label:"Chờ xử lý"},
-      {value:"confirmed",label:"Lịch sử xác nhận"},
-      {value:"rejected",label:"Lịch sử từ chối"},
+      {value:"removed",label:"Đã gỡ"},
       {value:"all",label:"Tất cả"}
     ];
+    if (section === "deposits") return [
+      {value:"pending",label:"Chưa báo chuyển"},
+      {value:"awaiting_review",label:"Chờ Admin xác nhận"},
+      {value:"confirmed",label:"Đã cộng ví"},
+      {value:"rejected",label:"Từ chối / hết hạn"},
+      {value:"all",label:"Tất cả phiếu nạp"}
+    ];
+    if (section === "withdrawals") return [
+      {value:"pending",label:"Chưa duyệt"},
+      {value:"approved",label:"Đã duyệt · Chờ chuyển"},
+      {value:"confirmed",label:"Đã chuyển tiền"},
+      {value:"rejected",label:"Đã từ chối"},
+      {value:"all",label:"Tất cả yêu cầu rút"}
+    ];
+    return [
+      {value:"pending",label:"Chưa xử lý / đang chờ"},
+      {value:"confirmed",label:"Đã xác nhận / hoàn tất"},
+      {value:"rejected",label:"Đã từ chối / hoàn tiền"},
+      {value:"all",label:"Tất cả"}
+    ];
+  };
 
   const adminProductRows = [
     ...(adminData.products || []).filter(row => row.status !== "completed"),
@@ -3247,7 +3435,7 @@ function App() {
                   {adminSearchResults.length ? adminSearchResults.map((result,index)=><button type="button" className="admin-search-result" key={result.section+"-"+result.id+"-"+index} onClick={()=>{
                     setAdminSection(result.section);
                     setAdminSearch("");
-                    if(result.section==="profiles") setSelectedMember(result.row);
+                    if(result.section==="profiles") openAdminMember(result.row);
                     if(result.section==="support"){
                       setSupportTicketId(result.row.ticket_id || result.row.id);
                       if(result.row.ticket_id) setSupportArchiveSelection(result.row);
@@ -3298,21 +3486,141 @@ function App() {
                   </div>
                 </div>
               ) : adminSection==="profiles" ? <>
-                 {selectedMember && <div className="wallet-panel admin-member-detail">
-                   <div className="row-between"><h3>Chi tiết thành viên</h3><button onClick={()=>setSelectedMember(null)}>Đóng</button></div>
-                   <p><b>Họ tên:</b> {selectedMember.full_name || "Chưa cập nhật"}</p>
-                   <p><b>Số điện thoại:</b> {selectedMember.phone || "Chưa cập nhật"}</p>
-                   <p><b>Zalo:</b> {selectedMember.zalo_phone || "Chưa cập nhật"}</p>
-                   <p><b>Ngân hàng:</b> {selectedMember.bank_name || "Chưa cập nhật"}</p>
-                   <p><b>Số tài khoản:</b> {selectedMember.bank_account || "Chưa cập nhật"}</p>
-                   <p><b>Chủ tài khoản:</b> {selectedMember.bank_holder || "Chưa cập nhật"}</p>
-                   <p><b>Quyền:</b> {selectedMember.role === "pending" ? "Chưa kích hoạt" : (selectedMember.role || "user")}</p>
-                   <p><b>Xác thực tài khoản Google:</b> {selectedMember.email_confirmed_at ? "Đã xác nhận" : "Chưa xác nhận"}</p>
-                   <p><b>Ngày đăng ký:</b> {selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleString("vi-VN") : "Không rõ"}</p>
-                   <small className="muted">Mã thành viên: {selectedMember.user_id}</small>
-                 </div>}
+                 {selectedMember && <section className="wallet-panel admin-member-detail">
+                   <div className="row-between">
+                     <div><div className="eyebrow">HỒ SƠ THÀNH VIÊN · LỊCH SỬ TẬP TRUNG</div><h3>{selectedMember.full_name || "Thành viên CHỢGAME"}</h3></div>
+                     <button type="button" onClick={()=>{setSelectedMember(null);setMemberActivity(null);setMemberActivitySelectedTicketId(null);}}>Đóng hồ sơ</button>
+                   </div>
+                   <div className="member-dossier-contact-grid">
+                     <p><b>Số điện thoại:</b> {selectedMember.phone || "Chưa cập nhật"}</p>
+                     <p><b>Zalo:</b> {selectedMember.zalo_phone || "Chưa cập nhật"}</p>
+                     <p><b>Ngân hàng:</b> {selectedMember.bank_name || "Chưa cập nhật"}</p>
+                     <p><b>Số tài khoản:</b> {selectedMember.bank_account || "Chưa cập nhật"}</p>
+                     <p><b>Chủ tài khoản:</b> {selectedMember.bank_holder || "Chưa cập nhật"}</p>
+                     <p><b>Ngày tham gia:</b> {selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleString("vi-VN") : "Không rõ"}</p>
+                   </div>
+                   <div className="member-dossier-tabs">
+                     {[
+                       ["overview","Tổng quan"],["orders","Đơn hàng"],["finance","Nạp · Rút · Ví"],
+                       ["support","Chăm sóc KH"],["notifications","Thông báo"]
+                     ].map(([key,label])=><button type="button" key={key} className={memberActivityTab===key?"active":""} onClick={async()=>{
+                       setMemberActivityTab(key);
+                       if(key==="support" && !memberActivitySelectedTicketId && memberActivity?.support_tickets?.[0]?.id){
+                         const ticketId=memberActivity.support_tickets[0].id;
+                         setMemberActivitySelectedTicketId(ticketId);
+                         await loadSupportMessages(ticketId);
+                       }
+                     }}>{label}</button>)}
+                   </div>
+                   {memberActivityLoading ? <div className="empty">Đang tải toàn bộ lịch sử của thành viên...</div>
+                    : !memberActivity ? <div className="empty">Chưa tải được dữ liệu lịch sử. Đóng hồ sơ rồi mở lại để thử.</div>
+                    : memberActivityTab==="overview" ? (
+                      <div className="member-dossier-overview">
+                        <div className="member-dossier-stat-grid">
+                          <article><small>ĐƠN HÀNG</small><strong>{memberActivity.orders?.length || 0}</strong></article>
+                          <article><small>PHIẾU NẠP</small><strong>{memberActivity.deposits?.length || 0}</strong></article>
+                          <article><small>YÊU CẦU RÚT</small><strong>{memberActivity.withdrawals?.length || 0}</strong></article>
+                          <article><small>HỘI THOẠI CSKH</small><strong>{memberActivity.support_tickets?.length || 0}</strong></article>
+                          <article><small>THÔNG BÁO</small><strong>{memberActivity.notifications?.length || 0}</strong></article>
+                        </div>
+                        <div className="member-dossier-balance-grid">
+                          <article><small>SỐ DƯ KHẢ DỤNG</small><strong>{money(memberActivity.wallet?.available_balance)}</strong></article>
+                          <article><small>TIỀN ĐANG GIỮ</small><strong>{money(memberActivity.wallet?.held_balance)}</strong></article>
+                          <article><small>CHỜ RÚT</small><strong>{money(memberActivity.wallet?.withdrawal_pending_balance)}</strong></article>
+                        </div>
+                        <div className="callout">Mọi đơn hàng, phiếu nạp/rút, biến động ví, hội thoại CSKH và thông báo của tài khoản này được lưu trong cùng hồ sơ. Chọn từng thẻ phía trên để xem lịch sử đầy đủ.</div>
+                      </div>
+                    ) : memberActivityTab==="orders" ? (
+                      <div className="member-dossier-record-list">
+                        <h4>Lịch sử đơn hàng ({memberActivity.orders?.length || 0})</h4>
+                        {(memberActivity.orders||[]).length ? memberActivity.orders.map(row=><article className="order dossier-record" key={row.id}>
+                          <div><b>{row.order_code || row.id} · {row.game_name}</b><p>{row.role==="buyer"?"Vai trò: Người mua":"Vai trò: Người bán"} · {row.counterparty_name || "Đối tác"} · {money(row.amount)}</p>
+                            <small>{row.status} · {row.escrow?.status || "Chưa có giữ tiền"} · {new Date(row.created_at).toLocaleString("vi-VN")}</small>
+                            {row.escrow && <small style={{display:"block"}}>Người mua: {row.escrow.buyer_confirmed?"Đã xác nhận":"Chưa xác nhận"} · Người bán: {row.escrow.seller_confirmed?"Đã xác nhận":"Chưa xác nhận"}</small>}
+                          </div>
+                          <button type="button" onClick={()=>{setAdminSection("orders");setSelectedAdminOrder(row);}}>Mở đơn</button>
+                        </article>) : <div className="empty">Thành viên chưa có đơn hàng.</div>}
+                      </div>
+                    ) : memberActivityTab==="finance" ? (
+                      <div className="member-dossier-finance">
+                        <div className="member-dossier-balance-grid">
+                          <article><small>SỐ DƯ KHẢ DỤNG</small><strong>{money(memberActivity.wallet?.available_balance)}</strong></article>
+                          <article><small>ĐANG GIỮ CHO ĐƠN</small><strong>{money(memberActivity.wallet?.held_balance)}</strong></article>
+                          <article><small>CHỜ RÚT</small><strong>{money(memberActivity.wallet?.withdrawal_pending_balance)}</strong></article>
+                        </div>
+                        <h4>Lịch sử nạp tiền ({memberActivity.deposits?.length || 0})</h4>
+                        {(memberActivity.deposits||[]).length ? memberActivity.deposits.map(row=><article className="order dossier-record" key={row.id} data-focused={memberActivityFocusId===row.id?"true":undefined}>
+                          <div><b>{row.request_code || row.id} · {money(row.amount)} · {row.status==="confirmed"?"ĐÃ CỘNG VÍ":row.status==="reported"?"ĐÃ BÁO CHUYỂN · CHỜ KIỂM TRA":row.status==="pending"?"CHƯA BÁO CHUYỂN":row.status}</b>
+                            <p>{row.transfer_content || "Không có nội dung chuyển khoản"} · {row.payer_full_name || "Chưa có tên người chuyển"}</p>
+                            <small>Tạo: {new Date(row.created_at).toLocaleString("vi-VN")} · Báo chuyển: {row.reported_at?new Date(row.reported_at).toLocaleString("vi-VN"):"Chưa báo"} · Xác nhận: {row.confirmed_at?new Date(row.confirmed_at).toLocaleString("vi-VN"):"Chưa xác nhận"}</small>
+                            {row.provider_reference && <small style={{display:"block"}}>Mã đối soát: {row.provider_reference}</small>}
+                            {row.admin_note && <small style={{display:"block"}}>Ghi chú: {row.admin_note}</small>}
+                          </div>
+                        </article>) : <div className="empty">Chưa có phiếu nạp.</div>}
+                        <h4>Lịch sử rút tiền ({memberActivity.withdrawals?.length || 0})</h4>
+                        {(memberActivity.withdrawals||[]).length ? memberActivity.withdrawals.map(row=><article className="order dossier-record" key={row.id} data-focused={memberActivityFocusId===row.id?"true":undefined}>
+                          <div><b>{row.request_code || row.id} · {money(row.amount)} · {row.status==="pending"?"CHƯA DUYỆT":row.status==="approved"?"ĐÃ DUYỆT · CHỜ CHUYỂN":row.status==="paid"?"ĐÃ CHUYỂN TIỀN":row.status}</b>
+                            <p>{row.bank_name} · {row.bank_account} · {row.bank_holder}</p>
+                            <small>Gửi: {new Date(row.created_at).toLocaleString("vi-VN")} · Duyệt: {row.approved_at?new Date(row.approved_at).toLocaleString("vi-VN"):"Chưa duyệt"} · Chuyển: {row.processed_at?new Date(row.processed_at).toLocaleString("vi-VN"):"Chưa hoàn tất"}</small>
+                            {row.provider_reference && <small style={{display:"block"}}>Mã giao dịch: {row.provider_reference}</small>}
+                            {row.admin_note && <small style={{display:"block"}}>Ghi chú: {row.admin_note}</small>}
+                          </div>
+                        </article>) : <div className="empty">Chưa có yêu cầu rút tiền.</div>}
+                        <h4>Biến động ví ({memberActivity.wallet_ledger?.length || 0})</h4>
+                        {(memberActivity.wallet_ledger||[]).length ? memberActivity.wallet_ledger.map(row=><article className="order dossier-record" key={row.id}>
+                          <div><b>{row.description || row.entry_type} · {money(row.amount)}</b><p>{row.direction} · Khả dụng sau giao dịch: {money(row.available_after)} · Đang giữ: {money(row.held_after)}</p><small>{new Date(row.created_at).toLocaleString("vi-VN")}</small></div>
+                        </article>) : <div className="empty">Chưa có biến động ví.</div>}
+                      </div>
+                    ) : memberActivityTab==="support" ? (
+                      <div className="member-dossier-support-unified">
+                        <div className="row-between"><div><div className="eyebrow">LỊCH SỬ CSKH · MỘT DÒNG THỜI GIAN</div><h4>Tất cả trao đổi ({memberActivity.support_timeline?.length || 0} tin nhắn)</h4></div>
+                          <small>{memberActivity.support_tickets?.length || 0} phiếu hỗ trợ đã lưu</small>
+                        </div>
+                        <p className="muted">Toàn bộ tin nhắn của tài khoản được xếp theo thời gian liên tục. Mỗi tin nhắn vẫn ghi mã phiếu để tra cứu và trả lời đúng nội dung.</p>
+                        <div className="support-messages member-dossier-unified-messages">
+                          {(memberActivity.support_timeline||[]).map(message=>{
+                            const ticket=(memberActivity.support_tickets||[]).find(row=>row.id===message.ticket_id);
+                            const canReply=["open","answered"].includes(ticket?.status);
+                            return <article key={message.id} className={"support-message "+(message.sender_role==="admin"?"mine":"theirs")} data-focused={memberActivityFocusId===message.ticket_id?"true":undefined}>
+                              <small>{message.sender_role==="admin"?"CHỢGAME":"Thành viên"} · {message.ticket_code} · {new Date(message.created_at).toLocaleString("vi-VN")}</small>
+                              <p>{message.body}</p>
+                              {message.attachment_url && <a className="support-attachment-link" href={message.attachment_url} target="_blank" rel="noreferrer"><img src={message.attachment_url} alt={message.attachment_name || "Ảnh đính kèm"}/><span><ImageIcon size={14}/> {message.attachment_name || "Mở ảnh"}</span></a>}
+                              {canReply && <button type="button" className="support-timeline-reply" onClick={()=>{setMemberActivitySelectedTicketId(ticket.id);setSupportTicketId(ticket.id);setSupportReply("");setSupportReplyAttachment(null);}}>Trả lời phiếu {ticket.ticket_code}</button>}
+                            </article>;
+                          })}
+                          {!(memberActivity.support_timeline||[]).length && <div className="empty">Chưa có tin nhắn CSKH nào được lưu cho tài khoản này.</div>}
+                        </div>
+                        <div className="member-dossier-open-support">
+                          <h4>Phiếu còn đang xử lý</h4>
+                          {(memberActivity.support_tickets||[]).filter(ticket=>["open","answered"].includes(ticket.status)).length
+                            ? (memberActivity.support_tickets||[]).filter(ticket=>["open","answered"].includes(ticket.status)).map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(memberActivitySelectedTicketId===ticket.id?"selected":"")} onClick={()=>{setMemberActivitySelectedTicketId(ticket.id);setSupportTicketId(ticket.id);setSupportReply("");setSupportReplyAttachment(null);}}>
+                              <div className="row-between"><b>{ticket.ticket_code}</b><span className="support-status answered">Đang xử lý</span></div>
+                              <strong>{ticket.subject}</strong><small>{ticket.unread_count || 0} tin chưa đọc</small>
+                            </button>)
+                            : <div className="empty">Không có phiếu CSKH nào đang chờ Admin phản hồi.</div>}
+                        </div>
+                        {memberActivitySelectedTicketId ? (()=> {
+                          const ticket=(memberActivity.support_tickets||[]).find(row=>row.id===memberActivitySelectedTicketId);
+                          return ticket && ["open","answered"].includes(ticket.status) ? <div className="member-dossier-reply">
+                            <div className="row-between"><div><div className="eyebrow">ĐANG TRẢ LỜI</div><b>{ticket.ticket_code} · {ticket.subject}</b></div><button type="button" onClick={()=>setMemberActivitySelectedTicketId(null)}>Đóng</button></div>
+                            {supportReplyComposer("Nhập phản hồi cho thành viên này...","Gửi phản hồi")}
+                          </div> : <div className="callout">Phiếu đã kết thúc. Toàn bộ nội dung cũ vẫn hiển thị trong dòng thời gian ở trên.</div>;
+                        })() : null}
+                      </div>
+                    ) : (
+                      <div className="member-dossier-record-list">
+                        <h4>Thông báo gắn với tài khoản ({memberActivity.notifications?.length || 0})</h4>
+                        {(memberActivity.notifications||[]).length ? memberActivity.notifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")}
+                          data-focused={memberActivityFocusId===item.reference_id?"true":undefined}
+                          onClick={()=>openMemberActivityNotification(item)}>
+                          <span className="notification-page-icon"><Bell size={17}/></span>
+                          <span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at).toLocaleString("vi-VN")}</time></span><ChevronRight size={17}/>
+                        </button>) : <div className="empty">Thành viên chưa có thông báo.</div>}
+                      </div>
+                    )}
+                 </section>}
                  {adminErrors.profiles ? <div className="empty">Không tải được danh sách thành viên: {adminErrors.profiles}</div>
-                   : adminData.profiles.filter(row=>row.role!=="admin").length ? <div className="admin-list">{adminData.profiles.filter(row=>row.role!=="admin").map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>setSelectedMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.phone||"Chưa có SĐT"}</p><small>{row.email_confirmed_at ? "Đã xác thực tài khoản Google" : "Chưa xác thực tài khoản Google"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}><button type="button" onClick={()=>setSelectedMember(row)}>Xem hồ sơ</button>{row.user_id===user?.id ? <span className="muted">Tài khoản Admin hiện tại</span> : !row.email_confirmed_at ? <span className="muted">Chờ xác thực tài khoản Google</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
+                   : adminData.profiles.filter(row=>row.role!=="admin").length ? <div className="admin-list">{adminData.profiles.filter(row=>row.role!=="admin").map(row=><article className="order admin-member-row" key={row.user_id} onClick={()=>openAdminMember(row)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAdminMember(row);}}}><div><b>{row.full_name||"Chưa cập nhật tên"}</b><p>{row.phone||"Chưa có SĐT"}</p><small>{row.email_confirmed_at ? "Đã xác thực tài khoản Google" : "Chưa xác thực tài khoản Google"} · Vai trò: {row.role||"user"} · Bấm để xem chi tiết</small></div><div className="admin-actions" onClick={e=>e.stopPropagation()}><button type="button" onClick={()=>openAdminMember(row)}>Xem hồ sơ</button>{row.user_id===user?.id ? <span className="muted">Tài khoản Admin hiện tại</span> : !row.email_confirmed_at ? <span className="muted">Chờ xác thực tài khoản Google</span> : <button onClick={()=>{if(window.confirm((row.role==="admin"?"Hạ quyền quản trị":"Cấp quyền quản trị")+" cho tài khoản này?"))adminUpdate("profiles",row.user_id,{role:row.role==="admin"?"user":"admin"});}}>{row.role==="admin"?"Hạ quyền Admin":"Cấp quyền Admin"}</button>}</div></article>)}</div>
                    : <div className="empty">Chưa có thành viên nào.</div>}
                </>
               : adminSection==="products" ? (adminErrors.products || adminErrors.completed_products) ? <div className="empty">Không tải được kho sản phẩm: {adminErrors.products || adminErrors.completed_products}</div> : <>
@@ -3410,17 +3718,18 @@ function App() {
               </>
               : adminSection==="deposits" ? adminErrors.deposit_requests ? <div className="empty">Không tải được yêu cầu nạp: {adminErrors.deposit_requests}</div> : <>
                 {renderAdminStatusTabs("deposits",adminData.deposit_requests)}
-                {filterAdminRows("deposits",adminData.deposit_requests).length ? <div className="admin-list">{filterAdminRows("deposits",adminData.deposit_requests).map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="reported"?"ĐÃ BÁO CHUYỂN KHOẢN":row.status==="confirmed"?"ĐÃ CỘNG VÍ":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="expired"?"ĐÃ ĐÓNG PHIẾU":"CHƯA BÁO CHUYỂN"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.phone||"Chưa có SĐT"}</p><small>Nội dung QR: {row.transfer_content||"Chưa có mã"}</small><small style={{display:"block"}}>Tạo phiếu: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Báo chuyển: {row.reported_at?new Date(row.reported_at).toLocaleString("vi-VN"):"Chưa báo"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã đối soát: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>{row.status==="rejected"?"Lý do từ chối":"Ghi chú"}: {row.admin_note}</small>}</div>{row.status==="reported"&&<div className="admin-actions"><button className="primary" onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã nhận tiền</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối · Nhập lý do</button></div>}{row.status==="pending"&&<span className="muted">Chờ thành viên bấm “Đã chuyển khoản”</span>}</article>)}</div> : <div className="empty">Không có phiếu nạp trong mục này.</div>}
+                {filterAdminRows("deposits",adminData.deposit_requests).length ? <div className="admin-list">{filterAdminRows("deposits",adminData.deposit_requests).map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="reported"?"ĐÃ BÁO CHUYỂN KHOẢN":row.status==="confirmed"?"ĐÃ CỘNG VÍ":row.status==="rejected"?"ĐÃ TỪ CHỐI":row.status==="expired"?"ĐÃ ĐÓNG PHIẾU":"CHƯA BÁO CHUYỂN"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.phone||"Chưa có SĐT"}</p><small>Nội dung QR: {row.transfer_content||"Chưa có mã"}</small><small style={{display:"block"}}>Tạo phiếu: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Báo chuyển: {row.reported_at?new Date(row.reported_at).toLocaleString("vi-VN"):"Chưa báo"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã đối soát: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>{row.status==="rejected"?"Lý do từ chối":"Ghi chú"}: {row.admin_note}</small>}</div>{row.status==="reported"&&<div className="admin-actions"><button className="primary" onClick={()=>adminConfirmDeposit(row)}>Xác nhận đã nhận tiền</button><button onClick={()=>adminRejectDeposit(row)}>Từ chối · Nhập lý do</button></div>}{row.status==="pending"&&<span className="muted">Chờ thành viên bấm “Đã chuyển khoản”</span>}<button type="button" className="admin-member-history-link" onClick={()=>{const member=adminData.profiles.find(person=>person.user_id===row.user_id);if(member)openAdminMember(member,{tab:"finance",focusId:row.id});else setNotice("Không tìm thấy hồ sơ thành viên.");}}>Mở hồ sơ & lịch sử</button></article>)}</div> : <div className="empty">Không có phiếu nạp trong mục này.</div>}
               </>
               : adminSection==="notifications" ? (
                 <div className="wallet-panel notification-page">
-                  <div className="row-between"><div><div className="eyebrow">TRUNG TÂM THÔNG BÁO · ADMIN</div><h3>Thông báo quản trị</h3><small>{adminUnreadNotifications} thông báo chưa đọc</small></div><button type="button" onClick={markAllNotificationsRead}><CheckCheck size={15}/> Đánh dấu tất cả đã đọc</button></div>
-                  <div className="notification-filter-tabs">
-                    {notificationFilterOptions.map(option=><button type="button" key={option.value} className={notificationFilter===option.value?"active":""} onClick={()=>setNotificationFilter(option.value)}>{option.label}<b>{option.value==="all"?notifications.length:notifications.filter(item=>notificationCategory(item)===option.value).length}</b></button>)}
-                  </div>
-                  {visibleNotifications.length ? visibleNotifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
+                  <div className="row-between"><div><div className="eyebrow">NHẬT KÝ HOẠT ĐỘNG · TOÀN HỆ THỐNG</div><h3>Tất cả thông báo</h3><small>{notifications.length} thông báo đã tải · {adminUnreadNotifications} chưa đọc</small></div><button type="button" onClick={()=>loadNotifications("admin")}><RefreshCw size={15}/> Làm mới</button></div>
+                  <p className="muted">Một dòng thời gian liên tục theo thời gian phát sinh. Chọn thông báo để mở đúng thành viên, hồ sơ giao dịch hoặc cuộc trò chuyện CSKH liên quan.</p>
+                  <div className="notification-feed-actions"><button type="button" onClick={markAllNotificationsRead}><CheckCheck size={15}/> Đánh dấu tất cả đã đọc</button></div>
+                  {notifications.length ? notifications.map(item=><button type="button" key={item.id} className={"notification-page-item "+(!item.read_at?"unread":"")} onClick={()=>handleNotificationOpen(item)}>
                     <span className="notification-page-icon"><Bell size={17}/></span><span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at).toLocaleString("vi-VN")}</time></span><ChevronRight size={17}/>
-                  </button>) : <div className="empty">Chưa có thông báo cần xử lý.</div>}
+                  </button>) : <div className="empty">Chưa có thông báo nào.</div>}
+                  {adminNotificationHasMore && <button type="button" className="notification-load-more" disabled={adminNotificationLoadingMore} onClick={loadMoreAdminNotifications}>{adminNotificationLoadingMore?"Đang tải...":"Tải thêm thông báo cũ"}</button>}
+                  {!adminNotificationHasMore && notifications.length>0 && <div className="notification-history-end">Đã tải hết lịch sử thông báo.</div>}
                 </div>
               )  : adminSection==="support" ? (
                 <div className="admin-support-layout">
@@ -3428,7 +3737,7 @@ function App() {
                     <div className="row-between"><h3>Hộp thư CSKH</h3><button type="button" onClick={loadAdminData}><RefreshCw size={15}/> Tải lại</button></div>
                     <p className="muted">Tách riêng phiếu chờ xử lý, lịch sử xác nhận và lịch sử từ chối.</p>
                     {renderAdminStatusTabs("support",[...adminData.support_tickets.filter(ticket=>["open","answered"].includes(ticket.status)),...adminData.support_archives])}
-                    {filterAdminRows("support",adminData.support_tickets).filter(ticket=>["open","answered"].includes(ticket.status)).length ? filterAdminRows("support",adminData.support_tickets).filter(ticket=>["open","answered"].includes(ticket.status)).map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(supportTicketId===ticket.id&&!supportArchiveSelection?"selected":"")} onClick={()=>{setSupportArchiveSelection(null);setSupportTicketId(ticket.id);loadSupportMessages(ticket.id);}}>
+                    {filterAdminRows("support",adminData.support_tickets).filter(ticket=>["open","answered"].includes(ticket.status)).length ? filterAdminRows("support",adminData.support_tickets).filter(ticket=>["open","answered"].includes(ticket.status)).map(ticket=><button type="button" key={ticket.id} className={"support-ticket-card "+(supportTicketId===ticket.id&&!supportArchiveSelection?"selected":"")} onClick={()=>{const member=adminData.profiles.find(person=>person.user_id===ticket.user_id);if(member)openAdminMember(member,{tab:"support",ticketId:ticket.id,focusId:ticket.id});else{setSupportArchiveSelection(null);setSupportTicketId(ticket.id);loadSupportMessages(ticket.id);}}}>
                       <div className="row-between"><b>{ticket.ticket_code}</b><span className={"support-status "+ticket.status}>{ticket.status==="open"?"Mới gửi":ticket.status==="answered"&&ticket.resolution_summary?"Chờ thành viên xác nhận":"Đã phản hồi"}</span></div>
                       <strong>{ticket.subject}</strong>
                       <small>{ticket.full_name || "Thành viên"} · {ticket.phone || "Chưa có SĐT"}</small>
@@ -3437,7 +3746,7 @@ function App() {
                     </button>) : <div className="empty">Không có phản ánh nào đang chờ xử lý.</div>}
                     {["confirmed","all"].includes(adminStatusFilter) && <div className="support-archive-list">
                       <div className="eyebrow">LỊCH SỬ ĐÃ XÁC NHẬN</div>
-                      {adminData.support_archives.filter(archive=>archive.outcome!=="rejected").length ? adminData.support_archives.filter(archive=>archive.outcome!=="rejected").map(archive=><button type="button" key={archive.id} className={"support-ticket-card archived "+(supportArchiveSelection?.id===archive.id?"selected":"")} onClick={()=>{setSupportArchiveSelection(archive);setSupportTicketId(archive.ticket_id);loadSupportMessages(archive.ticket_id);}}>
+                      {adminData.support_archives.filter(archive=>archive.outcome!=="rejected").length ? adminData.support_archives.filter(archive=>archive.outcome!=="rejected").map(archive=><button type="button" key={archive.id} className={"support-ticket-card archived "+(supportArchiveSelection?.id===archive.id?"selected":"")} onClick={()=>{const member=adminData.profiles.find(person=>person.user_id===archive.user_id);if(member)openAdminMember(member,{tab:"support",ticketId:archive.ticket_id,focusId:archive.ticket_id});else{setSupportArchiveSelection(archive);setSupportTicketId(archive.ticket_id);loadSupportMessages(archive.ticket_id);}}}>
                         <div className="row-between"><b>{archive.resolution_code}</b><span className="support-status resolved">Đã lưu</span></div>
                         <strong>{archive.ticket_code} · {archive.subject}</strong>
                         <small>{archive.full_name || "Thành viên"} · {archive.phone || "Chưa có SĐT"}</small>
@@ -3506,7 +3815,7 @@ function App() {
                 </div>
               ): adminSection==="withdrawals" ? adminErrors.withdrawal_requests ? <div className="empty">Không tải được yêu cầu rút: {adminErrors.withdrawal_requests}</div> : <>
                 {renderAdminStatusTabs("withdrawals",adminData.withdrawal_requests)}
-                {filterAdminRows("withdrawals",adminData.withdrawal_requests).length ? <div className="admin-list">{filterAdminRows("withdrawals",adminData.withdrawal_requests).map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT · CHỜ CHUYỂN":row.status==="paid"?"ĐÃ CHUYỂN TIỀN":"ĐÃ TỪ CHỐI"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.phone||"Chưa có SĐT"}</p><small>Ngân hàng: {row.bank_name} · STK: {row.bank_account}</small><small style={{display:"block"}}>Chủ tài khoản: {row.bank_holder} · Zalo: {row.zalo_phone||"Chưa có"}</small><small style={{display:"block"}}>Gửi lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Duyệt lúc: {row.approved_at?new Date(row.approved_at).toLocaleString("vi-VN"):"Chưa duyệt"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã giao dịch chuyển: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {row.admin_note}</small>}</div>{row.status==="pending"&&<div className="admin-actions"><button className="primary" onClick={()=>adminApproveWithdrawal(row)}>Duyệt yêu cầu</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}{row.status==="approved"&&<div className="admin-actions"><button className="primary" onClick={()=>adminCompleteWithdrawal(row)}>Xác nhận đã chuyển tiền</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}</article>)}</div> : <div className="empty">Không có yêu cầu rút trong mục này.</div>}
+                {filterAdminRows("withdrawals",adminData.withdrawal_requests).length ? <div className="admin-list">{filterAdminRows("withdrawals",adminData.withdrawal_requests).map(row=><article className="order" key={row.id}><div><b>{row.request_code||row.id} · {money(row.amount)} · {row.status==="pending"?"CHỜ DUYỆT":row.status==="approved"?"ĐÃ DUYỆT · CHỜ CHUYỂN":row.status==="paid"?"ĐÃ CHUYỂN TIỀN":"ĐÃ TỪ CHỐI"}</b><p>{row.full_name||"Chưa cập nhật"} · {row.phone||"Chưa có SĐT"}</p><small>Ngân hàng: {row.bank_name} · STK: {row.bank_account}</small><small style={{display:"block"}}>Chủ tài khoản: {row.bank_holder} · Zalo: {row.zalo_phone||"Chưa có"}</small><small style={{display:"block"}}>Gửi lúc: {row.created_at?new Date(row.created_at).toLocaleString("vi-VN"):""} · Duyệt lúc: {row.approved_at?new Date(row.approved_at).toLocaleString("vi-VN"):"Chưa duyệt"}</small>{row.provider_reference&&<small style={{display:"block"}}>Mã giao dịch chuyển: {row.provider_reference}</small>}{row.admin_note&&<small style={{display:"block"}}>Lý do từ chối: {row.admin_note}</small>}</div>{row.status==="pending"&&<div className="admin-actions"><button className="primary" onClick={()=>adminApproveWithdrawal(row)}>Duyệt yêu cầu</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}{row.status==="approved"&&<div className="admin-actions"><button className="primary" onClick={()=>adminCompleteWithdrawal(row)}>Xác nhận đã chuyển tiền</button><button onClick={()=>adminRejectWithdrawal(row)}>Từ chối · Hoàn tiền về ví</button></div>}<button type="button" className="admin-member-history-link" onClick={()=>{const member=adminData.profiles.find(person=>person.user_id===row.user_id);if(member)openAdminMember(member,{tab:"finance",focusId:row.id});else setNotice("Không tìm thấy hồ sơ thành viên.");}}>Mở hồ sơ & lịch sử</button></article>)}</div> : <div className="empty">Không có yêu cầu rút trong mục này.</div>}
               </>
               : adminSection==="wallets" ? adminErrors.wallet_accounts ? <div className="empty">Không tải được số dư ví: {adminErrors.wallet_accounts}</div> : adminData.wallet_accounts.length ? <div className="admin-list">{adminData.wallet_accounts.map(row=><article className="order" key={row.user_id}><div><b>{row.user_id}</b><p>Khả dụng: {money(row.available_balance)} · Đang giữ: {money(row.held_balance)} · Chờ rút: {money(row.withdrawal_pending_balance)}</p></div></article>)}</div> : <div className="empty">Chưa có tài khoản ví phát sinh số dư.</div>
               : adminSection==="payment_settings" ? <div className="wallet-panel admin-bank-settings"><div className="eyebrow">CẤU HÌNH NHẬN TIỀN CHỢGAME</div><h3>Tài khoản nhận QR động</h3><p>Thông tin tài khoản nhận tiền được lấy từ QR mày gửi. Mỗi phiếu nạp sẽ có số tiền và mã chuyển khoản riêng.</p><label>Mã ngân hàng VietQR<input value={depositBankCode} onChange={e=>setDepositBankCode(e.target.value)} placeholder="Ví dụ: MBBank"/></label><label>Số tài khoản nhận<input value={depositBankAccount} onChange={e=>setDepositBankAccount(e.target.value)} placeholder="Số tài khoản"/></label><label>Tên chủ tài khoản<input value={depositAccountName} onChange={e=>setDepositAccountName(e.target.value)} placeholder="Tên chủ tài khoản"/></label><button className="primary" onClick={adminSaveDepositBank}>Lưu thông tin nhận tiền</button><div className="callout"><Info size={18}/> Webhook SePay: https://ifjicfjtvcebvdhgmuku.supabase.co/functions/v1/chogame-sepay-webhook</div><p className="muted">Nạp tự động: {adminData.platform_settings[0]?.deposits_enabled?"Đang bật":"Đang khóa"} · Provider: {adminData.platform_settings[0]?.deposit_provider||"chưa cấu hình"}.</p><p className="muted">Còn phải liên kết tài khoản này với SePay, tạo webhook sự kiện tiền vào bằng xác thực API Key và đặt bí mật SEPAY_WEBHOOK_API_KEY trong Supabase Edge Function Secrets. Chưa bật nạp thật đến khi webhook được kiểm thử.</p></div>
