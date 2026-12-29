@@ -1191,6 +1191,93 @@ button.danger:hover{background:#71302a;border-color:#d16b60}
 .admin-revenue-overview-side{display:grid;gap:9px;justify-items:end;color:#d1b893;font-size:11px}
 .admin-revenue-overview-side b{color:#ffdfa1}
 .admin-revenue-overview-side svg{color:#f3c56a}
+
+/* Consolidated Admin payments and platform revenue cash-out */
+.admin-payments-hub{display:grid;gap:16px;min-width:0}
+.admin-payments-intro{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px;border:1px solid #684923;border-radius:14px;background:linear-gradient(135deg,#26190f,#17100b)}
+.admin-payments-intro h3{margin:4px 0 7px;color:#ffe3b6;font-size:21px}
+.admin-payments-intro p{max-width:850px;margin:0;color:#c1aa8e;font-size:12px;line-height:1.65}
+.admin-payments-intro>button{display:flex;align-items:center;gap:7px;flex:none;padding:9px 12px;border:1px solid #805b2e;border-radius:9px;background:#21160f;color:#edc477;font-weight:800;font-size:11px}
+.admin-payments-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+.admin-payments-kpi{display:grid;gap:8px;min-width:0;padding:17px;border:1px solid #57402b;border-radius:12px;background:linear-gradient(145deg,#21170f,#17110c)}
+.admin-payments-kpi.primary{border-color:#a57935;background:linear-gradient(145deg,#3a2812,#1b130b)}
+.admin-payments-kpi span{color:#bd985b;font-size:9px;font-weight:950;letter-spacing:.9px;line-height:1.4}
+.admin-payments-kpi strong{color:#f0d29a;font-size:clamp(19px,2vw,27px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.admin-payments-kpi.primary strong{color:#ffd16b}
+.admin-payments-kpi small{color:#b6a088;font-size:10px;line-height:1.5}
+.admin-payments-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.admin-payments-shortcuts button{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:7px 9px;min-width:0;padding:13px;border:1px solid #624323;border-radius:11px;background:#1d140e;color:#f0d7af;text-align:left;font-size:11px;font-weight:850}
+.admin-payments-shortcuts button svg{grid-row:span 2;color:#d9a74e}
+.admin-payments-shortcuts button small{grid-column:2;color:#ad9478;font-size:9px;font-weight:600}
+.admin-payments-shortcuts button:hover{border-color:#c29245;background:#2a1c11}
+.admin-payments-columns{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:13px;align-items:start}
+.admin-platform-cashout,.admin-sepay-activity,.admin-platform-withdrawals{min-width:0}
+.admin-platform-cashout h3,.admin-sepay-activity h3,.admin-platform-withdrawals h3{margin:5px 0 9px;color:#f2dfc0;font-size:17px}
+.admin-platform-cashout>p{font-size:11px;line-height:1.6}
+.admin-platform-bank-card{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0;padding:13px;border:1px solid #614322;border-radius:11px;background:#1a120c}
+.admin-platform-cashout-balance{display:grid;gap:6px;margin:14px 0;padding:15px;border:1px solid #684b2c;border-radius:10px;background:#1c130b}
+.admin-platform-cashout-balance small{color:#b99b6e;font-size:9px;font-weight:900;letter-spacing:.7px}
+.admin-platform-cashout-balance strong{color:#ffd16b;font-size:clamp(22px,2.8vw,31px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.admin-platform-bank-card>div{display:grid;gap:5px;min-width:0}
+.admin-platform-bank-card small{color:#a98a60;font-size:8px;font-weight:900;letter-spacing:.7px}
+.admin-platform-bank-card b{color:#f0d9b5;font-size:11px;overflow-wrap:anywhere}
+.admin-platform-bank-card>button{grid-column:1/-1;justify-self:start;padding:7px 10px;border:1px solid #79552c;border-radius:8px;background:#2a1b10;color:#e9c27d;font-size:10px;font-weight:800}
+.admin-platform-cashout-form{display:flex;align-items:flex-end;gap:10px;margin:14px 0}
+.admin-platform-cashout-form label{display:grid;flex:1;gap:6px;color:#cdb99c;font-size:10px;font-weight:800}
+.admin-platform-cashout-form input,.admin-payout-bank-settings input{width:100%;min-width:0;padding:11px;border:1px solid #664728;border-radius:8px;background:#120d09;color:#fff0d8;outline:none}
+.admin-platform-cashout-form input:focus,.admin-payout-bank-settings input:focus{border-color:#d2a24d}
+.admin-platform-cashout-form button{min-height:39px;padding:9px 13px;border:1px solid #b9893d;border-radius:8px;background:#b9893d;color:#1b1208;font-size:10px;font-weight:950}
+.admin-platform-cashout-form button:disabled{opacity:.45;cursor:not-allowed}
+.admin-platform-cashout .callout{font-size:10px;line-height:1.5}
+.admin-payment-status{flex:none;padding:5px 8px;border:1px solid #765328;border-radius:30px;color:#dbb36d;font-size:9px;font-weight:900}
+.admin-payment-status.is-on{border-color:#2c7d58;color:#75d3a2;background:#133023}
+.admin-sepay-stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:13px 0}
+.admin-sepay-stats>div{display:grid;gap:5px;padding:11px;border:1px solid #523a24;border-radius:9px;background:#1a120c}
+.admin-sepay-stats small{color:#ae9576;font-size:9px}
+.admin-sepay-stats b{color:#f2d39a;font-size:16px;font-variant-numeric:tabular-nums}
+.admin-payment-event-list{display:grid;gap:0;max-height:340px;overflow:auto}
+.admin-payment-event-list article{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #47311e}
+.admin-payment-event-list article>div{display:grid;gap:5px;min-width:0}
+.admin-payment-event-list article b{color:#ebd8bb;font-size:10px;overflow-wrap:anywhere}
+.admin-payment-event-list article small{color:#a89174;font-size:9px;overflow-wrap:anywhere}
+.admin-event-state{flex:none;padding:4px 7px;border-radius:20px;font-size:8px;font-weight:900;background:#2b2219;color:#ddbd7d}
+.admin-event-state.success{background:#133024;color:#82d7a9}
+.admin-event-state.warning{background:#3b2a12;color:#edc36d}
+.admin-event-state.danger{background:#3b1a15;color:#ef9b82}
+.admin-payment-link{display:inline-flex;align-items:center;gap:4px;margin-top:12px;padding:8px 0;border:0;background:transparent;color:#e4b45e;font-size:10px;font-weight:900}
+.admin-platform-withdrawals .admin-list{margin-top:13px}
+.admin-platform-withdrawals .order{align-items:flex-start}
+.admin-platform-withdrawals .order>div:first-child{display:grid;gap:6px}
+.admin-platform-withdrawals .order b{color:#f2dbb7;font-size:11px}
+.admin-platform-withdrawals .order p,.admin-platform-withdrawals .order small{color:#b7a087;font-size:9px;line-height:1.45}
+.admin-payments-footnote{padding:12px 14px;border-left:3px solid #a57b3e;border-radius:7px;background:#20160e;color:#cbb796;font-size:10px;line-height:1.65}
+.admin-payments-backing-note{display:flex;align-items:flex-start;gap:8px;padding:11px 13px;border:1px solid #376a4f;border-radius:9px;background:#13271d;color:#a8d9b8;font-size:10px;line-height:1.55}
+.admin-payments-backing-note svg{flex:none;margin-top:1px}
+.admin-payments-danger{border-color:#9b4b36!important;background:#321b16!important;color:#ffb79e!important;font-size:10px;line-height:1.55}
+.admin-payments-danger svg{flex:none}
+.admin-payout-bank-settings{display:grid;gap:10px;margin:20px 0;padding:16px;border:1px solid #684a29;border-radius:12px;background:#1c130d}
+.admin-payout-bank-settings p{margin:0;color:#b9a184;font-size:10px;line-height:1.5}
+.admin-payout-bank-settings label{display:grid;gap:6px;color:#d5bb94;font-size:10px;font-weight:800}
+.admin-payout-bank-settings button{justify-self:start}
+@media(max-width:1100px){
+  .admin-payments-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-payments-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-payments-columns{grid-template-columns:1fr}
+}
+@media(max-width:650px){
+  .admin-payments-intro{display:grid;padding:16px}
+  .admin-payments-intro>button{justify-self:start}
+  .admin-payments-kpis{grid-template-columns:1fr 1fr;gap:8px}
+  .admin-payments-kpi{padding:12px}
+  .admin-payments-kpi strong{font-size:18px}
+  .admin-payments-shortcuts{grid-template-columns:1fr 1fr;gap:7px}
+  .admin-payments-shortcuts button{padding:10px;font-size:10px}
+  .admin-platform-bank-card{grid-template-columns:1fr 1fr}
+  .admin-platform-bank-card>div:last-of-type{grid-column:1/-1}
+  .admin-platform-cashout-form{display:grid;align-items:stretch}
+  .admin-platform-cashout-form button{width:100%}
+}
+
 .admin-revenue-page{display:grid;gap:18px}
 .admin-revenue-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .admin-revenue-cards article{min-width:0;padding:20px;border:1px solid #6c4b26;border-radius:13px;background:linear-gradient(145deg,#25180f,#15100c);display:grid;gap:9px}

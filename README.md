@@ -40,11 +40,16 @@ Chỉ publishable/anon key được đặt ở frontend; không đưa secret/ser
 - Admin riêng: duyệt tin, quản lý thành viên, đơn hàng, yêu cầu nạp/rút và sổ ví.
 - Trang Admin chỉ cho tài khoản có role Admin trong database.
 
-## Thanh toán
-- Hệ thống mã đơn dạng `MD000001`, mã phiếu nạp riêng `CGN...`.
-- Webhook SePay đã được tạo, xác thực API Key và chỉ khớp giao dịch khi đúng tài khoản, mã nạp, số tiền và chưa được xử lý trước đó.
-- Chưa bật nhận tiền thật: `wallet_enabled=false`, `deposits_enabled=false`, `withdrawals_enabled=false`.
-- Cần cấu hình Google OAuth riêng với tích hợp tiền thật; nạp/rút ngân hàng chỉ được bật sau khi hoàn tất cấu hình và thử nghiệm đối tác.
+## Thanh toán và ví (quy trình thủ công)
+- Hệ thống mã đơn dạng `MD000001`, mã phiếu nạp riêng `CGN...`, mã yêu cầu rút `CGR...`.
+- **Nạp ví:** Admin cấu hình một tài khoản nhận tiền đang sử dụng tại mục cấu hình thanh toán. Mỗi phiếu tạo QR VietQR và nội dung chuyển khoản riêng; thành viên chuyển khoản đúng thông tin, tải biên lai lên, báo đã chuyển. Admin chỉ xác nhận cộng ví sau khi đối chiếu tiền thực nhận trên ngân hàng/sao kê.
+- **Thay tài khoản nhận:** Admin có thể sửa mã ngân hàng, số tài khoản và tên chủ tài khoản trực tiếp trong Admin, không cần sửa mã nguồn. Thông tin mới chỉ áp dụng với phiếu nạp tạo sau khi lưu; phiếu cũ giữ nguyên bản chụp thông tin ngân hàng đã ghi trên phiếu.
+- **Rút ví:** Thành viên lưu ngân hàng nhận trong hồ sơ và gửi yêu cầu rút. Số tiền chuyển sang trạng thái chờ rút. Admin duyệt, thực hiện chuyển khoản thật bên ngoài CHỢGAME, nhập mã giao dịch và tải chứng từ trước khi xác nhận đã trả. Nếu từ chối, tiền được hoàn về số dư khả dụng.
+- Admin lưu tài khoản nhận doanh thu sàn ở trường riêng; tài khoản này khác với tài khoản nhận nạp của thành viên và khác với ngân hàng rút của từng thành viên.
+- **Trạng thái live hiện tại:** `wallet_enabled=true`, `deposits_enabled=false`, `withdrawals_enabled=false`, `deposit_provider=manual`, `payout_provider=manual`. Vì hai cờ nạp/rút đang OFF, thành viên chưa thể tạo yêu cầu tiền thật mới; không tự bật khi chưa đủ điều kiện.
+- SePay Edge Function v3 còn được triển khai như tích hợp tương lai, không phải phương thức nạp đang dùng. Không tự đổi provider sang SePay.
+- Không sử dụng tài khoản ngân hàng của người khác để che giấu chủ thể nhận tiền hoặc né tránh nghĩa vụ pháp lý/ngân hàng. Tài khoản thay thế phải có sự đồng ý, ủy quyền và phù hợp với cấu trúc vận hành đã được ngân hàng/pháp luật chấp thuận.
+- Nạp/rút tiền thật và hoạt động sàn chỉ được mở sau khi hoàn tất rà soát pháp lý, tính hợp lệ của từng loại hàng hóa/tài khoản game, điều kiện vận hành sàn, ngân hàng/đối tác và kiểm thử đối soát.
 
 ## Kiểm tra build
 ```bash
