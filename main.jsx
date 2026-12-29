@@ -2197,7 +2197,7 @@ function App() {
       p_account_name: depositAccountName.trim()
     });
     if (error) { setNotice("Không lưu được tài khoản nhận tiền: " + error.message); return; }
-    setNotice("Đã lưu tài khoản nhận QR động. Nạp tự động vẫn khóa đến khi cấu hình và kiểm thử webhook SePay.");
+    setNotice("Đã lưu tài khoản ngân hàng nhận tiền. Thông tin mới áp dụng cho các phiếu nạp tạo sau khi lưu.");
     await loadAdminData();
   }
 
@@ -4222,7 +4222,21 @@ function App() {
                 </div>}<button type="button" className="admin-member-history-link" onClick={()=>{const member=adminData.profiles.find(person=>person.user_id===row.user_id);if(member)openAdminMember(member,{tab:"finance",focusId:row.id});else setNotice("Không tìm thấy hồ sơ thành viên.");}}>Mở hồ sơ & lịch sử</button></article>)}</div> : <div className="empty">Không có yêu cầu rút trong mục này.</div>}
               </>
               : adminSection==="wallets" ? adminErrors.wallet_accounts ? <div className="empty">Không tải được số dư ví: {adminErrors.wallet_accounts}</div> : adminData.wallet_accounts.length ? <div className="admin-list">{adminData.wallet_accounts.map(row=><article className="order" key={row.user_id}><div><b>{row.user_id}</b><p>Khả dụng: {money(row.available_balance)} · Đang giữ: {money(row.held_balance)} · Chờ rút: {money(row.withdrawal_pending_balance)}</p></div></article>)}</div> : <div className="empty">Chưa có tài khoản ví phát sinh số dư.</div>
-              : adminSection==="payment_settings" ? <div className="wallet-panel admin-bank-settings"><div className="eyebrow">CẤU HÌNH NHẬN TIỀN CHỢGAME</div><h3>Tài khoản nhận QR động</h3><p>Thông tin tài khoản nhận tiền được lấy từ QR mày gửi. Mỗi phiếu nạp sẽ có số tiền và mã chuyển khoản riêng.</p><label>Mã ngân hàng VietQR<input value={depositBankCode} onChange={e=>setDepositBankCode(e.target.value)} placeholder="Ví dụ: MBBank"/></label><label>Số tài khoản nhận<input value={depositBankAccount} onChange={e=>setDepositBankAccount(e.target.value)} placeholder="Số tài khoản"/></label><label>Tên chủ tài khoản<input value={depositAccountName} onChange={e=>setDepositAccountName(e.target.value)} placeholder="Tên chủ tài khoản"/></label><button className="primary" onClick={adminSaveDepositBank}>Lưu thông tin nhận tiền</button><div className="callout"><Info size={18}/> Webhook SePay: https://ifjicfjtvcebvdhgmuku.supabase.co/functions/v1/chogame-sepay-webhook</div><p className="muted">Nạp tự động: {adminData.platform_settings[0]?.deposits_enabled?"Đang bật":"Đang khóa"} · Provider: {adminData.platform_settings[0]?.deposit_provider||"chưa cấu hình"}.</p><p className="muted">Còn phải liên kết tài khoản này với SePay, tạo webhook sự kiện tiền vào bằng xác thực API Key và đặt bí mật SEPAY_WEBHOOK_API_KEY trong Supabase Edge Function Secrets. Chưa bật nạp thật đến khi webhook được kiểm thử.</p></div>
+              : adminSection==="payment_settings" ? <div className="wallet-panel admin-bank-settings">
+                <div className="eyebrow">CẤU HÌNH THANH TOÁN CHỢGAME</div>
+                <h3>Tài khoản ngân hàng nhận tiền nạp</h3>
+                <p>Thông tin này được dùng để tạo QR và phiếu nạp riêng cho từng thành viên. Không cần sửa mã nguồn khi thay đổi người nhận.</p>
+                <label>Mã ngân hàng VietQR<input value={depositBankCode} onChange={e=>setDepositBankCode(e.target.value)} placeholder="Ví dụ: MBBank"/></label>
+                <label>Số tài khoản nhận<input value={depositBankAccount} onChange={e=>setDepositBankAccount(e.target.value)} placeholder="Số tài khoản"/></label>
+                <label>Tên chủ tài khoản<input value={depositAccountName} onChange={e=>setDepositAccountName(e.target.value)} placeholder="Tên chủ tài khoản"/></label>
+                <button className="primary" onClick={adminSaveDepositBank}>Lưu thông tin nhận tiền</button>
+                <div className="callout"><ShieldCheck size={17}/> QUY TRÌNH NẠP: Thành viên tạo phiếu và chuyển đúng QR → tải biên lai → Admin kiểm tra tiền thực nhận → xác nhận cộng ví.</div>
+                <div className="callout"><Info size={17}/> Khi đổi ngân hàng hoặc người nhận, phiếu mới dùng thông tin vừa lưu. Phiếu cũ giữ nguyên tài khoản đã được ghi trên phiếu lúc tạo.</div>
+                <p className="muted">Nạp tiền: {adminData.platform_settings[0]?.deposits_enabled?"Đang mở":"Đang khóa"} · Phương thức: Chuyển khoản ngân hàng thủ công.</p>
+                <p className="muted">Rút tiền: Thành viên gửi yêu cầu → Admin duyệt → chuyển khoản thực tế → nhập mã giao dịch và lưu chứng từ.</p>
+                <p className="muted">Tài khoản nhận nạp, tài khoản nhận doanh thu sàn và tài khoản rút của từng thành viên được quản lý riêng biệt.</p>
+                <p className="muted">Không nhập mật khẩu ngân hàng, OTP hoặc khóa API vào đây.</p>
+              </div>
               : adminSection==="fees" ? <div className="wallet-panel"><div className="eyebrow">CẤU HÌNH PHÍ SÀN</div><h3>Phí nền tảng cho đơn mới</h3><label>Tỷ lệ hoa hồng (%)<input type="number" min="0" max="100" step="0.01" value={feePercent} onChange={e=>setFeePercent(e.target.value)}/></label><p>Phí được khóa tại thời điểm người mua thanh toán. Đổi tỷ lệ không làm thay đổi đơn cũ.</p><button className="primary" onClick={adminSaveCommission}>Lưu tỷ lệ phí</button><p className="muted">Thanh toán mua hàng bằng ví: {adminData.platform_settings[0]?.wallet_enabled?"Đã bật":"Đang khóa"} · Nạp tự động: {adminData.platform_settings[0]?.deposits_enabled?"Đã bật":"Đang khóa"} · Rút tự động qua đối tác: {adminData.platform_settings[0]?.withdrawals_enabled?"Đã bật":"Đang khóa"}. Yêu cầu nạp/rút thủ công vẫn được Admin đối soát và xử lý theo quy trình riêng.</p><p className="muted">Không tự bật các công tắc thanh toán tự động nếu chưa kết nối và kiểm thử đối tác.</p></div>
               : adminSection==="transactions" ? adminErrors.transactions ? <div className="empty">Không tải được giao dịch: {adminErrors.transactions}</div> : <>
                 {renderAdminStatusTabs("transactions",adminData.transactions)}
